@@ -160,6 +160,19 @@ class CatalogCollectionLifecycleRejectionIT {
 	}
 
 	@Test
+	void aBrandEditorCannotDeleteACollectionButABrandAdminCan() throws Exception {
+		Brand b = newBrand();
+		String collectionId = createCollection(b, b.editor().token(), "GENESIS");
+
+		mockMvc.perform(delete(collectionUrl(b, collectionId)).header("Authorization", "Bearer " + b.editor().token()))
+				.andExpect(status().isForbidden());
+		assertCollection(b, collectionId, "DRAFT");
+
+		// control: the BRAND_ADMIN holds COLLECTION:DELETE
+		deleteCollection(b, collectionId).andExpect(status().isNoContent());
+	}
+
+	@Test
 	void withdrawingFromReviewIsOnlyPossibleWhileReadyForReview() throws Exception {
 		Brand b = newBrand();
 		String collectionId = createCollection(b, b.editor().token(), "GENESIS");
@@ -257,7 +270,8 @@ class CatalogCollectionLifecycleRejectionIT {
 		expectForbiddenWithoutLeak(get(url).header("Authorization", "Bearer " + token), secretName);
 		expectForbiddenWithoutLeak(patch(url).header("Authorization", "Bearer " + token)
 				.contentType(MediaType.APPLICATION_JSON).content(collectionBody("SECRET", RENAMED)), secretName);
-		expectForbiddenWithoutLeak(delete(url).header("Authorization", "Bearer " + token), secretName);
+		expectForbiddenWithoutLeak(delete(url)
+				.with(stepUp(a.reviewer(), a.brandId(), "COLLECTION:DELETE")), secretName);
 		expectForbiddenWithoutLeak(post(url + "/submit-for-review").header("Authorization", "Bearer " + token),
 				secretName);
 		expectForbiddenWithoutLeak(post(url + "/withdraw-from-review").header("Authorization", "Bearer " + token),
@@ -278,7 +292,7 @@ class CatalogCollectionLifecycleRejectionIT {
 		mockMvc.perform(patch(ownUrl).header("Authorization", "Bearer " + token)
 						.contentType(MediaType.APPLICATION_JSON).content(collectionBody("SECRET", RENAMED)))
 				.andExpect(status().isNotFound()).andExpect(content().string(not(containsString(secretName))));
-		mockMvc.perform(delete(ownUrl).header("Authorization", "Bearer " + token))
+		mockMvc.perform(delete(ownUrl).with(stepUp(a.reviewer(), a.brandId(), "COLLECTION:DELETE")))
 				.andExpect(status().isNotFound());
 		mockMvc.perform(get("/api/v1/brands/" + a.brandId() + "/collections")
 						.header("Authorization", "Bearer " + token))
@@ -379,8 +393,9 @@ class CatalogCollectionLifecycleRejectionIT {
 	}
 
 	private ResultActions deleteCollection(Brand b, String collectionId) throws Exception {
+		// only BRAND_ADMIN holds COLLECTION:DELETE (the editor gets 403, see aBrandEditorCannotDeleteACollectionButABrandAdminCan)
 		return mockMvc.perform(delete(collectionUrl(b, collectionId))
-				.header("Authorization", "Bearer " + b.editor().token()));
+				.header("Authorization", "Bearer " + b.reviewer().token()));
 	}
 
 	private ResultActions approveCollection(Brand b, User reviewer, String collectionId) throws Exception {
