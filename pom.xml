@@ -17,7 +17,7 @@
 		Reactor/aggregator POM for the Collectb Authenticated Digital Collectibles platform.
 		Per the design doc's modular-monolith architecture, implemented bounded contexts are
 		separate Maven modules assembled into the deployable Platform API. The current reactor
-		contains Identity, Brand, Catalog, and Platform API; remaining business contexts will
+		contains Identity, Brand, Catalog, Collector, and Platform API; remaining business contexts will
 		be added as they are implemented. This keeps delivery simple while preserving explicit
 		module boundaries and a path to independent deployment where operationally justified.
 	</description>
@@ -47,6 +47,7 @@
 		<module>collectb-identity</module>
 		<module>collectb-brand</module>
 		<module>collectb-catalog</module>
+		<module>collectb-collector</module>
 		<module>collectb-platform-api</module>
 	</modules>
 
@@ -65,6 +66,11 @@
 			<dependency>
 				<groupId>com.example</groupId>
 				<artifactId>collectb-catalog</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.example</groupId>
+				<artifactId>collectb-collector</artifactId>
 				<version>${project.version}</version>
 			</dependency>
 			<dependency>

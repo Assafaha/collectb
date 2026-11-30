@@ -255,6 +255,14 @@ export interface Role {
   privileged: boolean;
 }
 
+/** Request body for POST /api/v1/roles. */
+export interface CreateRoleRequest {
+  roleName: string;
+  roleType: string;
+  description: string | null;
+  privileged: boolean;
+}
+
 /** Mirrors com.example.collectb.users.web.RolesController.PermissionResponse. */
 export interface Permission {
   permissionId: string;

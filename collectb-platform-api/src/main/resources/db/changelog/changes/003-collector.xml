@@ -51,4 +51,19 @@
 		</createIndex>
 	</changeSet>
 
+	<!-- VARCHAR + CHECK (not native Postgres enums), consistent with identity. Keep in sync with
+	     the Java enums in collectb-collector (com.example.collectb.collector.model). -->
+	<changeSet id="003-02-collector-status-checks" author="claude">
+		<sql>
+			ALTER TABLE collector ADD CONSTRAINT ck_collector_account_status
+				CHECK (account_status IN ('ACTIVE', 'SUSPENDED', 'CLOSED', 'UNDER_REVIEW'));
+			ALTER TABLE collector ADD CONSTRAINT ck_collector_eligibility_status
+				CHECK (eligibility_status IN ('ELIGIBLE', 'INELIGIBLE', 'UNDER_REVIEW'));
+			ALTER TABLE collector ADD CONSTRAINT ck_collector_kyc_status
+				CHECK (kyc_status IN ('NOT_STARTED', 'PENDING', 'VERIFIED', 'REJECTED'));
+			ALTER TABLE collector ADD CONSTRAINT ck_collector_onboarding_status
+				CHECK (onboarding_status IN ('NOT_STARTED', 'IN_PROGRESS', 'COMPLETED'));
+		</sql>
+	</changeSet>
+
 </databaseChangeLog>

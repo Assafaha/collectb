@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.collectb.identity.entity.Permission;
+import com.example.collectb.identity.entity.Role;
 import com.example.collectb.identity.service.RolePermissionAdminService;
 
 /** JSON API for the admin dashboard's "Roles" and "Role permissions" screens. */
@@ -39,6 +40,15 @@ public class RolesController {
 				.map(r -> new RoleResponse(r.getRoleId(), r.getRoleName(), r.getRoleType(), r.getDescription(),
 						r.isPrivileged()))
 				.toList();
+	}
+
+	/** Creates a new role (no permissions yet) - platform admin only. */
+	@PostMapping
+	public ResponseEntity<RoleResponse> createRole(@RequestBody RoleRequest request) {
+		Role role = service.createRole(request.roleName(), request.roleType(), request.description(),
+				Boolean.TRUE.equals(request.privileged()));
+		return ResponseEntity.status(HttpStatus.CREATED).body(new RoleResponse(role.getRoleId(), role.getRoleName(),
+				role.getRoleType(), role.getDescription(), role.isPrivileged()));
 	}
 
 	@GetMapping("/permissions")
@@ -102,6 +112,10 @@ public class RolesController {
 	}
 
 	public record RoleResponse(UUID roleId, String roleName, String roleType, String description, boolean privileged) {
+	}
+
+	/** Request body for {@code RolesController#createRole}. */
+	public record RoleRequest(String roleName, String roleType, String description, Boolean privileged) {
 	}
 
 	public record PermissionResponse(UUID permissionId, String permissionKey, String resourceType, String action,

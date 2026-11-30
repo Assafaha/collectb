@@ -104,9 +104,15 @@ from platform_user u, role r, platform_user a
 where u.email = 'Satoshi@example.com' and r.role_name = 'BRAND_ADMIN' and a.email = 'admin@example.com';
 
 -- Omri (COLLECTOR actor) is granted the COLLECTOR role at COLLECTOR scope. scope_id is left NULL
--- since a collector's own user_id already identifies their scope; there is no separate collector
--- record to reference here yet (Collector domain table not seeded).
+-- since a collector's own user_id already identifies their scope.
 insert into role_assignment (user_id, role_id, scope_type, scope_id, status, assigned_at, assigned_by)
 select u.user_id, r.role_id, 'COLLECTOR', null, 'ACTIVE', now(), a.user_id
 from platform_user u, role r, platform_user a
 where u.email = 'omri@example.com' and r.role_name = 'COLLECTOR' and a.email = 'admin@example.com';
+
+-- Omri's collector profile, mirroring what registration creates for every new collector
+-- (ACTIVE / ELIGIBLE / KYC and onboarding NOT_STARTED, the column defaults).
+insert into collector (user_id, display_name)
+select u.user_id, u.display_name
+from platform_user u
+where u.email = 'omri@example.com';

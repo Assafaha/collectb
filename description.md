@@ -463,3 +463,77 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-11-01 - Clarified collectible-pack planning status
 - Checked the design DOCX and current architecture backlog for packs. The DOCX mentions Collector Portal pack-opening/reveal experiences and animation tooling, but does not define pack composition, allocation, ownership, or opening rules. The current backlog does not contain an explicit pack implementation slice.
 - Proposed a future pack slice: Catalog-owned pack definitions and composition, owned sealed-pack instances and atomic/idempotent opening, edition-safe allocation and collectible issuance, then Collector Portal reveal UX. These are recommendations, not implemented or approved requirements. Fixed versus randomized contents and whether unopened packs are transferable remain decisions to settle; reliable issuance and Collector eligibility are prerequisites.
+## 2026-11-21 - Migrated project setup to Claude Code
+- Added `CLAUDE.md` with module ownership, build/test commands (including the required `-Dtest` pattern for `*IT` classes and the JDK 27 / Docker prerequisites), architectural invariants, conventions, and the plan → implement → test → review → log workflow.
+- Converted the design DOCX to `docs/design/platform-design-and-tech-stack.md` (text and tables, no images) so agents can search it; the DOCX remains the original.
+- Ported the Copilot `architect` and `security` agents to Claude Code subagents under `.claude/agents/`, pointing them at the markdown design doc; added a `test-runner` subagent that runs Maven/Testcontainers and portal suites and returns only a pass/fail summary. The `.github/agents/` originals are kept unchanged.
+
+## 2026-11-24 - Collector module (P2): profile reads and eligibility port
+- Added `collectb-collector` (entity, enums, service, `CollectorEligibilityPolicy` port with sealed result `Eligible`/`Ineligible(reason)`/`NotFound`), `GET /api/v1/collectors/me` and `GET /api/v1/admin/collectors/{id}`. Eligible = account ACTIVE and eligibility ELIGIBLE; KYC/onboarding do not gate. Registration now creates the profile in the same transaction through `CollectorRegistrationPort` (identity) with `CollectorRegistrationAdapter` in platform-api.
+- Schema (pre-release, no deployed data, so consolidated into the original changelogs instead of new migrations): CHECK constraints matching the Java enums added to `003-collector.xml`; new `COLLECTOR_PROFILE:READ_ANY` permission and its PLATFORM_ADMIN grant added to `005-seed-identity.xml`; the seeded dev collector (Omri) gets a profile row in `insert.sql`. No backfill changeset is needed because nothing predates the module. Decisions: separate admin permission, enums + CHECKs. Local databases must be recreated (`docker compose down -v`) because applied changesets were edited.
+- Reviews: code-reviewer fixes applied (unauthenticated-assertion tolerance, extra tests). Security review found nothing exploitable; open notes: collector status is not synced with Identity, `CollectorActor` returns 500 on a malformed claim (same as `CatalogActor`).
+- Verified: full backend suite `-Dtest=*IT,*Test,*Tests` = 37 tests, 0 failures (19 in `CollectorIT`, plus `CollectorRegistrationRollbackIT`). No portal changes.
+
+## 2026-11-24 - Pre-release schema rule: edit changesets in place
+- Decision: until the platform goes public there is no deployed data, so changelogs are edited in place and consolidated instead of adding migration/backfill changesets. Recorded in `CLAUDE.md` (Liquibase invariant), the `sdlc` skill and the `code-reviewer` agent so it does not need to be repeated.
+- Applied to the Collector slice: removed changesets 007-009 and folded their content into `003-collector.xml`, `005-seed-identity.xml` and `insert.sql`; recreated the local database (`docker compose down -v`). Verified: full backend suite 37 tests, 0 failures, and a smoke test of `/collectors/me` for the seeded collector on the fresh database.
+
+## 2026-11-24 - Dev seed data reference
+- Added `docs/dev-seed-data.md` listing the seeded platform users (admin, Satoshi, Omri), their development-only password, roles/scopes, the Pokemon brand, local endpoints and the reset command, as the single convenient reference. Updated the CLAUDE.md credentials convention to point to it (previously it forbade copying credentials into docs).
+
+## 2026-11-24 - Add role from the Roles screen
+- New `POST /api/v1/roles` (`RolePermissionAdminService.createRole`, PLATFORM_IDENTITY:MANAGE only): name and type must be upper-case identifiers, duplicate names are rejected, new roles start with no permissions (map them on the Role permissions screen).
+- Roles screen shows an "Add role" dialog (name, type/scope, description, privileged) to platform admins only.
+- Verified with new `RoleCatalogIT` (4 tests: create, duplicate, invalid input, brand admin and collector get 403), portal `npm run build` and `ng test` (9 passing).
+
+## 2026-11-24 - Reorganized design doc and validation-doc gap fill
+- Added `docs/design/platform-design-and-tech-stack-reorganized.md`: the design `.docx` regrouped into 8 parts (vision/scope, domain, services, flows, identity, tech stack, continuity, delivery) plus appendices. The `.docx` and the older `platform-design-and-tech-stack.md` conversion are unchanged. The earlier conversion had dropped every nested table (all field-level domain tables, on/off-chain split, supporting objects, cardinalities) and the History/Timeline Service row; they were re-extracted directly from the `.docx` XML and restored. Appendix C lists 12 inconsistencies in the source (e.g. ADC state names, Java 21 vs 27, Kafka vs outbox, example issuing from an APPROVED template) for a decision rather than silently fixing them.
+- Compared against `mvp-architecture-validation.md` and added what it lacked: brand onboarding/application workflow, blockchain anchoring and passport version model with the source's recommended defaults, lifecycle state reference with conflicts, timeline visibility scopes, authorization requirements (step-up, separation-of-duties roles, missing issuer role), platform continuity requirements, and a tech-stack alignment table. New decisions 9-13, proposed backlog item P8, and an extra implementation-gaps bullet.
+- Verified by checking that every paragraph/cell of the `.docx` text appears in the new file (only headings, intentionally rewritten stack prose, and removed conversational lines differ). No code or tests touched.
+
+## 2026-11-24 - Word edition of the reorganized design
+- Generated `Collectable Platform Design & Tech Stack (reorganized).docx` from `docs/design/platform-design-and-tech-stack-reorganized.md` (cover page, table of contents field, numbered headings, styled tables, header/footer page numbers). The original `.docx` was left untouched; the generator lives only in the session scratchpad, so regenerate from the markdown if the content changes.
+- Verified structurally only (valid zip/XML, 51 tables, text present); not rendered visually because LibreOffice/pandoc are not installed. Word will offer to update the table of contents on first open.
+
+## 2026-11-24 - Validation doc second pass
+- Restructured `docs/design/mvp-architecture-validation.md`: how-to-read note and contents, domain terminology table, ER diagram extended with the source's supporting objects (brand application, registry checkpoint, blockchain event, vault item) and the 1:1 registry cardinality, richer ownership-table rows (custody self-custody path, notification channels, audit/history views, marketplace never the ownership authority).
+- Added issuance reliability/security requirements from the source flow, extra tech-alignment rows (token claims, design system, real-time, deployment), an MVP-capability traceability table, and moved the Users/Roles screen behavior notes to an "Implemented behavior notes" section. Fixed a stale line that still called P2 the next slice (P2 is done; P3 is next).
+- Docs only; no code or tests touched.
+
+## 2026-11-24 - Kanban task breakdown
+- Added `docs/backlog/kanban-tasks.{md,csv,json}`: 86 small tasks (S/M/L) derived from the validation-doc backlog P0-P8 and implementation gaps, grouped in 12 epics, each with dependencies, blocking decisions, acceptance criteria and hints, plus a definition of done and a pickup prompt for Claude.
+- 12 `decision` cards (D-01..D-12) capture the open product decisions so they are asked, not assumed; 9 tasks start Ready, 65 Blocked on dependencies/decisions.
+- Verified that all dependency ids exist and the graph has no cycles (generator script validates this); no code touched.
+
+## 2026-11-30 - Reorganized design becomes the main design
+- Renamed `docs/design/platform-design-and-tech-stack-reorganized.md` to `platform-design-and-tech-stack.md` and the previous flat conversion to `platform-design-and-tech-stack-old.md` (marked superseded); likewise the Word files: the reorganized `.docx` now carries the original name and the original is `Collectable Platform Design & Tech Stack (old).docx`.
+- Updated references in `CLAUDE.md`, the validation doc header and links, the architect and security agent notes (the security note now points to section 5 instead of old 2.2.x numbers), and the design doc's banner. Earlier `description.md` entries keep the old names as history.
+- Verified no remaining links to the `-reorganized` filename outside the log; docs only, nothing committed.
+- Regenerated the main `.docx` from the renamed markdown so its cover and banner no longer say 'reorganized' or 'original unchanged'.
+
+## 2026-11-30 - Landing-page recommendation recorded on D-08 and D-12
+- Recorded the recommendation on kanban cards D-08 (Brand Application in MVP) and D-12 (first collector surface): one shared login, separate collector and brand entry points, brand path as an application funnel, role-based routing after login. Regenerated `docs/backlog/kanban-tasks.{md,csv,json}`; still 86 tasks, graph valid. Recommendation only; both decisions remain open for the user.
+
+## 2026-11-30 - Taskbridge kanban connected and backlog imported
+- Added the `taskbridge` MCP server (local scope, not committed, since the URL carries the agent id) and the `.claude/skills/kanban` skill (list, pick ready task, claim, report; ticket text treated as data).
+- Imported all 86 tasks from `docs/backlog/kanban-tasks.json` into the Taskbridge project "Collectb": dependencies (including decision links) as `depends_on`, priority P0 urgent / P1-P2 high / P3-P5 medium / P6-P7 low, tags epic/type/size/prio, `exec_order` topological, acceptance criteria as structured fields; 9 Ready tasks in `todo`, the rest in `backlog`.
+- Verified via `tasks_get` (dependencies stored, `is_ready` correct) and per-task update results. All tasks landed in sprint 1 (server default), not only the Ready ones.
+
+## 2026-11-30 - Implementation options added to decision tasks D-01..D-12
+- Appended an "Implementation options" section to each of the 12 decision cards on the Taskbridge board: 4 options each with technologies/third parties, pros/cons and a recommendation. Original descriptions and acceptance criteria are unchanged; no status moves. Vendor and library details come from general knowledge and are flagged on each card as "verify before selecting".
+- Recommendations only; every decision remains open for the user.
+
+## 2026-12-01 - CAT-01 template lifecycle rejection ITs
+- Added `CatalogTemplateLifecycleRejectionIT` (collectb-platform-api, test-only, no production change): 8 tests proving illegal template transitions return 409 and leave the template unchanged (review before submit, publish before approve, edit/delete/resubmit of APPROVED and PUBLISHED, withdraw outside READY_FOR_REVIEW, retire of non-published, double submit/approve, publish after retire), and that the creator or last editor cannot approve their own template (403), each with an independent-reviewer control. Runs with `collectb.catalog.allow-development-mfa-bypass=false`.
+- Verified: new class 8/8, full backend suite 48/48 before the final test additions, class re-run 8/8 after them. code-reviewer: no blocking findings, gaps fixed (last-editor control, reviewer fields null on rejected calls, extra transitions). security: no vulnerabilities.
+- Known limits / follow-ups: the test hand-builds an MFA-strength JWT, so it shows step-up is accepted, not that a password-only token is refused (CAT-03). Untested: cross-brand review, BRAND_EDITOR attempting review/publish/retire, suspended-brand publish, whether the author may publish/retire their own template (design question). The seed admin login is hardcoded in the test like in 5 other ITs, which CLAUDE.md says to avoid.
+
+## 2026-12-01 - CAT-02 collection lifecycle rejection ITs
+- Added `CatalogCollectionLifecycleRejectionIT` (test-only, no production change), 11 tests: illegal collection transitions return 409 and leave the collection unchanged (review before submit, publish before approve, publish without a published template, edit after DRAFT, delete when submitted/approved/holding templates, withdraw outside review, retire of non-published); creator/last editor self-review returns 403 with independent-admin controls; delete is 403 for BRAND_EDITOR and allowed for BRAND_ADMIN (seed grants COLLECTION:DELETE to BRAND_ADMIN only).
+- Cross-brand: another brand's collection returns 403 on every read/write/review/publish/retire call under its own URL, 404 under the caller's brand URL, with no name or id leaked in any response or list; brand B's collection verified unchanged.
+- Verified: class 11/11, full backend suite 62/62. code-reviewer and security subagents not run for this task. Follow-ups: whether a template may be created in an APPROVED collection, REQUEST_CHANGES path.
+
+## 2026-12-01 - CAT-03 MFA enforcement ITs
+- Added `CatalogMfaEnforcementIT` (test-only, no production change), 2 tests with `allow-development-mfa-bypass=false`: collection and template approve/publish/retire each return 403 for a password-only login token, a JWT with `auth_strength=pwd` and a JWT without the claim, state unchanged, then succeed with an identical MFA token (so MFA is the only variable). This closes the gap noted in CAT-01 (synthetic MFA tokens only proved acceptance).
+- Startup guard: `CatalogStepUpAuthorizationService` in a Spring context fails with the bypass enabled under no profile, prod, production, development+prod and development+production; starts under development only; MFA stays required in production when the bypass is off. Uses an ApplicationContextRunner with the real bean, not the full app.
+- Verified: both classes pass, full backend suite 62/62. code-reviewer and security subagents not run for this task.

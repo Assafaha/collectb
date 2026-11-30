@@ -30,6 +30,7 @@ public class RolePermissionAdminService {
 
 	private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
 	private static final String IDENTITY_MANAGE_KEY = "PLATFORM_IDENTITY:MANAGE";
+	private static final java.util.regex.Pattern ROLE_IDENTIFIER = java.util.regex.Pattern.compile("[A-Z][A-Z0-9_]{1,29}");
 
 	private final RoleRepository roleRepository;
 	private final PermissionRepository permissionRepository;
@@ -52,6 +53,29 @@ public class RolePermissionAdminService {
 	@Transactional(readOnly = true)
 	public List<Permission> listPermissions() {
 		return permissionRepository.findAll();
+	}
+
+	/** Creates a new role in the catalog - platform admin only. The role starts with no permissions
+	 *  (grant them via {@link #grantPermission}); {@code roleType} is the scope_type its
+	 *  assignments will carry, so it must be an upper-case identifier. */
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@Transactional
+	public Role createRole(String roleName, String roleType, String description, boolean privileged) {
+		String name = requireNonBlank(roleName, "roleName");
+		String type = requireNonBlank(roleType, "roleType");
+		if (!ROLE_IDENTIFIER.matcher(name).matches()) {
+			throw new IllegalArgumentException("roleName must be 2-30 upper-case letters, digits or underscores");
+		}
+		if (!ROLE_IDENTIFIER.matcher(type).matches()) {
+			throw new IllegalArgumentException("roleType must be 2-30 upper-case letters, digits or underscores");
+		}
+		if (roleRepository.findByRoleName(name).isPresent()) {
+			throw new IllegalStateException("A role named " + name + " already exists");
+		}
+		Role saved = roleRepository.save(new Role(name, description == null || description.isBlank() ? null : description.trim(),
+				type, privileged));
+		log.info("Created role name={} type={} privileged={}", name, type, privileged);
+		return saved;
 	}
 
 	/** Creates a brand-new permission in the catalog - platform admin only. */

@@ -1,6 +1,9 @@
 <div class="cb-page-header">
   <h1>Roles</h1>
   <p>Every role defined on the platform.</p>
+  @if (canAddRole()) {
+    <p-button type="button" label="Add role" icon="pi pi-plus" (click)="openCreate()"></p-button>
+  }
 </div>
 
 <div class="cb-card">
@@ -20,3 +23,34 @@
     ></ag-grid-angular>
   }
 </div>
+
+<p-dialog
+  header="Add role"
+  [(visible)]="formVisible"
+  [modal]="true"
+  [style]="{ width: '480px' }"
+  (onHide)="closeForm()"
+>
+  @if (formErrorMessage()) {
+    <p-message severity="error">{{ formErrorMessage() }}</p-message>
+  }
+  <div class="cb-form-row">
+    <div class="cb-field">
+      <label for="role-name">Role name</label>
+      <input pInputText id="role-name" type="text" placeholder="CATALOG_REVIEWER" [(ngModel)]="formRoleName" />
+    </div>
+    <div class="cb-field">
+      <label for="role-type">Role type (scope)</label>
+      <input pInputText id="role-type" type="text" placeholder="BRAND, PLATFORM, SUPPORT..." [(ngModel)]="formRoleType" />
+    </div>
+    <div class="cb-field">
+      <label for="role-description">Description</label>
+      <input pInputText id="role-description" type="text" placeholder="Optional" [(ngModel)]="formDescription" />
+    </div>
+    <div class="cb-field">
+      <p-checkbox inputId="role-privileged" [binary]="true" [(ngModel)]="formPrivileged"></p-checkbox>
+      <label for="role-privileged">Privileged</label>
+    </div>
+    <p-button type="button" severity="success" label="Save" icon="pi pi-check" (click)="save()"></p-button>
+  </div>
+</p-dialog>

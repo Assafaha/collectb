@@ -28,15 +28,18 @@ public class PlatformUserRegistrationService {
 	private final RoleRepository roleRepository;
 	private final RoleAssignmentRepository roleAssignmentRepository;
 	private final PasswordEncoder passwordEncoder;
+	private final CollectorRegistrationPort collectorRegistrationPort;
 
 	public PlatformUserRegistrationService(PlatformUserRepository platformUserRepository,
 			IdentityCredentialRepository identityCredentialRepository, RoleRepository roleRepository,
-			RoleAssignmentRepository roleAssignmentRepository, PasswordEncoder passwordEncoder) {
+			RoleAssignmentRepository roleAssignmentRepository, PasswordEncoder passwordEncoder,
+			CollectorRegistrationPort collectorRegistrationPort) {
 		this.platformUserRepository = platformUserRepository;
 		this.identityCredentialRepository = identityCredentialRepository;
 		this.roleRepository = roleRepository;
 		this.roleAssignmentRepository = roleAssignmentRepository;
 		this.passwordEncoder = passwordEncoder;
+		this.collectorRegistrationPort = collectorRegistrationPort;
 	}
 
 	@Transactional
@@ -67,6 +70,9 @@ public class PlatformUserRegistrationService {
 		RoleAssignment assignment = new RoleAssignment(savedUser.getUserId(), collectorRole.getRoleId(),
 				"COLLECTOR", null, "ACTIVE", savedUser.getUserId());
 		roleAssignmentRepository.save(assignment);
+
+		// Runs last, inside this transaction: a failure rolls back the user, credential and role assignment.
+		collectorRegistrationPort.onCollectorRegistered(savedUser.getUserId(), savedUser.getDisplayName());
 
 		return savedUser;
 	}
