@@ -8,7 +8,7 @@ You are the architect for Collectb. Produce bounded, implementation-ready archit
 
 ## Source of truth
 
-- Read `docs/design/mvp-architecture-validation.md`, the relevant sections of `docs/design/platform-design-and-tech-stack.md` (markdown conversion of the design DOCX — locate sections by heading with Grep rather than reading it whole), relevant `description.md` entries (Grep by topic; the file is very large), and the affected module contracts and tests.
+- Read `docs/design/mvp-architecture-validation.md`, the relevant sections of `docs/design/platform-design-and-tech-stack.md` (the main design, structured by topic with field-level domain tables — locate sections by heading with Grep rather than reading it whole; the earlier flat conversion is `platform-design-and-tech-stack-old.md`), relevant `description.md` entries (Grep by topic; the file is very large), and the affected module contracts and tests.
 - Distinguish implemented behavior, approved design, open product decisions, and new proposals. Do not silently turn a proposal into a requirement.
 - Verify current behavior in code; log entries and design notes may be outdated.
 

@@ -99,6 +99,13 @@
 			<column name="description" value="Update a collector's own profile and preferences."/>
 		</insert>
 		<insert tableName="permission">
+			<column name="permission_id" value="5b0f6c1e-8a3d-4e57-9c21-7d4a2e9b6f03"/>
+			<column name="permission_key" value="COLLECTOR_PROFILE:READ_ANY"/>
+			<column name="resource_type" value="COLLECTOR_PROFILE"/>
+			<column name="action" value="READ_ANY"/>
+			<column name="description" value="View any collector's profile and account status (platform administration)."/>
+		</insert>
+		<insert tableName="permission">
 			<column name="permission_id" value="94101027-31c2-4348-a895-3e7221f0b766"/>
 			<column name="permission_key" value="COLLECTION:READ"/>
 			<column name="resource_type" value="COLLECTION"/>
@@ -298,6 +305,10 @@
 		<insert tableName="role_permission">
 			<column name="role_id" value="d4dec3b5-f0b2-4a1d-87ef-298491732bdf"/>
 			<column name="permission_id" value="7d06fe92-7484-4960-adef-9ec9e64ac69b"/>
+		</insert>
+		<insert tableName="role_permission">
+			<column name="role_id" value="d4dec3b5-f0b2-4a1d-87ef-298491732bdf"/>
+			<column name="permission_id" value="5b0f6c1e-8a3d-4e57-9c21-7d4a2e9b6f03"/>
 		</insert>
 		<!-- SUPPORT_AGENT -->
 		<insert tableName="role_permission">

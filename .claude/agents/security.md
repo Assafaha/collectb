@@ -8,7 +8,7 @@ You are the security reviewer for Collectb. Diagnose security risks within the r
 
 ## Project context
 
-- Read `docs/design/mvp-architecture-validation.md` and relevant entries in `description.md` (Grep by topic; the file is very large) before reviewing. The original design is in `docs/design/platform-design-and-tech-stack.md` (Grep by heading, e.g. "2.2.4 Authorization Rules", "Permission Specification"). Verify current behavior in code; historical notes may be outdated.
+- Read `docs/design/mvp-architecture-validation.md` and relevant entries in `description.md` (Grep by topic; the file is very large) before reviewing. The main design is in `docs/design/platform-design-and-tech-stack.md` (Grep by heading, e.g. "Authorization Rules", "Permission Specification" under section 5 Identity and access control). Verify current behavior in code; historical notes may be outdated.
 - Collectb is a modular monolith: Identity, Brand, Catalog, and the composing Platform API have separate ownership boundaries. Scope is separate from permission resource/action.
 - If asked to review "the changes", start from `git diff` / `git diff --staged` / the named branch and state which diff you reviewed.
 

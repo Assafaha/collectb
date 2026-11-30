@@ -5,7 +5,9 @@ Authenticated Digital Collectibles (ADC) platform: brands define collections and
 ## Sources of truth (read before non-trivial work)
 
 - `docs/design/mvp-architecture-validation.md` – working architecture: module boundaries, domain ownership, core sequence flows, backlog.
-- `docs/design/platform-design-and-tech-stack.md` – markdown conversion of `Collectable Platform Design & Tech Stack.docx` (the original product/tech design). Search it by heading; don't read it whole.
+- `docs/design/platform-design-and-tech-stack.md` – the main product/tech design (also `Collectable Platform Design & Tech Stack.docx` in the repo root, same content): structured by topic, with field-level domain tables, cardinalities, brand onboarding, continuity, and a list of source inconsistencies (Appendix C). Search it by heading; don't read it whole.
+- `docs/design/platform-design-and-tech-stack-old.md` and `Collectable Platform Design & Tech Stack (old).docx` – the earlier flat version (the markdown copy lost all nested tables). Superseded; consult only for history.
+- `docs/backlog/kanban-tasks.{md,csv,json}` – the MVP backlog broken into small tasks with dependencies and acceptance criteria.
 - `description.md` – chronological activity log (very large). Search it (`grep`) for history/rationale on a topic; never load it whole. Newest entries are at the bottom.
 - Where the design doc and the code disagree (e.g. the doc says Java 21, the build uses Java 27), the code reflects later decisions — check `description.md` for why.
 
@@ -59,7 +61,7 @@ npm run build      # production build — run it to verify frontend changes
 ## Architectural invariants (do not break without an explicit user decision)
 
 - **Modular monolith, strict ownership.** A module writes only its own tables and exposes application-level services/ports. No cross-module use of another module's repositories or JPA entities; compose in `collectb-platform-api` via ports + adapters (pattern: `BrandCatalogPolicy` in catalog, implemented by `BrandCatalogPolicyAdapter` in platform-api).
-- **Liquibase owns the schema.** `ddl-auto=none`. Add a new numbered changeset under `collectb-platform-api/src/main/resources/db/changelog/changes/` and register it in `db.changelog-master.xml`; never edit an applied changeset.
+- **Liquibase owns the schema.** `ddl-auto=none`. Changelogs live under `collectb-platform-api/src/main/resources/db/changelog/changes/` and are registered in `db.changelog-master.xml`. **Pre-release rule (until the platform goes public): there is no deployed data, so write the schema as if for the first time. Edit existing changesets and seed data (e.g. `insert.sql`) in place and consolidate; do not add migration or backfill changesets for compatibility. After editing, recreate local databases (`docker compose down -v`); Testcontainers ITs already start empty. Once the platform is public, switch to new numbered changesets and never edit an applied one.**
 - **Scope is separate from permission.** Permissions are `RESOURCE:ACTION`; role assignments carry `scope_type`/`scope_id` (e.g. Brand). Brand Admins see/manage only their managed Brands — never leak other-Brand assignments in lists or details. Brand membership is a brand-scoped role assignment; don't duplicate it in another table.
 - **Domain terms:** Collection/Template = product definition (not owned). ADC = the issued business asset a collector owns. Blockchain token = proof only. Digital Passport = current profile + immutable versioned snapshots, off-chain.
 - **Template lifecycle** `DRAFT → APPROVED → PUBLISHED` (+ retire) with independent review (author can't approve own work) and published content immutable.
@@ -71,7 +73,7 @@ npm run build      # production build — run it to verify frontend changes
 ## Conventions
 
 - Auth: authorization_code + PKCE only (no password grant). Passwords hashed with Argon2 (BouncyCastle required at runtime).
-- Dev seed users come from `005-seed-identity.xml`; local credentials are development-only — never copy them into code, tests, or docs beyond what exists.
+- Dev seed users come from `insert.sql` (run by `005-seed-identity.xml`) and are listed, with their development-only passwords, in `docs/dev-seed-data.md` - the one designated place for them. Do not copy credentials into code, tests, or any other docs; keep that file in sync when the seed changes.
 - Prefer existing patterns in neighbouring code over new abstractions. Keep REST DTOs in `web/` as records (`*Request`/`*Response`).
 - Frontend: standalone Angular components under `src/app/features/<feature>/`; shared services/guards/grid helpers under `src/app/core/`. Use the existing AG Grid defaults/theme and PrimeNG components.
 - Verification before calling work done: targeted backend tests for touched behavior (plus security-relevant regressions), `npx ng test --watch=false` and `npm run build` for portal changes.

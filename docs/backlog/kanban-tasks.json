@@ -1,0 +1,1622 @@
+[
+  {
+    "id": "D-01",
+    "epic": "E0 Decisions (human)",
+    "title": "Decide edition reservation and serial allocation policy",
+    "type": "decision",
+    "size": "S",
+    "prio": "P0",
+    "deps": [],
+    "dec": [],
+    "desc": "Choose how edition capacity and serial numbers are allocated under concurrent issuance, and what happens to a reserved serial on cancel/retry/failure. Options: (a) strictly sequential serials, a failed issuance leaves a gap; (b) serial reserved at PENDING_ISSUANCE and released on cancel so it can be reused; (c) serial assigned only at confirmation.",
+    "ac": [
+      "Decision recorded as a numbered answer under \"Decisions to close\" in docs/design/mvp-architecture-validation.md (decision 1)",
+      "Covers: gap policy, reuse on cancel, who may cancel, edition-size increase after approval (source forbids post-approval increase for editors)"
+    ],
+    "hints": "Source default: reserve at PENDING_ISSUANCE, release on ISSUANCE_FAILED cancel, never reuse a confirmed serial.",
+    "initialColumn": "Needs decision (human)"
+  },
+  {
+    "id": "D-02",
+    "epic": "E0 Decisions (human)",
+    "title": "Decide the ADC state machine and naming",
+    "type": "decision",
+    "size": "S",
+    "prio": "P0",
+    "deps": [],
+    "dec": [],
+    "desc": "Source has two conflicting ADC vocabularies (CREATED/PENDING_MINT/MINTED/ASSIGNED vs PENDING_ISSUANCE/ISSUANCE_FAILED). Pick one ADC state machine, keep mintStatus separate from assetStatus, and align collection review/pause states with the template lifecycle.",
+    "ac": [
+      "Allowed states and transitions written as a table in the validation doc (decisions 2 and 11)",
+      "States for ADC, ownership record, token, wallet, registry entry, passport listed with who may trigger each transition"
+    ],
+    "hints": "See \"Lifecycle state reference\" and Appendix C items 4-5 of the reorganized design doc.",
+    "initialColumn": "Needs decision (human)"
+  },
+  {
+    "id": "D-03",
+    "epic": "E0 Decisions (human)",
+    "title": "Decide custody and blockchain provider approach for MVP",
+    "type": "decision",
+    "size": "S",
+    "prio": "P0",
+    "deps": [],
+    "dec": [],
+    "desc": "Decide whether the MVP uses real providers (Fireblocks, Polygon testnet) or sandbox adapters only, and the confirmation/finality rule (how many confirmations before an issuance is final).",
+    "ac": [
+      "Decision 3 answered in the validation doc",
+      "Finality rule stated as a number or provider event",
+      "Named test network if any"
+    ],
+    "hints": "Recommended: sandbox adapters first (tasks K-03, B-03), real provider adapters later.",
+    "initialColumn": "Needs decision (human)"
+  },
+  {
+    "id": "D-04",
+    "epic": "E0 Decisions (human)",
+    "title": "Decide what is anchored on-chain",
+    "type": "decision",
+    "size": "S",
+    "prio": "P0",
+    "deps": [],
+    "dec": [],
+    "desc": "Confirm the source default: immutable issuance proof at mint (issuanceHash, initialPassportVersionHash) and later passport versions anchored through registry checkpoints. Decide checkpoint cadence and hash format.",
+    "ac": [
+      "Decision 4 answered",
+      "Hash algorithm and canonical serialization named (e.g. sha256 over canonical JSON)",
+      "Checkpoint cadence named or deferred"
+    ],
+    "hints": "Blocks B-06 (contract interface) and A-10 (snapshot hashing).",
+    "initialColumn": "Needs decision (human)"
+  },
+  {
+    "id": "D-05",
+    "epic": "E0 Decisions (human)",
+    "title": "Decide custody-account-to-wallet cardinality and transfer restrictions",
+    "type": "decision",
+    "size": "S",
+    "prio": "P0",
+    "deps": [],
+    "dec": [],
+    "desc": "Decide how many wallets a collector may have in the MVP and whether transfers are restricted to platform custodial wallets.",
+    "ac": [
+      "Decision 5 answered",
+      "Rule for creating a wallet at first issuance stated"
+    ],
+    "hints": "Source default: at least one platform-managed wallet per collector, more later by chain/provider.",
+    "initialColumn": "Needs decision (human)"
+  },
+  {
+    "id": "D-06",
+    "epic": "E0 Decisions (human)",
+    "title": "Decide who may issue ADCs and the issuance permissions",
+    "type": "decision",
+    "size": "M",
+    "prio": "P0",
+    "deps": [],
+    "dec": [],
+    "desc": "Neither BRAND_EDITOR nor PLATFORM_ADMIN may issue, and no BRAND_ADMIN or issuer permission set exists. Define the issuing role, its adc:* permission keys (RESOURCE:ACTION), whether step-up MFA is required, and whether a second approver is required.",
+    "ac": [
+      "Decisions 6 and 9 answered",
+      "Permission keys listed (e.g. ADC:ISSUE) and which seeded role gets them",
+      "Casing convention for permission keys fixed (Appendix C item 10)"
+    ],
+    "hints": "Blocks A-07, A-13.",
+    "initialColumn": "Needs decision (human)"
+  },
+  {
+    "id": "D-07",
+    "epic": "E0 Decisions (human)",
+    "title": "Decide outbox retention, audit/history visibility and notification guarantees",
+    "type": "decision",
+    "size": "S",
+    "prio": "P0",
+    "deps": [],
+    "dec": [],
+    "desc": "Decide how long outbox rows and events are kept, who sees which timeline events, and the delivery guarantee for notifications (at-least-once with idempotent consumers is the usual choice).",
+    "ac": [
+      "Decision 7 answered",
+      "Visibility matrix: public / collector / brand / support / compliance"
+    ],
+    "hints": "",
+    "initialColumn": "Needs decision (human)"
+  },
+  {
+    "id": "D-08",
+    "epic": "E0 Decisions (human)",
+    "title": "Decide whether the Brand Application workflow is in the MVP",
+    "type": "decision",
+    "size": "S",
+    "prio": "P1",
+    "deps": [],
+    "dec": [],
+    "desc": "Today Platform Admins create Brands directly via POST /api/v1/brands. Decide whether the BrandApplication workflow (submit, review, approve, activate) is MVP scope or deferred.",
+    "ac": [
+      "Decision 10 answered",
+      "If in scope: BA-* tasks are unblocked; if deferred: mark them Deferred"
+    ],
+    "hints": "Recommendation (2026-11-30, landing-page discussion): collectors and brands share one login (one identity, scoped roles) but get separate entry points. The public site offers two paths, \"Collect\" and \"For brands\". The brand path is an application funnel, because brands are never self-service; it leads to the Brand Application and only approved brand users reach the brand portal. If the application stays out of the MVP, the \"For brands\" path becomes an info/contact page and Platform Admins keep creating Brands directly. Landing and routing after login: send users by role, and let users with both roles choose or remember their last portal.",
+    "initialColumn": "Needs decision (human)"
+  },
+  {
+    "id": "D-09",
+    "epic": "E0 Decisions (human)",
+    "title": "Decide MFA factor type and step-up rules",
+    "type": "decision",
+    "size": "S",
+    "prio": "P1",
+    "deps": [],
+    "dec": [],
+    "desc": "Real MFA step-up is unimplemented. Choose the factor (TOTP, WebAuthn/passkey, email OTP), how long a step-up stays valid, and which operations require it beyond Catalog review/publish/retire.",
+    "ac": [
+      "Factor chosen",
+      "Validity window chosen",
+      "List of step-up operations (source: template approval, issuance, freeze, recovery, custody changes, role administration)"
+    ],
+    "hints": "Unblocks M-01..M-04.",
+    "initialColumn": "Needs decision (human)"
+  },
+  {
+    "id": "D-10",
+    "epic": "E0 Decisions (human)",
+    "title": "Decide continuity scope for the MVP",
+    "type": "decision",
+    "size": "S",
+    "prio": "P3",
+    "deps": [],
+    "dec": [],
+    "desc": "Decide which continuity commitments become engineering work now (collector/brand export formats, read-only verification mode) and which stay contractual (escrow, step-in rights). Resolve or park TBD-CP-01..06.",
+    "ac": [
+      "Decision 12 answered",
+      "Each TBD-CP item marked decided/parked"
+    ],
+    "hints": "",
+    "initialColumn": "Needs decision (human)"
+  },
+  {
+    "id": "D-11",
+    "epic": "E0 Decisions (human)",
+    "title": "Decide the audit event set for the identity milestone",
+    "type": "decision",
+    "size": "S",
+    "prio": "P1",
+    "deps": [],
+    "dec": [],
+    "desc": "Confirm which identity events must be persisted: login, failed login, token issuance, role/permission change, privileged access, access denial, and the fields (actor, actor type, source, timestamp, object, correlation ID).",
+    "ac": [
+      "Decision 13 answered",
+      "Event type names listed"
+    ],
+    "hints": "Unblocks E-03.",
+    "initialColumn": "Needs decision (human)"
+  },
+  {
+    "id": "D-12",
+    "epic": "E0 Decisions (human)",
+    "title": "Decide where the collector verification UI lives",
+    "type": "decision",
+    "size": "S",
+    "prio": "P6",
+    "deps": [],
+    "dec": [],
+    "desc": "The source assumes a Next.js collector portal and Flutter app, but only the Angular admin portal exists. Decide the first collector-facing surface (new Next.js app, a section of the Angular portal, or API-only for now).",
+    "ac": [
+      "Choice recorded",
+      "Repository/module location named",
+      "Entry-point and login routing approach confirmed (see recommendation)"
+    ],
+    "hints": "Unblocks R-04. Recommendation (2026-11-30, landing-page discussion): keep one shared login at the authorization server (themable per OAuth client) but give collectors and brands separate entry points and portals. The source design uses Next.js for the public, SEO-friendly, visual collector experience and Angular for brand/admin workflows, so the collector surface should not be folded into the Angular admin portal long term. For the first slice, an API-only or minimal collector page is acceptable if no collector UI is needed yet. Post-login, route by role; users with both collector and brand roles choose or remember their last portal. The collector landing is public marketing with \"Collect\" and \"For brands\" paths; the brand path links to the application (see D-08).",
+    "initialColumn": "Needs decision (human)"
+  },
+  {
+    "id": "CAT-01",
+    "epic": "E1 Catalog completion (P1)",
+    "title": "IT: template lifecycle rejection paths",
+    "type": "test",
+    "size": "M",
+    "prio": "P1",
+    "deps": [],
+    "dec": [],
+    "desc": "Add integration tests in collectb-platform-api for illegal template transitions: approve before submit, publish before approve, edit APPROVED/PUBLISHED, withdraw after approval, retire a non-published template, author approving own work.",
+    "ac": [
+      "Each illegal transition returns the documented 4xx and leaves state unchanged",
+      "Tests added to the existing CatalogWorkflowIT or a sibling class",
+      "Run: ./mvnw -pl collectb-platform-api -am test -Dtest=CatalogWorkflowIT -Dsurefire.failIfNoSpecifiedTests=false"
+    ],
+    "hints": "collectb-catalog service/CollectibleTemplateService; tests in collectb-platform-api/src/test.",
+    "initialColumn": "Ready"
+  },
+  {
+    "id": "CAT-02",
+    "epic": "E1 Catalog completion (P1)",
+    "title": "IT: collection lifecycle rejection paths",
+    "type": "test",
+    "size": "M",
+    "prio": "P1",
+    "deps": [],
+    "dec": [],
+    "desc": "Same as CAT-01 for collections: publish with no published template, edit after publish, delete a submitted collection, cross-brand access.",
+    "ac": [
+      "Illegal transitions rejected with correct status",
+      "Cross-brand access returns the existing scope error and leaks no data"
+    ],
+    "hints": "",
+    "initialColumn": "Ready"
+  },
+  {
+    "id": "CAT-03",
+    "epic": "E1 Catalog completion (P1)",
+    "title": "IT: MFA-required operations rejected without MFA outside development",
+    "type": "test",
+    "size": "S",
+    "prio": "P1",
+    "deps": [],
+    "dec": [],
+    "desc": "Verify approve/publish/retire are rejected for password-only tokens when collectb.catalog.allow-development-mfa-bypass=false, and startup fails when the bypass is on with prod/production profile.",
+    "ac": [
+      "Tests for both behaviors pass",
+      "No production behavior weakened"
+    ],
+    "hints": "Invariant: never weaken MFA for production.",
+    "initialColumn": "Ready"
+  },
+  {
+    "id": "CAT-04",
+    "epic": "E1 Catalog completion (P1)",
+    "title": "Media storage port with local dev adapter",
+    "type": "build",
+    "size": "M",
+    "prio": "P1",
+    "deps": [],
+    "dec": [],
+    "desc": "Add a MediaStoragePort in collectb-catalog (store/exists/checksum/readUri) so the domain does not depend on S3. Provide a local-filesystem or in-memory dev adapter in collectb-platform-api.",
+    "ac": [
+      "Port in catalog module; adapter in platform-api",
+      "Existing media-reference registration unchanged for callers",
+      "Unit tests for the adapter"
+    ],
+    "hints": "Pattern: BrandCatalogPolicy port + adapter.",
+    "initialColumn": "Ready"
+  },
+  {
+    "id": "CAT-05",
+    "epic": "E1 Catalog completion (P1)",
+    "title": "Verify checksum and existence when registering media",
+    "type": "build",
+    "size": "M",
+    "prio": "P1",
+    "deps": [
+      "CAT-04"
+    ],
+    "dec": [],
+    "desc": "On media registration, use the port to confirm the object exists and its checksum matches before the reference is accepted. Keep S3/HTTPS references working only through the port.",
+    "ac": [
+      "Mismatched checksum or missing object is rejected with a clear error",
+      "Existing registration IT updated and passing"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "CAT-06",
+    "epic": "E1 Catalog completion (P1)",
+    "title": "S3 + CloudFront adapter behind MediaStoragePort",
+    "type": "build",
+    "size": "L",
+    "prio": "P1",
+    "deps": [
+      "CAT-04"
+    ],
+    "dec": [],
+    "desc": "Implement an S3 adapter with presigned upload URLs and a CloudFront delivery URL, selected by configuration, disabled by default in development.",
+    "ac": [
+      "Config properties documented",
+      "No AWS credentials in code, tests, or docs",
+      "Adapter unit-tested with a mock client"
+    ],
+    "hints": "Do not add real credentials; use environment configuration.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "CAT-07",
+    "epic": "E1 Catalog completion (P1)",
+    "title": "Portal: media upload UI",
+    "type": "ui",
+    "size": "M",
+    "prio": "P1",
+    "deps": [
+      "CAT-05"
+    ],
+    "dec": [],
+    "desc": "Replace the register-by-URL-only flow in the Angular portal with a file picker that uploads through the new endpoint, showing progress and validation errors.",
+    "ac": [
+      "npm run build and npx ng test --watch=false pass",
+      "Uses existing PrimeNG components"
+    ],
+    "hints": "collectb-admin-portal/src/app/features",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "CAT-08",
+    "epic": "E1 Catalog completion (P1)",
+    "title": "IssuabilityPolicy port in Catalog",
+    "type": "build",
+    "size": "M",
+    "prio": "P3",
+    "deps": [],
+    "dec": [],
+    "desc": "Add a catalog-side port (e.g. CatalogIssuanceValidator) that, given a template id, returns the template if it is PUBLISHED, its collection is PUBLISHED, and edition capacity exists, else a typed rejection. No ADC knowledge in Catalog.",
+    "ac": [
+      "Port + service implementation + unit tests",
+      "Distinguishes NotFound / NotPublished / CapacityExhausted"
+    ],
+    "hints": "Consumed by A-06.",
+    "initialColumn": "Ready"
+  },
+  {
+    "id": "M-01",
+    "epic": "E2 MFA step-up",
+    "title": "Credential model for MFA factor enrollment",
+    "type": "build",
+    "size": "M",
+    "prio": "P1",
+    "deps": [],
+    "dec": [
+      "D-09"
+    ],
+    "desc": "Using the IDENTITY_CREDENTIAL MFA_FACTOR type, add enrollment and verification of the chosen factor in collectb-identity (secrets stored via approved encryption, never plaintext).",
+    "ac": [
+      "Enrollment and verify endpoints with tests",
+      "No secret appears in logs or tokens"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "M-02",
+    "epic": "E2 MFA step-up",
+    "title": "Step-up challenge issues MFA-strength token",
+    "type": "build",
+    "size": "L",
+    "prio": "P1",
+    "deps": [
+      "M-01"
+    ],
+    "dec": [
+      "D-09"
+    ],
+    "desc": "Add a step-up endpoint producing an access token with authentication strength mfa or mfa_pwd for the configured window, so Catalog checks pass without the development bypass.",
+    "ac": [
+      "Catalog approve/publish/retire succeed with the step-up token and fail without it",
+      "Auth strength claim documented"
+    ],
+    "hints": "security subagent review required.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "M-03",
+    "epic": "E2 MFA step-up",
+    "title": "Portal step-up prompt",
+    "type": "ui",
+    "size": "M",
+    "prio": "P1",
+    "deps": [
+      "M-02"
+    ],
+    "dec": [
+      "D-09"
+    ],
+    "desc": "When the API rejects an operation for insufficient authentication strength, prompt the user to complete step-up and retry.",
+    "ac": [
+      "Works for approve/publish/retire",
+      "Build and unit tests pass"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "M-04",
+    "epic": "E2 MFA step-up",
+    "title": "Extend step-up to other privileged operations",
+    "type": "build",
+    "size": "M",
+    "prio": "P1",
+    "deps": [
+      "M-02"
+    ],
+    "dec": [
+      "D-09"
+    ],
+    "desc": "Apply the step-up requirement to the operations chosen in D-09 (role administration, brand activation/suspension/revocation, service accounts).",
+    "ac": [
+      "Each operation tested with and without step-up"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "COL-01",
+    "epic": "E3 Collector follow-ups (P2)",
+    "title": "Sync collector status from Identity account status",
+    "type": "build",
+    "size": "M",
+    "prio": "P2",
+    "deps": [],
+    "dec": [],
+    "desc": "Currently collector.account_status is derived once and never synced. Add an Identity-to-Collector port/adapter (platform-api) so suspending or disabling a user suspends the collector profile and reactivation restores it.",
+    "ac": [
+      "Mapping documented: ACTIVE->ACTIVE, DELETED->CLOSED, others->SUSPENDED",
+      "IT proves a suspended user is not eligible",
+      "Eligibility port result stays point-in-time"
+    ],
+    "hints": "Pattern: CollectorRegistrationPort.",
+    "initialColumn": "Ready"
+  },
+  {
+    "id": "COL-02",
+    "epic": "E3 Collector follow-ups (P2)",
+    "title": "Admin status-change endpoint for collectors",
+    "type": "build",
+    "size": "M",
+    "prio": "P2",
+    "deps": [
+      "COL-01"
+    ],
+    "dec": [],
+    "desc": "Add an admin endpoint to suspend/reinstate/close a collector with a reason, permission-checked and audited.",
+    "ac": [
+      "Permission key follows RESOURCE:ACTION",
+      "Tests for allowed and forbidden callers"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "COL-03",
+    "epic": "E3 Collector follow-ups (P2)",
+    "title": "Create profiles for users granted COLLECTOR later",
+    "type": "build",
+    "size": "S",
+    "prio": "P2",
+    "deps": [],
+    "dec": [],
+    "desc": "Users given the COLLECTOR role after registration get no profile today. Decide with the user if this should auto-create; if yes, implement in the role-assignment path.",
+    "ac": [
+      "Behavior confirmed with the product owner before coding",
+      "IT covers the chosen behavior"
+    ],
+    "hints": "Open product question: ask, do not assume.",
+    "initialColumn": "Ready"
+  },
+  {
+    "id": "E-01",
+    "epic": "E4 Events, audit, history, notification (P7 foundations)",
+    "title": "Transactional outbox table and writer",
+    "type": "build",
+    "size": "M",
+    "prio": "P3",
+    "deps": [],
+    "dec": [
+      "D-07"
+    ],
+    "desc": "Add an outbox table (Liquibase) and a writer service usable inside a domain transaction, with event id, type, aggregate id, payload, correlation id, created_at, published_at.",
+    "ac": [
+      "Event written atomically with domain change (test with rollback)",
+      "Event type names versioned"
+    ],
+    "hints": "Lives in collectb-platform-api or a small shared module; no cross-module repository access.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "E-02",
+    "epic": "E4 Events, audit, history, notification (P7 foundations)",
+    "title": "In-process outbox publisher with idempotent consumers",
+    "type": "build",
+    "size": "M",
+    "prio": "P3",
+    "deps": [
+      "E-01"
+    ],
+    "dec": [
+      "D-07"
+    ],
+    "desc": "Poll unpublished outbox rows, dispatch to registered consumers, mark published, retry on failure. Consumers must be idempotent by event id.",
+    "ac": [
+      "Duplicate delivery does not duplicate effects (test)",
+      "Failure leaves row unpublished"
+    ],
+    "hints": "Kafka stays a later transport behind the same contract.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "E-03",
+    "epic": "E4 Events, audit, history, notification (P7 foundations)",
+    "title": "Audit module skeleton and persistence",
+    "type": "build",
+    "size": "M",
+    "prio": "P7",
+    "deps": [
+      "E-01"
+    ],
+    "dec": [
+      "D-11"
+    ],
+    "desc": "Create collectb-audit module with audit_event table (actor, actor type, action, object type/id, source, correlation id, timestamp, before/after) and an append-only writer; no update/delete API.",
+    "ac": [
+      "Immutability enforced in code (no update/delete methods)",
+      "Module follows package convention"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "E-04",
+    "epic": "E4 Events, audit, history, notification (P7 foundations)",
+    "title": "Persist identity audit events",
+    "type": "build",
+    "size": "M",
+    "prio": "P7",
+    "deps": [
+      "E-03"
+    ],
+    "dec": [
+      "D-11"
+    ],
+    "desc": "Emit audit events for login, failed login, token issuance, role/permission changes, privileged access, and access denial (including cross-brand denial).",
+    "ac": [
+      "IT proves a cross-brand denial writes an audit row",
+      "Sensitive data never stored in payload"
+    ],
+    "hints": "security subagent review required.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "E-05",
+    "epic": "E4 Events, audit, history, notification (P7 foundations)",
+    "title": "Audit read API for administrators",
+    "type": "build",
+    "size": "M",
+    "prio": "P7",
+    "deps": [
+      "E-03"
+    ],
+    "dec": [
+      "D-11"
+    ],
+    "desc": "Read-only API with filters (actor, object, time) restricted to AUDIT_EVENT:READ, with data minimization of collector personal data.",
+    "ac": [
+      "Permission and scope tests",
+      "Pagination"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "E-06",
+    "epic": "E4 Events, audit, history, notification (P7 foundations)",
+    "title": "History module skeleton and ADC timeline projection",
+    "type": "build",
+    "size": "L",
+    "prio": "P7",
+    "deps": [
+      "E-02",
+      "A-12"
+    ],
+    "dec": [
+      "D-07"
+    ],
+    "desc": "Create collectb-history with a history_event projection fed from outbox events, supporting ADC and collector timelines. It is a read model, never the system of record.",
+    "ac": [
+      "Projection rebuildable from events",
+      "Idempotent per event id"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "E-07",
+    "epic": "E4 Events, audit, history, notification (P7 foundations)",
+    "title": "Timeline API with visibility filtering",
+    "type": "build",
+    "size": "M",
+    "prio": "P7",
+    "deps": [
+      "E-06"
+    ],
+    "dec": [
+      "D-07"
+    ],
+    "desc": "Serve timelines with visibilityScope applied at read time (public, collector, brand, support, compliance).",
+    "ac": [
+      "Tests for each role seeing only allowed events"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "E-08",
+    "epic": "E4 Events, audit, history, notification (P7 foundations)",
+    "title": "Notification module skeleton with in-app/log channel",
+    "type": "build",
+    "size": "M",
+    "prio": "P7",
+    "deps": [
+      "E-02"
+    ],
+    "dec": [],
+    "desc": "Create collectb-notification consuming confirmed events and delivering via a pluggable channel; start with in-app records plus a log channel.",
+    "ac": [
+      "A failed delivery never changes business state",
+      "Idempotent per event id"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "E-09",
+    "epic": "E4 Events, audit, history, notification (P7 foundations)",
+    "title": "Notify collector and brand on confirmed issuance",
+    "type": "build",
+    "size": "S",
+    "prio": "P7",
+    "deps": [
+      "E-08",
+      "A-12"
+    ],
+    "dec": [],
+    "desc": "Consume the IssuanceConfirmed event to notify collector and brand.",
+    "ac": [
+      "Notification created only after confirmation, not at submission"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-01",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "Create collectb-adc module skeleton",
+    "type": "build",
+    "size": "S",
+    "prio": "P3",
+    "deps": [
+      "D-02"
+    ],
+    "dec": [],
+    "desc": "Add the Maven module (package com.example.collectb.adc.{entity,model,repository,service,web}), register it in the reactor pom and as a dependency of collectb-platform-api. No behavior yet.",
+    "ac": [
+      "./mvnw -q compile and install pass",
+      "Module owns only its own tables"
+    ],
+    "hints": "Mirror collectb-collector structure.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-02",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "Schema: adc and edition counter tables",
+    "type": "build",
+    "size": "M",
+    "prio": "P3",
+    "deps": [
+      "A-01",
+      "D-01",
+      "D-02"
+    ],
+    "dec": [],
+    "desc": "Liquibase changeset (follow the Liquibase rule in CLAUDE.md) for adc (id, template ref, serial, status, mint status, timestamps, version) with unique(template_id, serial) and an edition counter or equivalent allocation structure.",
+    "ac": [
+      "Registered in db.changelog-master.xml",
+      "Unique constraint proves no duplicate serial"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-03",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "ADC entity, status enums and transition guard",
+    "type": "build",
+    "size": "M",
+    "prio": "P3",
+    "deps": [
+      "A-02"
+    ],
+    "dec": [],
+    "desc": "Entity + model enums per D-02 with a single transition method that rejects illegal moves.",
+    "ac": [
+      "Unit tests for every allowed and forbidden transition"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-04",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "Concurrency-safe serial allocation service",
+    "type": "build",
+    "size": "L",
+    "prio": "P3",
+    "deps": [
+      "A-02",
+      "D-01"
+    ],
+    "dec": [],
+    "desc": "Allocate the next serial per template under concurrent issuance, respecting edition size and the D-01 policy.",
+    "ac": [
+      "Concurrency IT (many threads, capacity N) yields exactly N unique serials and rejects the rest",
+      "No lock held across external calls"
+    ],
+    "hints": "Testcontainers PostgreSQL.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-05",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "Issuance request table with idempotency key",
+    "type": "build",
+    "size": "M",
+    "prio": "P3",
+    "deps": [
+      "A-02"
+    ],
+    "dec": [],
+    "desc": "issuance (id, idempotency_key unique per brand/actor, request fingerprint, status, adc ref, failure reason) so a retried key returns the existing result.",
+    "ac": [
+      "Same key + same payload returns same issuance",
+      "Same key + different payload is rejected"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-06",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "Adapter: validate template is issuable",
+    "type": "build",
+    "size": "S",
+    "prio": "P3",
+    "deps": [
+      "CAT-08",
+      "A-01"
+    ],
+    "dec": [],
+    "desc": "In collectb-platform-api implement the ADC-side port using the Catalog issuance validator, mirroring BrandCatalogPolicyAdapter.",
+    "ac": [
+      "Draft/unpublished template cannot be issued (IT)"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-07",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "Adapter: validate brand authority to issue",
+    "type": "build",
+    "size": "M",
+    "prio": "P3",
+    "deps": [
+      "A-01",
+      "D-06"
+    ],
+    "dec": [],
+    "desc": "Check scoped permission and that the brand licenseStatus is ACTIVE, via a port implemented in platform-api.",
+    "ac": [
+      "Cross-brand issuance denied",
+      "Suspended brand denied",
+      "Tests for each"
+    ],
+    "hints": "security subagent review required.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-08",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "Collector eligibility check inside the issuance transaction",
+    "type": "build",
+    "size": "S",
+    "prio": "P3",
+    "deps": [
+      "A-01"
+    ],
+    "dec": [],
+    "desc": "Call CollectorEligibilityPolicy and re-check inside the issuance transaction; distinguish NotFound from Ineligible.",
+    "ac": [
+      "Ineligible and unknown collectors rejected with distinct errors"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-09",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "OwnershipRecord entity and ledger service",
+    "type": "build",
+    "size": "M",
+    "prio": "P3",
+    "deps": [
+      "A-03"
+    ],
+    "dec": [],
+    "desc": "Append-only ownership intervals (validFrom/validTo, acquisition type, status). Exactly one active record per ADC; never overwritten on transfer.",
+    "ac": [
+      "DB constraint or test proves a single active owner",
+      "Ledger only closes and appends"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-10",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "Digital passport and immutable version creation",
+    "type": "build",
+    "size": "L",
+    "prio": "P3",
+    "deps": [
+      "A-03",
+      "D-04"
+    ],
+    "dec": [],
+    "desc": "DigitalPassport row pointing at append-only DigitalPassportVersion rows; canonical snapshot serialization and sha256 hash; no update/delete on versions.",
+    "ac": [
+      "Changing passport creates a new version with a new hash",
+      "Attempt to modify a version is impossible via the API"
+    ],
+    "hints": "Snapshot storage uses the media storage port or a stub.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-11",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "RegistryEntry creation at issuance",
+    "type": "build",
+    "size": "S",
+    "prio": "P3",
+    "deps": [
+      "A-03"
+    ],
+    "dec": [],
+    "desc": "One registry entry per ADC with authenticityHash and registration status.",
+    "ac": [
+      "1:1 constraint enforced"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-12",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "Issuance orchestration with pending/failed/confirmed states",
+    "type": "build",
+    "size": "L",
+    "prio": "P3",
+    "deps": [
+      "A-04",
+      "A-05",
+      "A-06",
+      "A-07",
+      "A-08",
+      "A-09",
+      "A-10",
+      "A-11",
+      "E-01"
+    ],
+    "dec": [],
+    "desc": "Command service: validate, persist ADC as PENDING_ISSUANCE, create initial ownership/passport/registry state, call custody and blockchain ports (fakes at first), finalize on confirmation, ISSUANCE_FAILED with retry/cancel, emit outbox events. Provider submission accepted is never final.",
+    "ac": [
+      "Full happy path and failure/retry/cancel tests with fake ports",
+      "Idempotent replays safe",
+      "Events written via the outbox"
+    ],
+    "hints": "architect subagent review required.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-13",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "Issuance REST API",
+    "type": "build",
+    "size": "M",
+    "prio": "P3",
+    "deps": [
+      "A-12",
+      "D-06"
+    ],
+    "dec": [],
+    "desc": "POST issuance with Idempotency-Key header, GET issuance status; records for request/response in web/.",
+    "ac": [
+      "Permission and scope tests",
+      "Pending vs issued vs failed visible to the caller"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-14",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "IT suite for issuance",
+    "type": "test",
+    "size": "M",
+    "prio": "P3",
+    "deps": [
+      "A-13"
+    ],
+    "dec": [],
+    "desc": "End-to-end ITs: duplicate key, concurrent issuance at capacity, unpublished template, ineligible collector, provider failure, cross-brand denial.",
+    "ac": [
+      "All pass with ./mvnw -pl collectb-platform-api -am test -Dtest=IssuanceIT"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "A-15",
+    "epic": "E5 ADC and ownership (P3)",
+    "title": "Portal: issue ADC and view issuance status",
+    "type": "ui",
+    "size": "L",
+    "prio": "P3",
+    "deps": [
+      "A-13"
+    ],
+    "dec": [],
+    "desc": "Brand portal screen to issue a template to a collector and watch pending/confirmed/failed status with retry/cancel.",
+    "ac": [
+      "Build and unit tests pass"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "K-01",
+    "epic": "E6 Custody (P4)",
+    "title": "Create collectb-custody module and CustodyPort",
+    "type": "build",
+    "size": "M",
+    "prio": "P4",
+    "deps": [
+      "D-03",
+      "D-05"
+    ],
+    "dec": [],
+    "desc": "Module skeleton and the port: resolveOrCreateWallet(collectorId, idempotencyKey), wallet status, freeze/recovery hooks.",
+    "ac": [
+      "No provider types leak through the port"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "K-02",
+    "epic": "E6 Custody (P4)",
+    "title": "Schema: custody_account and custodial_wallet",
+    "type": "build",
+    "size": "M",
+    "prio": "P4",
+    "deps": [
+      "K-01"
+    ],
+    "dec": [],
+    "desc": "Tables with provider reference, non-secret wallet address, status, version. No key material columns.",
+    "ac": [
+      "Liquibase registered; wallet status check constraint"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "K-03",
+    "epic": "E6 Custody (P4)",
+    "title": "Sandbox custody adapter",
+    "type": "build",
+    "size": "M",
+    "prio": "P4",
+    "deps": [
+      "K-02"
+    ],
+    "dec": [],
+    "desc": "Deterministic fake provider that returns wallet references and can simulate failure and slowness.",
+    "ac": [
+      "Configurable failure injection",
+      "Disabled in production profile"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "K-04",
+    "epic": "E6 Custody (P4)",
+    "title": "Idempotent resolve-or-create wallet service",
+    "type": "build",
+    "size": "M",
+    "prio": "P4",
+    "deps": [
+      "K-03"
+    ],
+    "dec": [],
+    "desc": "Concurrent first-issuance calls for one collector create exactly one wallet.",
+    "ac": [
+      "Concurrency test"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "K-05",
+    "epic": "E6 Custody (P4)",
+    "title": "Wallet status transitions with freeze and recovery hooks",
+    "type": "build",
+    "size": "M",
+    "prio": "P4",
+    "deps": [
+      "K-04"
+    ],
+    "dec": [],
+    "desc": "CREATED, ACTIVE, SUSPENDED, RECOVERY_PENDING, CLOSED with guarded transitions and audit events; hooks only.",
+    "ac": [
+      "Illegal transitions rejected"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "K-06",
+    "epic": "E6 Custody (P4)",
+    "title": "Test: provider failure is recoverable and leaks no key material",
+    "type": "test",
+    "size": "S",
+    "prio": "P4",
+    "deps": [
+      "K-04"
+    ],
+    "dec": [],
+    "desc": "Inject provider failures; assert retry works and no response, log, or event contains secrets.",
+    "ac": [
+      "Log/response assertions pass"
+    ],
+    "hints": "security subagent review required.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "K-07",
+    "epic": "E6 Custody (P4)",
+    "title": "Wire custody into issuance",
+    "type": "build",
+    "size": "S",
+    "prio": "P4",
+    "deps": [
+      "K-04",
+      "A-12"
+    ],
+    "dec": [],
+    "desc": "Replace the fake custody port in A-12 with the custody module.",
+    "ac": [
+      "Issuance IT passes with the sandbox adapter"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "B-01",
+    "epic": "E7 Blockchain (P5)",
+    "title": "Create collectb-blockchain module and BlockchainPort",
+    "type": "build",
+    "size": "M",
+    "prio": "P5",
+    "deps": [
+      "D-03"
+    ],
+    "dec": [],
+    "desc": "Port: submitMint(adcId, wallet, issuanceHash, passportHash, idempotencyKey), getStatus, observed events. Module skeleton.",
+    "ac": [
+      "Port documented; no provider types in signatures"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "B-02",
+    "epic": "E7 Blockchain (P5)",
+    "title": "Schema: blockchain_token and blockchain_event",
+    "type": "build",
+    "size": "M",
+    "prio": "P5",
+    "deps": [
+      "B-01"
+    ],
+    "dec": [],
+    "desc": "Tables with contract address, token id, chain, owner wallet mirror, mint tx hash, token status, lastReconciledAt; events keyed by tx hash + log index.",
+    "ac": [
+      "Unique(tx_hash, log_index)"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "B-03",
+    "epic": "E7 Blockchain (P5)",
+    "title": "Sandbox chain adapter with delayed confirmation",
+    "type": "build",
+    "size": "M",
+    "prio": "P5",
+    "deps": [
+      "B-02"
+    ],
+    "dec": [],
+    "desc": "Simulated chain that confirms after a delay and can fail, replay, or reorder events.",
+    "ac": [
+      "Deterministic modes for tests"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "B-04",
+    "epic": "E7 Blockchain (P5)",
+    "title": "Submit mint with persisted intent",
+    "type": "build",
+    "size": "M",
+    "prio": "P5",
+    "deps": [
+      "B-03"
+    ],
+    "dec": [],
+    "desc": "Persist the submission intent before calling the provider; idempotent by key; ambiguous outcomes stay pending.",
+    "ac": [
+      "Crash-after-submit test leaves a reconcilable pending record"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "B-05",
+    "epic": "E7 Blockchain (P5)",
+    "title": "Reconciliation job",
+    "type": "build",
+    "size": "L",
+    "prio": "P5",
+    "deps": [
+      "B-04"
+    ],
+    "dec": [
+      "D-03"
+    ],
+    "desc": "Periodically compare internal mint records against observed events; confirm, fail, or flag mismatches; update lastReconciledAt.",
+    "ac": [
+      "Replayed/duplicate events are safe",
+      "Mismatch is flagged, not silently fixed"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "B-06",
+    "epic": "E7 Blockchain (P5)",
+    "title": "ERC-721 contract interface and anchor spec",
+    "type": "docs",
+    "size": "M",
+    "prio": "P5",
+    "deps": [
+      "D-04"
+    ],
+    "dec": [],
+    "desc": "Write the minimal Solidity interface/spec and a doc stating exactly what is stored on-chain (contract, token id, owner, issuance and initial passport hashes, checkpoint events). No contract deployment.",
+    "ac": [
+      "Spec committed under docs/design",
+      "Reviewed by the user before any deployment task"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "B-07",
+    "epic": "E7 Blockchain (P5)",
+    "title": "Wire blockchain into issuance",
+    "type": "build",
+    "size": "M",
+    "prio": "P5",
+    "deps": [
+      "B-05",
+      "A-12"
+    ],
+    "dec": [],
+    "desc": "Issuance stays PENDING_ISSUANCE until verified confirmation; then token reference and ownership are finalized.",
+    "ac": [
+      "IT: no ISSUED state before confirmation"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "B-08",
+    "epic": "E7 Blockchain (P5)",
+    "title": "Polygon testnet adapter (Web3j)",
+    "type": "build",
+    "size": "L",
+    "prio": "P5",
+    "deps": [
+      "B-06",
+      "D-03"
+    ],
+    "dec": [],
+    "desc": "Real adapter behind BlockchainPort for a test network, config-driven, no keys in repo.",
+    "ac": [
+      "Disabled by default",
+      "Manual test instructions in docs"
+    ],
+    "hints": "Do not use mainnet or real keys.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "B-09",
+    "epic": "E7 Blockchain (P5)",
+    "title": "Registry checkpoint creation (batch root hash)",
+    "type": "build",
+    "size": "L",
+    "prio": "P5",
+    "deps": [
+      "B-06",
+      "A-10"
+    ],
+    "dec": [
+      "D-04"
+    ],
+    "desc": "Batch passport version hashes into a root hash, store RegistryCheckpoint, and (via the port) anchor it.",
+    "ac": [
+      "Verification proves a version is included in a checkpoint"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "R-01",
+    "epic": "E8 Vault and verification (P6)",
+    "title": "Collector Vault list API",
+    "type": "build",
+    "size": "M",
+    "prio": "P6",
+    "deps": [
+      "A-09"
+    ],
+    "dec": [],
+    "desc": "GET my ADCs (VaultItem read model from the ownership ledger), paginated, collector sees only their own.",
+    "ac": [
+      "Access-control tests incl. another collector and an admin"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "R-02",
+    "epic": "E8 Vault and verification (P6)",
+    "title": "ADC verification view",
+    "type": "build",
+    "size": "L",
+    "prio": "P6",
+    "deps": [
+      "B-07",
+      "A-10"
+    ],
+    "dec": [],
+    "desc": "Combine ADC, current ownership, passport, registry, and chain proof into one response with distinct authentic / ownership / provenance indicators and pending / stale / unavailable proof states.",
+    "ac": [
+      "Missing proof is never shown as success",
+      "Freshness timestamp present"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "R-03",
+    "epic": "E8 Vault and verification (P6)",
+    "title": "Public verification endpoint without platform login",
+    "type": "build",
+    "size": "M",
+    "prio": "P6",
+    "deps": [
+      "R-02"
+    ],
+    "dec": [
+      "D-10"
+    ],
+    "desc": "Read-only verification by contract address + token id that works without collector data exposure.",
+    "ac": [
+      "No personal data in response"
+    ],
+    "hints": "Supports the continuity survival mode.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "R-04",
+    "epic": "E8 Vault and verification (P6)",
+    "title": "Collector-facing UI for Vault and verification",
+    "type": "ui",
+    "size": "L",
+    "prio": "P6",
+    "deps": [
+      "R-01",
+      "R-02",
+      "D-12"
+    ],
+    "dec": [],
+    "desc": "First collector surface per D-12 showing the Vault and an ADC verification page.",
+    "ac": [
+      "Build and unit tests pass"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "BA-01",
+    "epic": "E9 Brand application (if in MVP)",
+    "title": "Schema and entity for BrandApplication",
+    "type": "build",
+    "size": "M",
+    "prio": "P1",
+    "deps": [
+      "D-08"
+    ],
+    "dec": [],
+    "desc": "Tables for application, evidence references, and decision history; separate from Brand.",
+    "ac": [
+      "Liquibase registered"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "BA-02",
+    "epic": "E9 Brand application (if in MVP)",
+    "title": "Application lifecycle service",
+    "type": "build",
+    "size": "M",
+    "prio": "P1",
+    "deps": [
+      "BA-01"
+    ],
+    "dec": [],
+    "desc": "DRAFT, SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED, BRAND_CREATED with guarded transitions and decision history; approval creates the Brand (reusing the existing Brand service).",
+    "ac": [
+      "Unit tests for each transition",
+      "Only approved applications create a Brand"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "BA-03",
+    "epic": "E9 Brand application (if in MVP)",
+    "title": "BRAND_APPLICATION permissions and role grants",
+    "type": "build",
+    "size": "S",
+    "prio": "P1",
+    "deps": [
+      "BA-02"
+    ],
+    "dec": [],
+    "desc": "Seed BRAND_APPLICATION:READ/REVIEW/REQUEST_INFORMATION/APPROVE/REJECT for the platform admin role per the source spec.",
+    "ac": [
+      "Seed test; no collector or brand role gets them"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "BA-04",
+    "epic": "E9 Brand application (if in MVP)",
+    "title": "Application REST API",
+    "type": "build",
+    "size": "M",
+    "prio": "P1",
+    "deps": [
+      "BA-03"
+    ],
+    "dec": [],
+    "desc": "Submit (any authenticated user), view own, review/approve/reject (platform admin).",
+    "ac": [
+      "Authorization tests"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "BA-05",
+    "epic": "E9 Brand application (if in MVP)",
+    "title": "Portal screens for applications",
+    "type": "ui",
+    "size": "L",
+    "prio": "P1",
+    "deps": [
+      "BA-04"
+    ],
+    "dec": [],
+    "desc": "Submit form and admin review queue.",
+    "ac": [
+      "Build and unit tests pass"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "BA-06",
+    "epic": "E9 Brand application (if in MVP)",
+    "title": "Brand suspend / reinstate / revoke",
+    "type": "build",
+    "size": "M",
+    "prio": "P1",
+    "deps": [
+      "BA-02"
+    ],
+    "dec": [],
+    "desc": "Lifecycle actions with required reason, MFA step-up, and enforcement through BrandCatalogPolicy (suspended brands cannot create/publish).",
+    "ac": [
+      "IT: suspended brand blocked in Catalog"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "PR-01",
+    "epic": "E10 Platform roles",
+    "title": "Seed separation-of-duties platform roles",
+    "type": "build",
+    "size": "M",
+    "prio": "P1",
+    "deps": [],
+    "dec": [],
+    "desc": "Add PLATFORM_SECURITY_ADMIN, PLATFORM_COMPLIANCE_ADMIN, PLATFORM_OPERATIONS_ADMIN, PLATFORM_ASSET_OPERATOR with the permission sets in the source spec; permission catalog stays version-controlled in changesets.",
+    "ac": [
+      "Seed present",
+      "PLATFORM_ADMIN still lacks the excluded permissions (test)"
+    ],
+    "hints": "Ask the user for the exact permission matrix if unclear.",
+    "initialColumn": "Ready"
+  },
+  {
+    "id": "PR-02",
+    "epic": "E10 Platform roles",
+    "title": "Break-glass PLATFORM_SUPER_ADMIN",
+    "type": "build",
+    "size": "L",
+    "prio": "P1",
+    "deps": [
+      "PR-01",
+      "M-02"
+    ],
+    "dec": [],
+    "desc": "Time-limited activation, MFA, independent approval, immutable audit, automatic expiry.",
+    "ac": [
+      "Expiry and approval enforced by tests"
+    ],
+    "hints": "security subagent review required.",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "X-01",
+    "epic": "E11 Continuity (P8)",
+    "title": "Collector export (ADCs, ownership, passports, token refs, provenance)",
+    "type": "build",
+    "size": "L",
+    "prio": "P3",
+    "deps": [
+      "D-10",
+      "R-02"
+    ],
+    "dec": [],
+    "desc": "Documented JSON export for the authenticated collector.",
+    "ac": [
+      "Schema documented",
+      "Only own data"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "X-02",
+    "epic": "E11 Continuity (P8)",
+    "title": "Brand export (collections, templates, registry, issuance history, passports, audit evidence)",
+    "type": "build",
+    "size": "L",
+    "prio": "P3",
+    "deps": [
+      "D-10",
+      "E-03"
+    ],
+    "dec": [],
+    "desc": "Documented export for brand admins, scoped to their brand.",
+    "ac": [
+      "Cross-brand data excluded (test)"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "X-03",
+    "epic": "E11 Continuity (P8)",
+    "title": "Read-only verification mode flag",
+    "type": "build",
+    "size": "M",
+    "prio": "P3",
+    "deps": [
+      "D-10",
+      "R-03"
+    ],
+    "dec": [],
+    "desc": "Configuration that disables minting, trading, and admin writes while keeping verification and exports available.",
+    "ac": [
+      "IT with flag on: writes rejected, reads work"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "X-04",
+    "epic": "E11 Continuity (P8)",
+    "title": "Continuity runbook",
+    "type": "docs",
+    "size": "M",
+    "prio": "P3",
+    "deps": [
+      "D-10"
+    ],
+    "dec": [],
+    "desc": "Document recovery, export, and successor-operator procedures and the TBD-CP decisions.",
+    "ac": [
+      "Committed under docs"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "Q-01",
+    "epic": "E12 Quality and operations",
+    "title": "Business metrics for issuance",
+    "type": "build",
+    "size": "M",
+    "prio": "P5",
+    "deps": [
+      "A-12"
+    ],
+    "dec": [],
+    "desc": "Micrometer metrics: issuance rate, failures, pending age, wallet operations, brand activity.",
+    "ac": [
+      "Metrics visible at the actuator endpoint"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "Q-02",
+    "epic": "E12 Quality and operations",
+    "title": "Resolve design-doc inconsistencies list",
+    "type": "docs",
+    "size": "M",
+    "prio": "P0",
+    "deps": [
+      "D-02"
+    ],
+    "dec": [],
+    "desc": "Work through Appendix C of the reorganized design doc, update the design doc and the .docx source with the decisions made.",
+    "ac": [
+      "Each of the 12 items marked resolved or consciously deferred"
+    ],
+    "hints": "",
+    "initialColumn": "Blocked"
+  },
+  {
+    "id": "Q-03",
+    "epic": "E12 Quality and operations",
+    "title": "Update validation doc after each epic",
+    "type": "docs",
+    "size": "S",
+    "prio": "P0",
+    "deps": [],
+    "dec": [],
+    "desc": "Recurring: update the backlog statuses, implementation gaps and description.md after each completed epic.",
+    "ac": [
+      "No stale statements about what is built"
+    ],
+    "hints": "",
+    "initialColumn": "Ready"
+  }
+]

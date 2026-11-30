@@ -1,0 +1,23 @@
+package com.example.collectb.collector.web;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import com.example.collectb.collector.entity.Collector;
+import com.example.collectb.collector.model.CollectorAccountStatus;
+import com.example.collectb.collector.model.CollectorEligibilityStatus;
+import com.example.collectb.collector.model.CollectorKycStatus;
+import com.example.collectb.collector.model.CollectorOnboardingStatus;
+
+public record CollectorProfileResponse(UUID collectorId, UUID userId, String displayName,
+		CollectorAccountStatus accountStatus, CollectorKycStatus kycStatus,
+		CollectorEligibilityStatus eligibilityStatus, CollectorOnboardingStatus onboardingStatus,
+		Instant createdAt, Instant updatedAt) {
+
+	public static CollectorProfileResponse from(Collector collector) {
+		return new CollectorProfileResponse(collector.getCollectorId(), collector.getUserId(),
+				collector.getDisplayName(), collector.getAccountStatus(), collector.getKycStatus(),
+				collector.getEligibilityStatus(), collector.getOnboardingStatus(), collector.getCreatedAt(),
+				collector.getUpdatedAt());
+	}
+}

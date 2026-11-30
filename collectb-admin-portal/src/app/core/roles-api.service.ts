@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CreatePermissionRequest, Permission, Role } from './models';
+import { CreatePermissionRequest, CreateRoleRequest, Permission, Role } from './models';
 
 /** Typed client for RolesController (roles + permission catalog CRUD + role_permission mapping). */
 @Injectable({ providedIn: 'root' })
@@ -10,6 +10,10 @@ export class RolesApiService {
 
   listRoles(): Observable<Role[]> {
     return this.http.get<Role[]>('/api/v1/roles');
+  }
+
+  createRole(request: CreateRoleRequest): Observable<Role> {
+    return this.http.post<Role>('/api/v1/roles', request);
   }
 
   listPermissions(): Observable<Permission[]> {

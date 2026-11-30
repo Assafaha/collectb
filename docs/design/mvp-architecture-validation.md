@@ -1,8 +1,20 @@
 # MVP Domain and Architecture Validation
 
 **Status:** Working design for review  
-**Source:** `Collectable Platform Design & Tech Stack.docx`, sections 2.3, 2.5–2.17, and the service-boundary/ownership section  
-**Purpose:** Validate the MVP domain model, module boundaries, deployment shape, and core flows before adding the next domain schemas or APIs.
+**Source:** the main design, [platform-design-and-tech-stack.md](platform-design-and-tech-stack.md) (also `Collectable Platform Design & Tech Stack.docx`), whose field-level tables, brand onboarding, continuity, and lifecycle material are summarized below. The earlier flat version is kept as [platform-design-and-tech-stack-old.md](platform-design-and-tech-stack-old.md); section numbers quoted from the original (2.3, 2.5–2.17) refer to that version  
+**Purpose:** Validate the MVP domain model, module boundaries, deployment shape, and core flows before adding the next domain schemas or APIs.  
+**Last reviewed:** 2026-11-24 against the reorganized source and the current code
+
+**How to read this document.** Parts 1–2 state the constraints and the target domain. Part 3 carries source requirements that earlier drafts of this review omitted. Part 4 is the target architecture and flows. Part 5 is what must be decided and built, with traceability to the MVP capabilities. Part 6 records what actually exists. Whenever a statement describes the *source design* rather than the code, it says so; implemented behavior is only claimed in Part 6 and in the module table.
+
+## Contents
+
+1. [Design constraints](#design-constraints-from-the-source) · [High-level domain model](#high-level-domain-model) · [Domain terminology](#domain-terminology)
+2. [Brand onboarding](#brand-onboarding-and-approval) · [Blockchain anchoring and passport](#blockchain-anchoring-and-digital-passport-model) · [Lifecycle states](#lifecycle-state-reference) · [History visibility](#history-and-timeline-visibility)
+3. [Authorization requirements](#authorization-requirements-carried-from-the-source) · [Continuity](#platform-continuity-requirements) · [Technology alignment](#technology-stack-alignment)
+4. [Module boundaries](#module-boundaries-and-deployment) · [Sequence flows](#main-sequence-flows)
+5. [Decisions](#decisions-to-close-before-databaseapi-implementation) · [Backlog](#prioritized-mvp-implementation-backlog) · [MVP capability traceability](#mvp-capability-traceability)
+6. [Current implementation gaps](#current-implementation-gaps) · [Implemented behavior notes](#implemented-behavior-notes-identity-and-users)
 
 ## Design constraints from the source
 
@@ -13,6 +25,8 @@
 - Model a Digital Passport as a current profile backed by immutable, versioned snapshots.
 - Make issuance idempotent and asynchronous across custody/blockchain boundaries, with pending/failure states, reconciliation, and audit history.
 - Defer marketplace, auctions, complex trading, AI recommendations, multi-chain support, and advanced fraud detection until core issuance, custody, ownership, verification, and registry flows work.
+- Only a Brand with an ACTIVE license may create or publish collections, issue ADCs, register passports, or mint; Brand creation follows an approved application, never open self-service (see "Brand onboarding and approval").
+- Design so ownership, verification, and exports survive the operator: collector assets are segregated from company assets and verification must work without the commercial platform (see "Platform continuity requirements").
 
 ## High-level domain model
 
@@ -27,8 +41,13 @@ erDiagram
     ADC ||--o{ OWNERSHIP_RECORD : records
     ADC ||--o| DIGITAL_PASSPORT : has
     DIGITAL_PASSPORT ||--|{ PASSPORT_VERSION : versions
-    ADC ||--o{ REGISTRY_ENTRY : registered_as
+    BRAND_APPLICATION ||--o| BRAND : "approval creates"
+    ADC ||--|| REGISTRY_ENTRY : registered_as
+    REGISTRY_ENTRY ||--o{ REGISTRY_CHECKPOINT : "anchored by"
+    REGISTRY_CHECKPOINT o|--o{ PASSPORT_VERSION : anchors
     ADC ||--o| BLOCKCHAIN_TOKEN : proven_by
+    BLOCKCHAIN_TOKEN ||--o{ BLOCKCHAIN_EVENT : observed
+    OWNERSHIP_RECORD ||--o| VAULT_ITEM : "presented as"
     COLLECTOR ||--o{ CUSTODY_ACCOUNT : uses
     CUSTODY_ACCOUNT ||--o{ CUSTODIAL_WALLET : maps_to
     CUSTODIAL_WALLET ||--o{ BLOCKCHAIN_TOKEN : holds
@@ -36,26 +55,117 @@ erDiagram
     PLATFORM_USER ||--o{ AUDIT_EVENT : acts
 ```
 
-The diagram is conceptual, not a finalized relational schema. In particular, custody-account cardinality, token lifecycle cardinality, and the precise relationship between a registry entry and a passport version still require policy decisions. Domain ownership is:
+The diagram is conceptual, not a finalized relational schema. In particular, custody-account cardinality, token lifecycle cardinality, and the precise relationship between a registry entry and a passport version still require policy decisions. `BRAND_APPLICATION`, `REGISTRY_CHECKPOINT`, `BLOCKCHAIN_EVENT` and `VAULT_ITEM` come from the source's supporting objects; `VAULT_ITEM` is a collector-facing read model, never the ownership authority. Marketplace listing, transaction, and settlement records are deferred and intentionally absent. Field-level definitions for every object are in [platform-design-and-tech-stack.md §2.10](platform-design-and-tech-stack.md#210-field-reference). Domain ownership is:
 
 | Aggregate/context | Owns and is authoritative for | Important boundary |
 |---|---|---|
 | Identity | Users, credentials, roles, permissions, scoped role assignments, authentication | Other contexts consume identity/authorization contracts, not identity persistence entities. |
-| Brand | Brand licensing, brand users/governance | A brand-scoped role assignment supplies access scope; do not duplicate brand membership in another table. |
+| Brand | Brand licensing, licensed properties, brand users/governance, authorization to create collections or issue ADCs; the Brand Application workflow (not built) | A brand-scoped role assignment supplies access scope; do not duplicate brand membership in another table. |
 | Catalog | Collections, templates, edition rules, rarity/traits, metadata and media references | Templates are definitions and are not owned by collectors. |
 | Collector | Collector profile, account status, KYC/onboarding/eligibility | ADC issuance asks Collector to validate eligibility; Collector does not own ADC state. |
 | ADC and ownership | Issued ADC, lifecycle/authenticity state, ownership, provenance, freeze/recovery state, passports and registry entries | The ADC is the asset shown in a collector's Vault; never equate it with a template or token. |
-| Custody | Custody accounts, provider references, wallets, key-management/recovery workflows | Private keys remain with the custody provider; a collector profile is not a wallet. |
+| Custody | Custody accounts, provider references, wallets, wallet status, key-management/recovery workflows, and (later) withdrawal to self-custody | Private keys remain with the custody provider; a collector profile is not a wallet. |
 | Blockchain registry | Contract/token references, mint/transfer transactions, token status and reconciliation | Blockchain proof does not store the full collectible or replace off-chain domain records. |
-| History and audit | Immutable business history/read models; audit actor/action/object/time/source/correlation | History is a read model, not the authority for ownership, custody, trading, or chain state. |
-| Notification | Delivery of business notifications | Consumes confirmed domain events; does not decide transaction success. |
-| Marketplace/trading | Listings, offers, sales, trades and settlement | Deferred from the first MVP. |
+| History and audit | Immutable business history/read models (ADC, transaction, collector, passport timelines); audit actor/action/object/time/source service/correlation and investigation metadata | History is a read model, not the authority for ownership, custody, trading, or chain state. |
+| Notification | Delivery of business notifications (email, push, in-app) for issuance, assignment, transfer, recovery, freeze, failed operations, and security-sensitive events | Consumes confirmed domain events; does not decide transaction success. |
+| Marketplace/trading | Listings, offers, sales, trades and settlement | Deferred from the first MVP. A listing never becomes the ownership source of truth; ownership stays with the ownership ledger, confirmed through custody/blockchain reconciliation. |
 
-The Users detail API allows authenticated self-view and platform identity administrator access to all of that user's active assignments and derived permissions. When a Brand Admin views another user, the user must have an active assignment in a managed Brand, and both assignments and derived permissions are limited to managed Brand scopes. Identity editing and the global role catalog remain restricted to `PLATFORM_IDENTITY:MANAGE`; Brand Admin grant/revoke controls use the existing Brand-scoped endpoints and assignable-role catalog.
+## Domain terminology
 
-The Users list returns one row per visible user for both platform identity administrators and Brand Admins, regardless of the number of roles or Brands. The Roles column summarizes visible assignments with their Brand names; individual assignments and revocation controls are available in Details. Brand Admin summaries never include assignments outside their managed Brands.
+These terms must be used consistently; the source's rule is that a collector owns **ADCs**, never Collections or Collectible Templates.
 
-Both Brand detail screens also group the Users with access grid by user ID, summarizing roles while retaining per-role revoke actions. Their underlying Brand-scoped APIs continue returning individual assignments so mutations retain precise scope and assignment identity.
+| Term | Meaning | Owning context |
+|---|---|---|
+| Brand | The licensed IP owner that controls product identity, release strategy, and governance. | Brand |
+| Collection | A brand-managed release, series, season, drop, set, or campaign. | Catalog |
+| Collectible Template | The reusable blueprint of a collectible type that can be issued as many ADCs. | Catalog |
+| ADC | One issued Authenticated Digital Collectible: serial number, ownership record, passport, registry entry, custody reference, blockchain proof. | ADC and ownership |
+| Collectible | Generic product language only; qualify it as Collection, Template, or ADC in design and code. | context-dependent |
+
+Hierarchy: Brand → Collection → Collectible Template → ADC (example: Pokémon → Pokémon 151 → Charizard Holographic → #0042).
+
+## Brand onboarding and approval
+
+The source separates the **request** from the **issuer**: a `BrandApplication` captures the request, evidence, review status, and decision history; a `Brand` (an approved issuer tenant) exists only after approval. Collector registration is public and self-service; any authenticated user may submit a Brand Application; only a Platform Administrator approves it and creates/activates the Brand.
+
+- Application lifecycle: `DRAFT → SUBMITTED → UNDER_REVIEW → APPROVED → BRAND_CREATED → ACTIVE`; `UNDER_REVIEW → REJECTED`; `ACTIVE → SUSPENDED → REVOKED`.
+- Application captures: company and brand name, website, business email, contact person, country, description, licensing/ownership evidence, optional documents.
+- Platform Admin responsibilities: approve, reject, request more information, suspend, and revoke (legal, compliance, fraud, governance). Permissions are already specified as `BRAND_APPLICATION:*` and `BRAND:*` in the source.
+- Operational gate: only `licenseStatus = ACTIVE` brands may create/publish collections, issue ADCs, register passports, mint, or configure marketplace integrations. The Catalog `BrandCatalogPolicy` port is the existing enforcement point for the Catalog side.
+- Status: the Brand module has no application entity or workflow yet; brands are created directly through `POST /api/v1/brands`. See decision 10.
+
+## Blockchain anchoring and Digital Passport model
+
+Source guidance that answers part of decision 4 (what is anchored on-chain):
+
+- The token proves existence, current owner wallet, official-contract origin, and (optionally) anchors off-chain data by hash. It never holds artwork, TCG attributes, collector profile, marketplace state, or the evolving passport.
+- Recommended token/registry reference fields: `contractAddress`, `tokenId`, `ownerWalletAddress` (mirrored off-chain), `mintTxHash`, `blockNumber`/`logIndex` (ordering and de-duplication during reconciliation), `issuanceHash` (immutable hash of the issuance package: ADC identity, template reference, serial, context), `initialPassportVersionHash`, `registryCheckpointHash`, `tokenStatus`, `lastReconciledAt`.
+- **Recommended default:** keep the original issuance proof immutable. Anchor later passport versions through `RegistryCheckpoint` events or batched root hashes rather than overwriting token metadata or writing every update on-chain. This is a source recommendation, not a closed decision.
+- Digital Passport = mutable current row (version pointer, latest snapshot URI and hash, `authenticityStatus`, operational `status`) over append-only `DigitalPassportVersion` rows (`versionNumber`, `snapshotUri`, `snapshotHash`, `changeReason`, `createdAt/By`, optional `checkpointId`, optional `supersedesVersionId`). Previous versions are never overwritten or deleted. `changeReason` values: `INITIAL_ISSUANCE`, `TRANSFER`, `RECOVERY`, `BRAND_CORRECTION`, `DISPLAY_EVENT`, `REGISTRY_UPDATE`.
+- Supporting objects the diagram omits: `RegistryCheckpoint` (`rootHash`, `includedVersionCount`, `blockchainTxHash`), `BlockchainEvent` (normalized observed event: `eventType`, `txHash`, `blockNumber`, `logIndex`, `from/toWallet`, `confirmationStatus` observed/confirmed/finalized/reverted), and `VaultItem` (collector read model, never the ownership authority).
+- Media checksums prove file integrity only; metadata, passport, and registry hashes belong to those business snapshots, not to `MediaAsset`.
+
+## Lifecycle state reference
+
+The source proposes these state progressions (input to decision 2). Template states match the implemented Catalog lifecycle (plus `CHANGES_REQUESTED`).
+
+| Object | Source-proposed states | Notes / conflicts |
+|---|---|---|
+| Collectible template | `DRAFT → READY_FOR_REVIEW → APPROVED → PUBLISHED → RETIRED` | Implemented, plus `CHANGES_REQUESTED`. |
+| Collection | `DRAFT, REVIEW, PUBLISHED, PAUSED, RETIRED` (field reference) | Implemented as `DRAFT, READY_FOR_REVIEW, CHANGES_REQUESTED, …`; `PAUSED` not implemented. |
+| ADC | `CREATED → PENDING_MINT → MINTED → ASSIGNED → FROZEN → RECOVERED / BURNED` | Conflicts with the issuance flow (`PENDING_ISSUANCE`, `ISSUANCE_FAILED`). Choose one ADC machine; keep `mintStatus` (`NOT_REQUESTED, PENDING_MINT, MINTED, FAILED`) separate from `assetStatus`. |
+| Blockchain token | `PENDING → MINTED → TRANSFER_PENDING → TRANSFERRED → FROZEN → RECOVERED` | Blockchain context owns it. |
+| Ownership record | `ACTIVE → TRANSFER_PENDING → TRANSFERRED → REVOKED / RECOVERED` | Active owner has `validTo = null`; never overwritten on transfer. |
+| Custodial wallet | `CREATED → ACTIVE → SUSPENDED → RECOVERY_PENDING → CLOSED` | Custody context owns it. |
+| Registry entry | `REGISTERED, DISPUTED, REVOKED, SUPERSEDED` | |
+| Digital passport | authenticity `VERIFIED, SUSPICIOUS, DISPUTED, REVOKED, RECOVERED`; status `ACTIVE, LOCKED, ARCHIVED, UNDER_REVIEW` | |
+| Marketplace listing (deferred) | `DRAFT → ACTIVE → RESERVED → SOLD / CANCELLED / EXPIRED` | Listings never become the ownership source of truth. |
+
+Source cardinalities worth carrying into schema design: Collection `1→1..*` templates (a collection needs at least one template before issuance, consistent with "collection publication requires a published template"); ADC `1→1` passport, `1→1` registry entry, `1→0..1` token (optional while pending), `1→1..*` ownership records; passport `1→1..*` versions; collector `1→1..*` custodial wallets (see decision 5).
+
+## History and timeline visibility
+
+- History/Timeline is a read model assembled from ownership records, transactions, blockchain events, marketplace activity, passport versions, registry updates, and audit events. It is never the system of record.
+- Four views: ADC history, transaction history, collector history, Digital Passport timeline (curated: authenticity, ownership milestones, display history, special events, Twin Pair status).
+- `visibilityScope` is one of public, collector-only, brand-only, support-only, compliance-only. Collectors see public ownership and transaction history; support, brand admins, and compliance see operational/security events. Visibility is enforced when the timeline is served, not when events are written.
+- The source catalogs *History / Timeline Service* as its own service with `HistoryEvent` (`subjectType/subjectId`, `eventType`, `sourceService`, `eventTimestamp`). Here it is a read-model module consuming outbox events (P7).
+
+## Authorization requirements carried from the source
+
+- Step-up (recent/MFA) authentication is required for template approval, ADC issuance, freeze, recovery, custody changes, and role administration; Brand activation/suspension/revocation, privileged role assignment, service-account creation, and configuration changes also require MFA and recent authentication. Today only Catalog review/publish/retire enforce MFA.
+- `BRAND_EDITOR` prepares content and may submit for review but must never approve its own work, issue/mint/assign ADCs, administer users, or perform lifecycle actions; destructive operations are blocked once content is approved, published, referenced by an ADC, or needed for provenance.
+- `PLATFORM_ADMIN` is not a superuser: no catalog authoring, ADC issuance, custody operations, blockchain submission, or asset-lifecycle actions. The source adds separation-of-duties roles — `PLATFORM_SECURITY_ADMIN`, `PLATFORM_COMPLIANCE_ADMIN`, `PLATFORM_OPERATIONS_ADMIN`, `PLATFORM_ASSET_OPERATOR` (freeze/recovery/burn under case-based dual approval), and a time-limited break-glass `PLATFORM_SUPER_ADMIN` — none of which exist yet. The permission catalog is version-controlled and deployed with the application, not created at runtime.
+- Neither specified role includes ADC issuance and the source gives no `BRAND_ADMIN` specification; who may issue is open (decision 9).
+- Identity milestone acceptance includes "unauthorized cross-brand access is denied **and written to the audit trail**" and traceable sensitive identity events (actor, actor type, source, timestamp, object, correlation ID). There is no Audit module yet, so those events (login, failed login, token issuance, role/permission changes, privileged access, access denial) are not persisted.
+
+## Platform continuity requirements
+
+The source treats insolvency/continuity as a first-class requirement (nothing about it was previously captured here). The design implications for the MVP are:
+
+- Keep ownership records exportable and independently verifiable: contract address and token ID must be recoverable without the platform application.
+- Plan a **read-only verification survival mode** (ADC lookup, passport viewing, ownership verification, provenance history, metadata export, authenticity proof) that can run while minting, trading, administration, and marketplace functions are off.
+- Plan documented **export formats**: collectors (owned ADCs, ownership records, passports, token references, provenance); brands (collections, templates, registry records, issuance history, passport records, audit evidence).
+- Keep passport versions immutable once published and registry checkpoints anchored so integrity can be validated off-platform.
+- Contractual/operational items (not code): segregated custody, successor-operator framework, brand step-in rights, escrow of source, IaC, schemas, runbooks, and recovery procedures.
+- Open decisions TBD-CP-01..06: custody provider; escrow provider and release conditions; successor-operator governance; self-custody migration strategy; long-term metadata storage (S3 only vs. S3 plus decentralized storage); brand step-in rights template.
+
+## Technology stack alignment
+
+| Area | Source design | Current / MVP direction |
+|---|---|---|
+| Backend | Java 21, Spring Boot 4.x | Java 27, Spring Boot 4.1 (code is authoritative). |
+| Deployment shape | Modular platform; separate Blockchain/Custody and Notification/Audit workers where justified | Modular monolith; same, extracted only when justified. |
+| Eventing | Kafka, event sourcing | Transactional outbox in-process first; Kafka (MSK) can sit behind the same event contracts later. |
+| Data | Aurora PostgreSQL, Redis, OpenSearch | PostgreSQL only; Redis and OpenSearch deferred until a measured need. |
+| Identity | Spring Authorization Server, OAuth2/OIDC, MFA, SSO, passkeys later | Implemented (authorization code + PKCE); real MFA step-up, social/brand SSO, and passkeys pending. |
+| Frontends | Next.js collector web, Angular brand/admin, Flutter mobile | Only the Angular admin/brand portal exists; collector web and mobile not started. |
+| Media | S3 + CloudFront | Reference + checksum only; no upload/object verification yet. |
+| Blockchain / custody | Polygon ERC-721; Fireblocks (or BitGo); Web3j, Alchemy/Infura | Not started; sandbox adapters first (decision 3). |
+| Observability | Prometheus, Grafana, Loki, OpenTelemetry; track issuance rate, transaction failures, wallet operations, brand activity | Not started; define these business metrics alongside P3–P5. |
+| Token claims | `user_id`, `actor_type`, roles, permissions, `scope_type`/`scope_id`, authentication strength, correlation ID; short-lived access tokens; no credential or custody data in tokens | Implemented in the JWT customizer (including `actor_type` and a per-token `correlation_id`); tokens must still never carry secrets, and refresh/step-up behavior is not yet exercised beyond Catalog. |
+| Design system | Shared tokens (color, type, motion, rarity effects), brand skins, shared API contracts across collector web, mobile, brand and admin portals | Only the admin/brand portal's PrimeNG/AG Grid theme exists; define tokens and contracts when the collector portal starts. |
+| Real-time | WebSocket/SSE for live drops, ownership updates, edition availability | Deferred with the collector portal and marketplace. |
+| Deployment | EKS or ECS/Fargate; ALB/ingress; cert management; KEDA/Karpenter for drop spikes | Not started; local Docker Compose PostgreSQL only. |
 
 ## Module boundaries and deployment
 
@@ -65,7 +175,7 @@ The target is one Maven module per business boundary, assembled into the deploya
 |---|---|---|
 | Identity | `collectb-identity` module | Keep as a reusable module. |
 | Brand and Catalog | Brand implementation lives in `collectb-brand`; collection, template, and media-reference services live in `collectb-catalog`. | Keep Brand and Catalog as separate modules; preserve the Catalog-owned Brand policy port and Platform API adapter. |
-| Collector | `collector` table exists in the platform changelog; no Collector Java module/service yet. | Add a `collectb-collector` module and compose it into Platform API. |
+| Collector | `collectb-collector` module implemented (P2): profile entity, self read (`GET /api/v1/collectors/me`), admin read (`GET /api/v1/admin/collectors/{id}`, `COLLECTOR_PROFILE:READ_ANY`), and the `CollectorEligibilityPolicy` port. Profile is created at registration via `CollectorRegistrationPort` (adapter in platform-api). | Future ADC issuance consumes `CollectorEligibilityPolicy`; KYC/onboarding flows and status-change endpoints are not built. |
 | ADC and Ownership | No implementation found in current module set. | Add a focused ADC/ownership module; keep the related aggregates internally cohesive while exposing separate ownership operations/contracts. |
 | Custody and Blockchain | No integration module/service found. | Define adapter boundaries now; initially stub/simulate external operations for development. Deploy separately only when security, reliability, or operational ownership warrants it. |
 | Audit, History, Notification | No modules found in current module set. | Keep event contracts and persistence ownership distinct. Start with reliable in-process/outbox delivery; separate workers/services when needed. |
@@ -159,6 +269,14 @@ sequenceDiagram
 
 The command must be idempotent: a retry with the same key returns the existing issuance rather than creating another ADC/token. A created ADC remains `PENDING_ISSUANCE` until chain confirmation; a definitive failure becomes `ISSUANCE_FAILED` with an explicit retry/cancel path. Provider calls and database updates are not one transaction, so persist intent/outbox state and reconcile independently. Do not report a final issued/verified state solely because a provider submission was accepted.
 
+Additional reliability and security requirements from the source flow:
+
+- **Independent reconciliation.** Blockchain events are monitored independently of the issuing request and reconciled against internal mint records, using `txHash` plus `blockNumber`/`logIndex` so a transaction emitting several events cannot be double-counted.
+- **Audit content.** Record who initiated the issuance, which template was used, which ADC was created, which wallet received the token, and the validation results, under one correlation ID.
+- **Custody security.** The collector never controls the private key in the MVP; the token is held in the platform-managed custodial wallet, and no response, log, or event may carry key material.
+- **Initial passport.** The first immutable passport version (snapshot URI and hash) is created at issuance, and its hash is the `initialPassportVersionHash` submitted with the mint.
+- **Notification after confirmation only.** Collector and brand are notified once the issuance is confirmed (via the outbox); a notification failure never reverses a confirmed issuance.
+
 ### Verify authenticity, ownership, and provenance
 
 ```mermaid
@@ -216,11 +334,16 @@ The detailed transfer policy is not settled by the source document. The sequence
 1. Define edition reservation and serial-number allocation under concurrent issuance, including cancellation/retry behavior.
 2. Confirm ADC, ownership, passport, registry, token, custody, freeze, recovery, and transfer state transitions and their authoritative source.
 3. Decide whether the initial MVP uses a real custody/blockchain provider or a sandbox adapter, and define reconciliation/finality requirements.
-4. Define what is anchored on-chain (at minimum a stable proof/reference or hash) and how passport/registry versions map to those anchors.
-5. Decide the initial custody-account-to-wallet cardinality and whether transfers are restricted to platform custodial wallets.
+4. Define what is anchored on-chain (at minimum a stable proof/reference or hash) and how passport/registry versions map to those anchors. *Source default:* immutable issuance proof (`issuanceHash`, `initialPassportVersionHash`) at mint; later passport versions anchored through registry checkpoints/root hashes (see "Blockchain anchoring and Digital Passport model").
+5. Decide the initial custody-account-to-wallet cardinality and whether transfers are restricted to platform custodial wallets. *Source default:* a collector has at least one platform-managed wallet (`1→1..*`), possibly several later by chain, provider, or custody model.
 6. Define role/permission checks for collection/template create, review, publish, and ADC issuance; preserve the rule that scope is separate from permission resource/action.
 7. Define event/outbox retention, audit/history visibility, and notification delivery guarantees.
 8. Define the module approach for Collector and future contexts, keeping module ownership explicit while sharing the MVP database.
+9. Define who may issue ADCs: the source's `BRAND_EDITOR` and `PLATFORM_ADMIN` both exclude issuance and no `BRAND_ADMIN`/issuer permission set is specified. Decide the role, its `adc:*` permissions, step-up requirement, and whether issuance needs a second approver.
+10. Decide whether the Brand Application workflow (`BrandApplication` entity, review states, evidence, decision history) is in the MVP or whether Platform Admins keep creating Brands directly, and how `licenseStatus` ties to Brand lifecycle states.
+11. Settle one ADC state machine (source lifecycle vs. issuance-flow states) and align collection review/pause states with the template lifecycle.
+12. Decide which continuity commitments become MVP engineering work (export formats, read-only verification mode) versus contractual/operational items (escrow, step-in rights, successor operator), and resolve TBD-CP-01..06.
+13. Decide the audit event set and persistence for identity milestone acceptance (login, failed login, token issuance, role/permission changes, privileged access, access denial) before the Audit module is built.
 
 ## Prioritized MVP implementation backlog
 
@@ -228,15 +351,32 @@ The detailed transfer policy is not settled by the source document. The sequence
 |---|---|---|---|
 | P0 | Close the design decisions above that affect state, ownership, custody, and chain consistency. | This design review | Approved lifecycle/state transitions, issuance retry semantics, custody/chain sandbox-vs-provider approach, and ownership/passport proof rules. |
 | P1 | Complete and verify the Brand/Catalog vertical slice in `collectb-catalog`: collection operations, media metadata/reference handling, template metadata and edition rules, and draft/review/publish lifecycle. | Brand module; existing Liquibase tables; P0 permission/lifecycle decisions | Authorized brand users can create and manage collections/templates; only a published template in a published collection is eligible for issuance. Expand automated coverage for lifecycle rejection paths and complete real MFA step-up and object-storage upload integrations. |
-| P2 | Implement the Collector module over the existing `collector` table, including profile retrieval and explicit active/eligibility validation. | Identity; P0 collector eligibility rules | Collector API/service distinguishes an existing account from one eligible to receive an ADC; tests cover ineligible/suspended cases. |
+| P2 (done) | Implement the Collector module over the existing `collector` table, including profile retrieval and explicit active/eligibility validation. | Identity; P0 collector eligibility rules | Collector API/service distinguishes an existing account from one eligible to receive an ADC; tests cover ineligible/suspended cases. |
 | P3 | Add the ADC/Ownership module and off-chain issuance records: unique ADC identity/serial, issuance idempotency, ownership history, Digital Passport with immutable versions, and Registry Entry. | P1 published templates; P2 eligible collectors; P0 serial/state rules | Repeated issuance commands with the same idempotency key do not create duplicate ADCs; pending/failure/success transitions and passport versioning are tested without an external provider. |
 | P4 | Add a custody port and development/sandbox adapter for collector-to-wallet resolution, account mapping, freeze/recovery hooks, and auditable outcomes. | P2; P3; P0 custody policy | Issuance can resolve a non-secret wallet/provider reference; provider failure is recoverable and never leaks key material. |
 | P5 | Add the Blockchain adapter and proof-registration/reconciliation flow against the chosen sandbox or test network; define the ERC-721 interface and the minimal on-chain reference/hash. | P3; P4; P0 finality/anchor decisions | Issuance remains pending until verified confirmation; duplicate/replayed events are safe; failure and reconciliation behavior are tested. |
 | P6 | Deliver collector Vault and verification read APIs that combine ADC, beneficial ownership, passport/registry, and chain-proof status. | P3; P5 | Collector can view an ADC and receive distinct authentic/ownership/provenance and pending/stale/unavailable proof indicators; access control is tested. |
 | P7 | Add minimum audit/history event capture and notification after confirmed business outcomes; build timeline reads from authoritative records/events. | P3–P6; P0 visibility and event-delivery decisions | Critical issuance/assignment/transfer actions are auditable; timeline visibility is role-filtered; failed notification delivery does not undo a confirmed issuance. |
+| P8 (proposed) | Continuity foundations: documented export formats for collectors and brands, and a read-only verification mode (ADC lookup, passport view, ownership/provenance, proof validation). Brand Application workflow if decision 10 brings it into the MVP. | P3, P5, P6; decisions 10 and 12 | Exports reproduce ownership, passport, token references, and provenance; verification endpoints work with commercial functions disabled. Source requirement, not yet scheduled. |
 | Deferred | Marketplace, auctions, complex trading, AI recommendations, multi-chain, advanced fraud detection. | Core MVP proven | Do not start until issuance, custody, ownership, verification, and registry flows meet agreed acceptance criteria. |
 
-Implement each priority as a tested vertical slice and preserve the module ownership rules above. The Catalog implementation slice is now in place; finish its remaining integration and test gaps before beginning ADC issuance. P2 remains the next product slice, and issuance must wait for both a validated published template and an eligible Collector contract.
+Implement each priority as a tested vertical slice and preserve the module ownership rules above. The Catalog implementation slice is now in place; finish its remaining integration and test gaps before beginning ADC issuance. P2 (Collector) is done, so P3 (ADC/Ownership off-chain issuance) is the next product slice once the P0 decisions it depends on are closed; issuance requires both a validated published template and an eligible Collector contract.
+
+## MVP capability traceability
+
+The source's MVP functional capabilities mapped to the backlog, so progress against the original scope is visible.
+
+| MVP capability (source) | Backlog item | Status |
+|---|---|---|
+| Brand creates a collection | P1 | Built (draft → publish lifecycle, brand-scoped, MFA outside development). |
+| Brand uploads collectible metadata and artwork; media stored in S3, delivered through CloudFront | P1 | Metadata and media *references* built; upload, object verification, and S3/CloudFront integration not built. |
+| Templates and ADCs stored in PostgreSQL | P1, P3 | Templates built; ADCs not built. |
+| Blockchain Service registers the ADC's proof on Polygon | P5 | Not started. |
+| Custody Service assigns the asset to a collector account using Fireblocks | P4 | Not started. |
+| Collector views the collectible in the portal or mobile app | P6 | Not started (no collector portal or mobile app). |
+| Collector verifies authenticity, ownership, and provenance | P6 | Not started. |
+| Audit, history, and notification around confirmed outcomes | P7 | Not started. |
+| Continuity and portability commitments | P8 (proposed) | Not scheduled. |
 
 ## Current implementation gaps
 
@@ -244,7 +384,16 @@ Implement each priority as a tested vertical slice and preserve the module owner
 - The Brand Portal now exposes collection/template management, review actions, traits editing, and media-reference registration. Integration tests exercise the main create-to-publish path, reject ordinary-password review, reject collection publication before a template is published, and reject cross-brand access.
 - Media registration accepts an existing S3 or HTTPS reference and checksum; file upload, object existence/content verification, and S3/CloudFront integration are not implemented. Existing identity login tokens provide password strength only; real MFA step-up is not yet implemented.
 - Temporary development MFA bypass: the default local profile is `development`, whose profile configuration sets `collectb.catalog.allow-development-mfa-bypass=true`. The backend exposes `catalogMfaRequired` via `/api/v1/me` so the portal uses the same policy and displays a persistent "MFA is mandatory for Production" warning. Permission, Brand scope, state, and independent-review checks remain enforced. Other profiles enforce MFA by default; enabling the bypass outside development or together with `prod`/`production` causes startup failure. Production deployment must explicitly activate its production profile (for example `SPRING_PROFILES_ACTIVE=production`), never rely on the local development default. Set the bypass property to `false` to restore strict enforcement in development.
-- Collector has a database table only; no Collector application module/service or eligibility API exists.
+- Collector: P2 slice is in place (profile reads and `CollectorEligibilityPolicy`). Gaps: no status-change/KYC/onboarding endpoints; `collector.account_status` is independent of Identity `account_status` and is not synced, so the eligibility port must not be the only gate for issuance until it is. P3 must treat the eligibility result as point-in-time and re-check inside its own issuance transaction; `NotFound` is distinct from `Ineligible`. Users granted the COLLECTOR role after registration (not via registration) get no profile.
 - ADC, ownership, digital passport/version, registry, custody, and blockchain implementation are absent.
 - Identity, Brand, Catalog, and Platform API are separate Maven modules; Collector, ADC/Ownership, Custody, Blockchain, History, Audit, and Notification remain future modules/adapters.
 - The issuance, verification, and transfer sequences above are design artifacts, not implemented flows.
+- Not yet built but required by the source: Brand Application workflow and `BRAND_APPLICATION:*` permissions; separation-of-duties platform roles and break-glass role; step-up/MFA beyond Catalog; persisted identity audit events; continuity exports and read-only verification mode; observability and business metrics.
+
+## Implemented behavior notes (Identity and Users)
+
+Behavior of the already-built user-administration screens and APIs, kept here so the domain-ownership section stays about the target design:
+
+- The Users detail API allows authenticated self-view and platform identity administrator access to all of that user's active assignments and derived permissions. When a Brand Admin views another user, the user must have an active assignment in a managed Brand, and both assignments and derived permissions are limited to managed Brand scopes. Identity editing and the global role catalog remain restricted to `PLATFORM_IDENTITY:MANAGE`; Brand Admin grant/revoke controls use the existing Brand-scoped endpoints and assignable-role catalog.
+- The Users list returns one row per visible user for both platform identity administrators and Brand Admins, regardless of the number of roles or Brands. The Roles column summarizes visible assignments with their Brand names; individual assignments and revocation controls are available in Details. Brand Admin summaries never include assignments outside their managed Brands.
+- Both Brand detail screens also group the Users with access grid by user ID, summarizing roles while retaining per-role revoke actions. Their underlying Brand-scoped APIs continue returning individual assignments so mutations retain precise scope and assignment identity.
