@@ -12,5 +12,27 @@ services:
     volumes:
       - collectb-postgres-data:/var/lib/postgresql/data
 
+  # Optional S3-compatible store for trying media uploads from the portal (not needed for the default local adapter).
+  # Docker Hub no longer serves minio/minio, so this is Bitnami's frozen legacy build of MinIO 2025.5.24: local use only.
+  # Start the API against it with:
+  #   COLLECTB_MEDIA_STORAGE_TYPE=s3 COLLECTB_MEDIA_STORAGE_S3_BUCKET=collectb-dev-media
+  #   COLLECTB_MEDIA_STORAGE_S3_REGION=eu-west-1 COLLECTB_MEDIA_STORAGE_S3_ENDPOINT_OVERRIDE=http://localhost:9000
+  #   AWS_ACCESS_KEY_ID=minio-dev AWS_SECRET_ACCESS_KEY=minio-dev-secret   (the root credentials below; dev only)
+  # Console: http://localhost:9001
+  minio:
+    image: bitnamilegacy/minio:2025.5.24-debian-12-r5
+    container_name: collectb-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: minio-dev
+      MINIO_ROOT_PASSWORD: minio-dev-secret
+      MINIO_DEFAULT_BUCKETS: collectb-dev-media
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - collectb-minio-data:/bitnami/minio/data
+
 volumes:
   collectb-postgres-data:
+  collectb-minio-data:
