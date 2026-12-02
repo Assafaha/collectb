@@ -129,6 +129,25 @@ export interface CatalogMediaAssetRequest {
   fileSizeBytes: number | null;
 }
 
+/** Mirrors com.example.collectb.catalog.web.CreateMediaUploadRequest. */
+export interface MediaUploadRequest {
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  checksum: string;
+}
+
+/** Mirrors com.example.collectb.catalog.web.MediaUploadTicketResponse. uploadUrl is a bearer credential: never log it. */
+export interface MediaUploadTicket {
+  objectKey: string;
+  storageUri: string;
+  deliveryUri: string | null;
+  uploadUrl: string;
+  method: string;
+  requiredHeaders: Record<string, string>;
+  expiresAt: string;
+}
+
 /** Mirrors com.example.collectb.catalog.web.CreateBrandRequest. */
 export interface CreateBrandRequest {
   brandCode: string;
