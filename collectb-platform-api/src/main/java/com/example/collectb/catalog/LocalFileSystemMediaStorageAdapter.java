@@ -21,10 +21,13 @@ import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 import com.example.collectb.catalog.service.InvalidMediaObjectKeyException;
+import com.example.collectb.catalog.service.MediaChecksumAlgorithm;
 import com.example.collectb.catalog.service.MediaObjectKeys;
 import com.example.collectb.catalog.service.MediaObjectNotFoundException;
 import com.example.collectb.catalog.service.MediaStorageException;
 import com.example.collectb.catalog.service.MediaStoragePort;
+import com.example.collectb.catalog.service.MediaUploadNotSupportedException;
+import com.example.collectb.catalog.service.MediaUploadTicket;
 import com.example.collectb.catalog.service.StoredObject;
 
 /**
@@ -73,7 +76,7 @@ public class LocalFileSystemMediaStorageAdapter implements MediaStoragePort {
 			Files.createDirectories(target.getParent());
 			requireInsideRoot(target.getParent());
 			temp = Files.createTempFile(target.getParent(), "upload-", ".tmp");
-			MessageDigest digest = sha256();
+			MessageDigest digest = digest(MediaChecksumAlgorithm.SHA_256);
 			long size;
 			try (DigestInputStream in = new DigestInputStream(content, digest)) {
 				size = copyLimited(in, temp, maxBytes);
@@ -105,12 +108,12 @@ public class LocalFileSystemMediaStorageAdapter implements MediaStoragePort {
 	}
 
 	@Override
-	public String checksum(UUID brandId, String objectKey) {
+	public String checksum(UUID brandId, String objectKey, MediaChecksumAlgorithm algorithm) {
 		Path path = locate(brandId, objectKey);
 		if (!isRegularFile(path)) {
 			throw new MediaObjectNotFoundException("No media object " + objectKey);
 		}
-		MessageDigest digest = sha256();
+		MessageDigest digest = digest(algorithm);
 		try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
 			byte[] buffer = new byte[8192];
 			int read;
@@ -121,6 +124,24 @@ public class LocalFileSystemMediaStorageAdapter implements MediaStoragePort {
 			throw new MediaStorageException("Failed to read media object", ex);
 		}
 		return HexFormat.of().formatHex(digest.digest());
+	}
+
+	/** The development adapter has no direct-upload support; tests and tools use {@link #store}. */
+	@Override
+	public MediaUploadTicket createUpload(UUID brandId, String objectName, String contentType, long contentLength,
+			String sha256Hex) {
+		throw new MediaUploadNotSupportedException();
+	}
+
+	@Override
+	public Optional<String> resolveKey(UUID brandId, URI storageUri) {
+		if (storageUri == null || !"local".equalsIgnoreCase(storageUri.getScheme())
+				|| storageUri.getRawAuthority() != null || storageUri.getRawQuery() != null
+				|| storageUri.getRawFragment() != null || storageUri.getPath() == null
+				|| !storageUri.getPath().startsWith("/")) {
+			return Optional.empty();
+		}
+		return Optional.of(MediaObjectKeys.requireOwnedBy(brandId, storageUri.getPath().substring(1)));
 	}
 
 	@Override
@@ -190,11 +211,11 @@ public class LocalFileSystemMediaStorageAdapter implements MediaStoragePort {
 		return total;
 	}
 
-	private static MessageDigest sha256() {
+	private static MessageDigest digest(MediaChecksumAlgorithm algorithm) {
 		try {
-			return MessageDigest.getInstance("SHA-256");
+			return MessageDigest.getInstance(algorithm.jcaName());
 		} catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("SHA-256 is not available", ex);
+			throw new IllegalStateException(algorithm.jcaName() + " is not available", ex);
 		}
 	}
 

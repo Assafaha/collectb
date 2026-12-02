@@ -61,7 +61,7 @@ public final class MediaObjectKeys {
 
 	private static boolean isUuid(String value) {
 		try {
-			return UUID.fromString(value).toString().equalsIgnoreCase(value);
+			return UUID.fromString(value).toString().equals(value);
 		} catch (IllegalArgumentException ex) {
 			return false;
 		}

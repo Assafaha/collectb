@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.env.MockEnvironment;
 
 import com.example.collectb.catalog.service.InvalidMediaObjectKeyException;
+import com.example.collectb.catalog.service.MediaChecksumAlgorithm;
 import com.example.collectb.catalog.service.MediaObjectNotFoundException;
 import com.example.collectb.catalog.service.StoredObject;
 
@@ -61,6 +62,38 @@ class LocalFileSystemMediaStorageAdapterTest {
 		assertThat(stored.storageUri()).isEqualTo(java.net.URI.create("local:/" + stored.objectKey()));
 		assertThat(stored.storageUri().toString()).doesNotContain(root.toString().replace('\\', '/'));
 		assertThat(Files.readAllBytes(root.resolve(stored.objectKey()))).isEqualTo(CONTENT);
+	}
+
+	@Test
+	void checksumSupportsSha512() throws Exception {
+		StoredObject stored = adapter.store(brand, "card.png", null, new ByteArrayInputStream(CONTENT), 1024);
+
+		String sha512 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(CONTENT));
+		assertThat(adapter.checksum(brand, stored.objectKey(), MediaChecksumAlgorithm.SHA_512)).isEqualTo(sha512);
+		assertThat(MediaChecksumAlgorithm.fromHexDigest(sha512)).isEqualTo(MediaChecksumAlgorithm.SHA_512);
+		assertThat(MediaChecksumAlgorithm.fromHexDigest(sha256(CONTENT).toUpperCase()))
+				.isEqualTo(MediaChecksumAlgorithm.SHA_256);
+		assertThatThrownBy(() -> MediaChecksumAlgorithm.fromHexDigest("abc123"))
+				.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> MediaChecksumAlgorithm.fromHexDigest("z".repeat(64)))
+				.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void resolveKeyOnlyRecognizesThisStoragesOwnUrisForTheBrand() {
+		StoredObject stored = adapter.store(brand, "card.png", null, new ByteArrayInputStream(CONTENT), 1024);
+
+		assertThat(adapter.resolveKey(brand, stored.storageUri())).contains(stored.objectKey());
+		for (String external : new String[] {"https://cdn.example.com/a.png", "s3://bucket/a.png",
+				"file:///etc/passwd", "local://host/" + stored.objectKey(), "local:" + stored.objectKey(),
+				"local:/" + stored.objectKey() + "?x=1", "local:/" + stored.objectKey() + "#f"}) {
+			assertThat(adapter.resolveKey(brand, java.net.URI.create(external))).as(external).isEmpty();
+		}
+		assertThat(adapter.resolveKey(brand, null)).isEmpty();
+		assertThatThrownBy(() -> adapter.resolveKey(otherBrand, stored.storageUri()))
+				.isInstanceOf(InvalidMediaObjectKeyException.class);
+		assertThatThrownBy(() -> adapter.resolveKey(brand, java.net.URI.create("local:/../secret.txt")))
+				.isInstanceOf(InvalidMediaObjectKeyException.class);
 	}
 
 	@Test

@@ -41,6 +41,17 @@ class MediaObjectKeysTest {
 	}
 
 	@Test
+	void anUpperCaseObjectUuidIsRejectedSoAnObjectHasOneSpelling() {
+		UUID brand = UUID.randomUUID();
+		String key = MediaObjectKeys.forBrand(brand, "a.png");
+		String[] parts = key.split("/");
+		String upper = "brands/" + parts[1] + "/media/" + parts[3].toUpperCase() + "/a.png";
+
+		assertThatThrownBy(() -> MediaObjectKeys.requireOwnedBy(brand, upper))
+				.isInstanceOf(InvalidMediaObjectKeyException.class);
+	}
+
+	@Test
 	void nullBrandOrKeyIsRejected() {
 		UUID brand = UUID.randomUUID();
 

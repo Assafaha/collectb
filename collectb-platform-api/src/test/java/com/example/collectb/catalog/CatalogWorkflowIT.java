@@ -22,6 +22,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.example.collectb.PostgresTestcontainerConfiguration;
 import com.example.collectb.catalog.security.CatalogStepUpAuthorizationService;
+import com.example.collectb.catalog.service.MediaStoragePort;
+import com.example.collectb.catalog.service.StoredObject;
 
 @SpringBootTest(properties = "collectb.catalog.allow-development-mfa-bypass=false")
 @AutoConfigureMockMvc
@@ -37,6 +39,9 @@ class CatalogWorkflowIT {
 	@Autowired
 	private CatalogStepUpAuthorizationService stepUpAuthorization;
 
+	@Autowired
+	private MediaStoragePort mediaStorage;
+
 	@Test
 	void brandEditorCreatesCatalogAndBrandAdminReviewsAndPublishesWithStepUp() throws Exception {
 		String adminToken = login("admin@example.com", "abc123");
@@ -50,14 +55,17 @@ class CatalogWorkflowIT {
 		String editorToken = login(editorEmail, PASSWORD);
 		String reviewerToken = login(reviewerEmail, PASSWORD);
 
+		byte[] artwork = new byte[1024];
+		StoredObject stored = mediaStorage.store(UUID.fromString(brandId), "charizard.png", "image/png",
+				new java.io.ByteArrayInputStream(artwork), MediaStoragePort.DEFAULT_MAX_UPLOAD_BYTES);
 		String mediaResponse = mockMvc.perform(post("/api/v1/brands/" + brandId + "/media-assets")
 						.header("Authorization", "Bearer " + editorToken)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
-								{"assetType":"ARTWORK","storageUri":"s3://brand-assets/charizard.png",
+								{"assetType":"ARTWORK","storageUri":"%s",
 								 "cdnUri":"https://cdn.example.com/charizard.png","contentType":"image/png",
 								 "checksum":"%s","fileSizeBytes":1024}
-								""".formatted(HEX_HASH)))
+								""".formatted(stored.storageUri(), stored.sha256())))
 				.andExpect(status().isCreated())
 				.andReturn().getResponse().getContentAsString();
 		String mediaAssetId = jsonId(mediaResponse, "mediaAssetId");

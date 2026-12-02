@@ -38,11 +38,41 @@ public interface MediaStoragePort {
 	}
 
 	/**
-	 * Lowercase hex SHA-256 of the object content, computed by streaming.
+	 * Lowercase hex digest of the object content, computed by streaming.
 	 *
 	 * @throws MediaObjectNotFoundException if the object does not exist
 	 */
-	String checksum(UUID brandId, String objectKey);
+	String checksum(UUID brandId, String objectKey, MediaChecksumAlgorithm algorithm);
+
+	/** Lowercase hex SHA-256 of the object content. */
+	default String checksum(UUID brandId, String objectKey) {
+		return checksum(brandId, objectKey, MediaChecksumAlgorithm.SHA_256);
+	}
+
+	/** Largest upload this storage accepts; callers must not request more. */
+	default long maxUploadBytes() {
+		return DEFAULT_MAX_UPLOAD_BYTES;
+	}
+
+	/**
+	 * Issues a ticket to upload exactly one object directly to storage under a new server-generated key. The
+	 * length, content type and SHA-256 are bound into the ticket, so the storage rejects a different upload.
+	 * Callers validate size, content type and checksum format first.
+	 *
+	 * @param sha256Hex lowercase hex SHA-256 of the file the client is about to upload
+	 * @throws MediaUploadNotSupportedException if this storage has no direct-upload support
+	 */
+	MediaUploadTicket createUpload(UUID brandId, String objectName, String contentType, long contentLength,
+			String sha256Hex);
+
+	/**
+	 * The object key this adapter's storage URI refers to for the brand, or empty if the URI is not a reference to
+	 * an object in this storage (an external https URL, another bucket or a different scheme).
+	 *
+	 * @throws InvalidMediaObjectKeyException if the URI points into this storage but at another brand's object
+	 *                                        or a malformed key
+	 */
+	Optional<String> resolveKey(UUID brandId, URI storageUri);
 
 	/** Canonical storage URI of an existing or just-stored key (a dev adapter returns a non-registrable URI). */
 	URI readUri(UUID brandId, String objectKey);
