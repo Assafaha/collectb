@@ -34,6 +34,7 @@ function fakeStore(options: Options = {}) {
     openCollectionForm: vi.fn(),
     openTemplateForm: vi.fn(),
     openReview: vi.fn(),
+    templateDetails: { set: vi.fn() },
     confirmDelete: vi.fn(),
     collectionAction: vi.fn(),
     templateAction: vi.fn(),
@@ -98,12 +99,12 @@ describe('collection row actions', () => {
 describe('template row actions', () => {
   it('offers edit, submit, clone and delete for a draft', () => {
     expect(labels(templateActions(fakeStore() as unknown as CatalogStore, template('DRAFT'))))
-      .toEqual(['Edit', 'Submit for review', 'Clone', 'Delete']);
+      .toEqual(['Edit', 'Submit for review', 'Clone', 'View details', 'Delete']);
   });
 
   it('keeps clone available on published templates but not edit or delete', () => {
     expect(labels(templateActions(fakeStore() as unknown as CatalogStore, template('PUBLISHED'))))
-      .toEqual(['Retire', 'Clone']);
+      .toEqual(['Retire', 'Clone', 'View details']);
   });
 
   it('hides the review decision from the author and shows it to an independent reviewer', () => {
@@ -114,6 +115,14 @@ describe('template row actions', () => {
       .find((a) => a.label === 'Review…')!;
     expect(independent.disabled).toBe(false);
     independent.run();
+  });
+
+  it('lets everyone who can see the template open its details, whatever its state', () => {
+    const store = fakeStore({ permissions: [] });
+    const actions = templateActions(store as unknown as CatalogStore, template('PUBLISHED'));
+    expect(labels(actions)).toEqual(['View details']);
+    actions[0].run();
+    expect(store.templateDetails.set).toHaveBeenCalledWith(expect.objectContaining({ templateId: 't1' }));
   });
 
   it('opens the review dialog for the template when the review action runs', () => {

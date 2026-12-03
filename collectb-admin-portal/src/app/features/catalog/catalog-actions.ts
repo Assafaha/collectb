@@ -86,6 +86,7 @@ export function templateActions(store: CatalogStore, template: CatalogTemplate):
   if (store.can('TEMPLATE:CLONE') && store.canEditBrand()) {
     actions.push({ label: 'Clone', icon: 'pi pi-copy', severity: 'secondary', run: () => store.openTemplateForm('clone', template) });
   }
+  actions.push({ label: 'View details', icon: 'pi pi-eye', severity: 'secondary', run: () => store.templateDetails.set(template) });
   if (status === 'DRAFT' && store.can('TEMPLATE:DELETE')) {
     actions.push({ label: 'Delete', icon: 'pi pi-trash', severity: 'danger',
       run: () => store.confirmDelete('template', template.displayName, () => store.deleteTemplate(template)) });

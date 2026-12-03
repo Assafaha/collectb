@@ -13,6 +13,7 @@ import { MediaThumbnailService } from './media-thumbnails';
 import { MediaUploadDialog } from './media-upload-dialog';
 import { ReviewDialog } from './review-dialog';
 import { ReviewQueue } from './review-queue';
+import { TemplateDetailsDialog } from './template-details-dialog';
 import { TemplateFormDialog } from './template-form-dialog';
 import { TemplatesPanel } from './catalog-templates-panel';
 
@@ -32,6 +33,7 @@ type CatalogTab = 'catalog' | 'media' | 'review';
     ReviewQueue,
     CollectionFormDialog,
     TemplateFormDialog,
+    TemplateDetailsDialog,
     ReviewDialog,
     MediaUploadDialog,
   ],

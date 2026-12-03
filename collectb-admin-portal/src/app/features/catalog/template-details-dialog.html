@@ -1,0 +1,46 @@
+<p-dialog [header]="template()?.displayName ?? 'Template'" [modal]="true" [visible]="template() !== null"
+  (visibleChange)="$event || close()" [style]="{ width: '760px' }" [draggable]="false">
+  @if (template(); as t) {
+    <dl class="catalog-details">
+      <dt>Code</dt><dd>{{ t.templateCode }}</dd>
+      <dt>Status</dt><dd>{{ t.publishStatus.replaceAll('_', ' ') }}</dd>
+      <dt>Collection</dt><dd>{{ collection()?.name ?? t.collectionId }}</dd>
+      <dt>Rarity</dt><dd>{{ t.rarity || '—' }}</dd>
+      <dt>Edition size</dt><dd>{{ t.editionSize }}</dd>
+      <dt>Metadata schema version</dt><dd>{{ t.metadataSchemaVersion }}</dd>
+      <dt>Metadata URI</dt><dd class="catalog-break">{{ t.metadataUri }}</dd>
+      <dt>Metadata hash</dt><dd class="catalog-break">{{ t.metadataHash || '—' }}</dd>
+      <dt>Artwork / media</dt>
+      <dd>
+        @if (asset(); as a) {
+          <span class="catalog-media-line">
+            <app-media-thumb [assetId]="a.mediaAssetId" [thumbs]="store.thumbnails" [contentType]="a.contentType" />
+            <span class="catalog-break">{{ mediaFileName(a.storageUri) }}</span>
+          </span>
+        } @else {
+          {{ t.mediaAssetId ? t.mediaAssetId : '—' }}
+        }
+      </dd>
+      <dt>Traits</dt>
+      <dd>
+        @if (traits().length === 0) {
+          —
+        } @else {
+          <ul class="catalog-traits">
+            @for (trait of traits(); track trait[0]) {
+              <li><strong>{{ trait[0] }}:</strong> {{ trait[1] }}</li>
+            }
+          </ul>
+        }
+      </dd>
+      <dt>Review comment</dt><dd>{{ t.reviewComment || '—' }}</dd>
+      <dt>Reviewed at</dt><dd>{{ t.reviewedAt ? (t.reviewedAt | date: 'medium') : '—' }}</dd>
+      <dt>Created</dt><dd>{{ t.createdAt | date: 'medium' }}</dd>
+      <dt>Last updated</dt><dd>{{ t.updatedAt | date: 'medium' }}</dd>
+      <dt>Template id</dt><dd class="catalog-break">{{ t.templateId }}</dd>
+    </dl>
+    <div class="catalog-form-actions">
+      <p-button type="button" label="Close" severity="secondary" (onClick)="close()"></p-button>
+    </div>
+  }
+</p-dialog>

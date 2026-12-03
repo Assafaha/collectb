@@ -56,6 +56,8 @@ export class CatalogStore {
   readonly collectionDialog = signal<CollectionDialog | null>(null);
   readonly templateDialog = signal<TemplateDialog | null>(null);
   readonly reviewDialog = signal<ReviewTarget | null>(null);
+  /** The template whose full details are shown read-only. */
+  readonly templateDetails = signal<CatalogTemplate | null>(null);
   readonly uploadDialogOpen = signal(false);
   private uploadCallback: ((asset: CatalogMediaAsset) => void) | null = null;
 

@@ -4,7 +4,7 @@
       <div>
         <p class="catalog-breadcrumb">Collections › {{ collection.name }}</p>
         <h2>Templates in {{ collection.name }}</h2>
-        <p>Collectible definitions with their edition size, artwork and review state.</p>
+        <p>Collectible definitions with their edition size, artwork and review state. Click a row to see every field.</p>
       </div>
       @if (store.can('TEMPLATE:CREATE') && store.canEditBrand()) {
         <p-button label="New template" icon="pi pi-plus" (onClick)="store.openTemplateForm('create')"></p-button>
@@ -32,6 +32,7 @@
         [paginationPageSize]="10"
         [paginationPageSizeSelector]="false"
         (gridReady)="onGridReady($event)"
+        (rowClicked)="onRowClicked($event)"
       ></ag-grid-angular>
       @if (visible().length === 0) {
         <p class="cb-empty-state">No templates match the filter.</p>

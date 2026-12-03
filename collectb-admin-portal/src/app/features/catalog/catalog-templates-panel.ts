@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AgGridAngular } from 'ag-grid-angular';
-import { ColDef, GridApi, GridReadyEvent } from 'ag-grid-community';
+import { ColDef, GridApi, GridReadyEvent, RowClickedEvent } from 'ag-grid-community';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
@@ -88,5 +88,12 @@ export class TemplatesPanel {
 
   onGridReady(event: GridReadyEvent<CatalogTemplate>): void {
     this.gridApi = event.api;
+  }
+
+  /** Clicking a row (not one of its buttons) shows every field of the template. */
+  onRowClicked(event: RowClickedEvent<CatalogTemplate>): void {
+    if (event.data) {
+      this.store.templateDetails.set(event.data);
+    }
   }
 }
