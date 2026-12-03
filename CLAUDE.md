@@ -36,6 +36,8 @@ docker compose up -d                       # local PostgreSQL 16 (container "col
 ./mvnw -pl collectb-platform-api spring-boot:run       # run API on :8080 (default profile: development). Do NOT add -am: Maven then runs the goal on the parent POM, which has no main class
 ```
 
+**One command for the whole local stack (Windows):** `powershell -File scripts/dev.ps1` starts Postgres + MinIO, the API (:8080, MinIO media storage; `-Storage local` to skip MinIO) and the portal (:3000) and opens the browser; `-Action stop` / `-Action status`. Logs in `collectb-platform-api/target/dev-logs/`.
+
 Local JDK 27 lives at `C:\Users\assaf\.jdks\openjdk-27.0.1.1` (IntelliJ-managed); in a shell run `export JAVA_HOME="/c/Users/assaf/.jdks/openjdk-27.0.1.1"` first. A JVM crash (`hs_err_pid*.log` / `replay_pid*.log` in the repo root) happened once on JDK 27 and did not recur on retry — delete those files, don't commit them.
 
 Tests: all backend tests live in `collectb-platform-api/src/test`. ITs use Testcontainers (`PostgresTestcontainerConfiguration`, needs Docker).
