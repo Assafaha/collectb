@@ -221,3 +221,51 @@ describe('Catalog media upload', () => {
     http.verify();
   });
 });
+
+describe('Catalog review buttons', () => {
+  const collection = {
+    collectionId: 'c1', brandId: 'brand', collectionCode: 'TEST', name: 'Test', description: null,
+    releaseStatus: 'READY_FOR_REVIEW', releaseStartAt: null, releaseEndAt: null,
+    createdByUserId: 'author', updatedByUserId: 'editor', reviewedByUserId: null,
+    reviewedAt: null, reviewComment: null, createdAt: '', updatedAt: '',
+  };
+
+  async function render(userId: string): Promise<HTMLElement> {
+    TestBed.configureTestingModule({
+      imports: [Catalog],
+      providers: [
+        provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: CurrentUserService, useValue: { me: () => ({ userId, permissions: [] }), hasRecentStepUp: () => true } },
+      ],
+    });
+    vi.spyOn(Catalog.prototype, 'ngOnInit').mockImplementation(() => {});
+    const fixture = TestBed.createComponent(Catalog);
+    vi.spyOn(fixture.componentInstance, 'can').mockReturnValue(true);
+    vi.spyOn(fixture.componentInstance, 'canEditBrand').mockReturnValue(true);
+    fixture.componentInstance.loading.set(false);
+    fixture.componentInstance.collections.set([collection]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture.nativeElement;
+  }
+
+  const labels = (root: HTMLElement) => Array.from(root.querySelectorAll('p-button')).map((b) => b.getAttribute('label'));
+
+  it('hides Approve and Request changes from the creator and last editor, with an explanation', async () => {
+    for (const userId of ['author', 'editor']) {
+      TestBed.resetTestingModule();
+      const root = await render(userId);
+      expect(labels(root)).not.toContain('Approve');
+      expect(labels(root)).not.toContain('Request changes');
+      expect(root.textContent).toContain('someone else must review it');
+    }
+  });
+
+  it('shows Approve and Request changes to an independent reviewer', async () => {
+    TestBed.resetTestingModule();
+    const root = await render('reviewer');
+    expect(labels(root)).toContain('Approve');
+    expect(labels(root)).toContain('Request changes');
+    expect(root.textContent).not.toContain('someone else must review it');
+  });
+});

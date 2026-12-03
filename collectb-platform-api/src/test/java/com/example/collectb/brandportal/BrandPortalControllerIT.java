@@ -80,6 +80,18 @@ class BrandPortalControllerIT {
 	}
 
 	@Test
+	void theSeededSecondBrandAdminCanSignInAsASeparateUser() throws Exception {
+		String reviewerToken = login("reviewer@example.com", "abc123");
+		String satoshiToken = login("Satoshi@example.com", "abc123");
+		org.junit.jupiter.api.Assertions.assertNotEquals(userId(satoshiToken), userId(reviewerToken));
+		mockMvc.perform(get("/api/v1/users/" + userId(reviewerToken))
+						.header("Authorization", "Bearer " + reviewerToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.email").value("reviewer@example.com"))
+				.andExpect(jsonPath("$.roleAssignments[*].roleName", hasItem("BRAND_ADMIN")));
+	}
+
+	@Test
 	void userDetailsAllowSelfAndManagedBrandsWithoutExposingOtherScopes() throws Exception {
 		String adminToken = login("admin@example.com", "abc123");
 		String satoshiToken = login("Satoshi@example.com", "abc123");

@@ -25,6 +25,21 @@ values ('Satoshi@example.com',
         '0cb0d47c-be9c-4a3d-8ac3-83715dd4fb52',
         null, 0);
 
+-- A second brand admin for the Pokemon brand, so catalog content created by Satoshi can be reviewed
+-- by someone else (the creator or last editor may never review their own work).
+insert into platform_user (email, display_name, actor_type, account_status, email_verified_at, last_login_at,
+                           created_at, updated_at, created_by, disabled_reason, version)
+values ('reviewer@example.com',
+        'Brand Reviewer',
+        'BRAND_USER',
+        'ACTIVE',
+        now(),
+        now(),
+        now(),
+        now(),
+        '0cb0d47c-be9c-4a3d-8ac3-83715dd4fb52',
+        null, 0);
+
 insert into platform_user (email, display_name, actor_type, account_status, email_verified_at, last_login_at,
                            created_at, updated_at, created_by, disabled_reason, version)
 values ('omri@example.com',
@@ -58,7 +73,7 @@ select u.user_id,
        now(),
        0
 from platform_user u
-where u.email in ('admin@example.com', 'Satoshi@example.com', 'omri@example.com');
+where u.email in ('admin@example.com', 'Satoshi@example.com', 'reviewer@example.com', 'omri@example.com');
 
 insert into identity_credential (user_id, provider, credential_type, status)
 values ('0cb0d47c-be9c-4a3d-8ac3-83715dd4fb52',
@@ -102,6 +117,12 @@ insert into role_assignment (user_id, role_id, scope_type, scope_id, status, ass
 select u.user_id, r.role_id, 'BRAND', '11111111-1111-1111-1111-111111111111', 'ACTIVE', now(), a.user_id
 from platform_user u, role r, platform_user a
 where u.email = 'Satoshi@example.com' and r.role_name = 'BRAND_ADMIN' and a.email = 'admin@example.com';
+
+-- The reviewer is a second BRAND_ADMIN on the same brand (there is no separate reviewer role).
+insert into role_assignment (user_id, role_id, scope_type, scope_id, status, assigned_at, assigned_by)
+select u.user_id, r.role_id, 'BRAND', '11111111-1111-1111-1111-111111111111', 'ACTIVE', now(), a.user_id
+from platform_user u, role r, platform_user a
+where u.email = 'reviewer@example.com' and r.role_name = 'BRAND_ADMIN' and a.email = 'admin@example.com';
 
 -- Omri (COLLECTOR actor) is granted the COLLECTOR role at COLLECTOR scope. scope_id is left NULL
 -- since a collector's own user_id already identifies their scope.

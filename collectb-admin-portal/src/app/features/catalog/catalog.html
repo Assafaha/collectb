@@ -69,7 +69,10 @@
             @if (collection.releaseStatus === 'READY_FOR_REVIEW' && can('COLLECTION:WITHDRAW_FROM_REVIEW')) {
               <p-button label="Withdraw" severity="secondary" (click)="collectionAction(collection, 'withdraw-from-review')"></p-button>
             }
-            @if (collection.releaseStatus === 'READY_FOR_REVIEW' && can('COLLECTION:APPROVE')) {
+            @if (collection.releaseStatus === 'READY_FOR_REVIEW' && can('COLLECTION:APPROVE') && isOwnContent(collection)) {
+              <span class="catalog-note">You created or last edited this, so someone else must review it.</span>
+            }
+            @if (collection.releaseStatus === 'READY_FOR_REVIEW' && can('COLLECTION:APPROVE') && !isOwnContent(collection)) {
               <p-button label="Approve" [disabled]="!canReview('COLLECTION:APPROVE')" (click)="reviewCollection(collection, 'APPROVE')"></p-button>
               <p-button label="Request changes" severity="warn" [disabled]="!canReview('COLLECTION:APPROVE')" (click)="reviewCollection(collection, 'REQUEST_CHANGES')"></p-button>
             }
@@ -163,7 +166,10 @@
               @if (template.publishStatus === 'READY_FOR_REVIEW' && can('TEMPLATE:WITHDRAW_FROM_REVIEW')) {
                 <p-button label="Withdraw" severity="secondary" (click)="templateAction(template, 'withdraw-from-review')"></p-button>
               }
-              @if (template.publishStatus === 'READY_FOR_REVIEW' && can('TEMPLATE:APPROVE')) {
+              @if (template.publishStatus === 'READY_FOR_REVIEW' && can('TEMPLATE:APPROVE') && isOwnContent(template)) {
+                <span class="catalog-note">You created or last edited this, so someone else must review it.</span>
+              }
+              @if (template.publishStatus === 'READY_FOR_REVIEW' && can('TEMPLATE:APPROVE') && !isOwnContent(template)) {
                 <p-button label="Approve" [disabled]="!canReview('TEMPLATE:APPROVE')" (click)="reviewTemplate(template, 'APPROVE')"></p-button>
                 <p-button label="Request changes" severity="warn" [disabled]="!canReview('TEMPLATE:APPROVE')" (click)="reviewTemplate(template, 'REQUEST_CHANGES')"></p-button>
               }
