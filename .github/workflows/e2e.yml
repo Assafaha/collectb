@@ -1,0 +1,62 @@
+name: E2E (Playwright)
+
+# Manual trigger for now: it needs the repository secret E2E_PASSWORD (the dev seed password, see docs/dev-seed-data.md).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Portal end-to-end (Playwright, Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: collectb-admin-portal/package-lock.json
+      - name: Start Postgres and MinIO
+        run: |
+          docker compose up -d postgres minio
+          for i in $(seq 1 60); do docker exec collectb pg_isready -U collectdb && break; sleep 2; done
+          for i in $(seq 1 60); do curl -sf http://localhost:9000/minio/health/live && break; sleep 2; done
+      - name: Start the API (development profile, MinIO media storage)
+        run: |
+          chmod +x mvnw
+          ./mvnw -B -q -DskipTests install
+          export COLLECTB_MEDIA_STORAGE_TYPE=s3 COLLECTB_MEDIA_STORAGE_S3_BUCKET=collectb-dev-media \
+            COLLECTB_MEDIA_STORAGE_S3_REGION=eu-west-1 COLLECTB_MEDIA_STORAGE_S3_ENDPOINT_OVERRIDE=http://localhost:9000 \
+            AWS_ACCESS_KEY_ID=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' collectb-minio | sed -n 's/^MINIO_ROOT_USER=//p') \
+            AWS_SECRET_ACCESS_KEY=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' collectb-minio | sed -n 's/^MINIO_ROOT_PASSWORD=//p')
+          nohup ./mvnw -B -pl collectb-platform-api spring-boot:run > api.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf http://localhost:8080/login > /dev/null && exit 0; sleep 2; done
+          tail -50 api.log; exit 1
+      - name: Start the portal and run the tests
+        working-directory: collectb-admin-portal
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          nohup npm start > ../portal.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf http://127.0.0.1:3000 > /dev/null && break; sleep 2; done
+          npm run e2e
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            collectb-admin-portal/e2e-report/
+            collectb-admin-portal/e2e-results/
+            api.log
+            portal.log
