@@ -60,16 +60,19 @@ public class RoleAssignmentAdminService {
 	private final PermissionRepository permissionRepository;
 	private final IdentityCredentialRepository identityCredentialRepository;
 	private final PasswordEncoder passwordEncoder;
+	private final CollectorAccountStatusPort collectorAccountStatusPort;
 
 	public RoleAssignmentAdminService(PlatformUserRepository platformUserRepository, RoleRepository roleRepository,
 			RoleAssignmentRepository roleAssignmentRepository, PermissionRepository permissionRepository,
-			IdentityCredentialRepository identityCredentialRepository, PasswordEncoder passwordEncoder) {
+			IdentityCredentialRepository identityCredentialRepository, PasswordEncoder passwordEncoder,
+			CollectorAccountStatusPort collectorAccountStatusPort) {
 		this.platformUserRepository = platformUserRepository;
 		this.roleRepository = roleRepository;
 		this.roleAssignmentRepository = roleAssignmentRepository;
 		this.permissionRepository = permissionRepository;
 		this.identityCredentialRepository = identityCredentialRepository;
 		this.passwordEncoder = passwordEncoder;
+		this.collectorAccountStatusPort = collectorAccountStatusPort;
 	}
 
 	/** Role names available for a given scope type (e.g. {@code "BRAND"} -&gt;
@@ -152,10 +155,16 @@ public class RoleAssignmentAdminService {
 		}
 		user.setDisplayName(displayName);
 		user.setActorType(parseActorType(actorTypeName));
+		AccountStatus previousStatus = user.getAccountStatus();
 		user.setAccountStatus(parseAccountStatus(accountStatusName));
 		log.info("Updated platform_user id={} actorType={} accountStatus={}", userId, user.getActorType(),
 				user.getAccountStatus());
-		return platformUserRepository.save(user);
+		PlatformUser saved = platformUserRepository.save(user);
+		if (previousStatus != saved.getAccountStatus()) {
+			// same transaction: the user's status and the collector profile change together or not at all
+			collectorAccountStatusPort.onAccountStatusChanged(userId, saved.getAccountStatus());
+		}
+		return saved;
 	}
 
 	private static ActorType parseActorType(String actorTypeName) {
