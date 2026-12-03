@@ -74,6 +74,16 @@ public interface MediaStoragePort {
 	 */
 	Optional<String> resolveKey(UUID brandId, URI storageUri);
 
+	/**
+	 * A short-lived URL a browser can use to display the object (a presigned GET, or the public delivery URL).
+	 * Callers authorise the brand and resolve the key first; the URL is a bearer credential and is never logged.
+	 *
+	 * @throws MediaDownloadNotSupportedException if this storage cannot provide one (the default)
+	 */
+	default MediaDownloadUrl createDownload(UUID brandId, String objectKey) {
+		throw new MediaDownloadNotSupportedException();
+	}
+
 	/** Canonical storage URI of an existing or just-stored key (a dev adapter returns a non-registrable URI). */
 	URI readUri(UUID brandId, String objectKey);
 }

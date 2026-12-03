@@ -1,0 +1,35 @@
+<p-dialog [header]="store.collectionDialog()?.item ? 'Edit collection' : 'New collection'" [modal]="true"
+  [visible]="store.collectionDialog() !== null" (visibleChange)="$event || close()" [style]="{ width: '640px' }"
+  [draggable]="false">
+  <form class="catalog-form" (ngSubmit)="save()" novalidate>
+    @if (store.errorMessage(); as message) {
+      <p class="catalog-form-error" role="alert">{{ message }}</p>
+    }
+    <div class="catalog-form-grid">
+      <label>Code
+        <input pInputText name="collectionCode" [(ngModel)]="form.collectionCode" maxlength="80" required
+          [attr.aria-invalid]="invalid(form.collectionCode)" />
+        @if (invalid(form.collectionCode)) { <small class="catalog-field-error">Code is required.</small> }
+      </label>
+      <label>Name
+        <input pInputText name="collectionName" [(ngModel)]="form.name" maxlength="200" required
+          [attr.aria-invalid]="invalid(form.name)" />
+        @if (invalid(form.name)) { <small class="catalog-field-error">Name is required.</small> }
+      </label>
+      <label class="catalog-wide">Description
+        <input pInputText name="collectionDescription" [(ngModel)]="form.description" />
+      </label>
+      <label>Release starts
+        <input pInputText type="datetime-local" name="releaseStartAt" [(ngModel)]="form.releaseStartAt" />
+      </label>
+      <label>Release ends
+        <input pInputText type="datetime-local" name="releaseEndAt" [(ngModel)]="form.releaseEndAt" />
+      </label>
+    </div>
+    <div class="catalog-form-actions">
+      <p-button type="button" label="Cancel" severity="secondary" (onClick)="close()"></p-button>
+      <p-button type="submit" [label]="store.collectionDialog()?.item ? 'Save changes' : 'Create collection'"
+        [disabled]="store.saving()"></p-button>
+    </div>
+  </form>
+</p-dialog>

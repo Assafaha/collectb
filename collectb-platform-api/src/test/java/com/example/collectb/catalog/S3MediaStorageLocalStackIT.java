@@ -53,6 +53,7 @@ class S3MediaStorageLocalStackIT {
 	private static S3Presigner presigner;
 	private static S3MediaStorageAdapter adapter;
 	private static S3MediaStorageAdapter shortLivedAdapter;
+	private static URI endpointUri;
 	private static final HttpClient HTTP = HttpClient.newHttpClient();
 	private final UUID brand = UUID.randomUUID();
 
@@ -68,6 +69,7 @@ class S3MediaStorageLocalStackIT {
 		System.setProperty("aws.secretAccessKey", System.getProperty("collectb.it.s3.secret-key", SECRET_KEY));
 		String endpoint = external != null ? external
 				: "http://" + S3_SERVER.getHost() + ":" + S3_SERVER.getMappedPort(4566);
+		endpointUri = URI.create(endpoint);
 		S3MediaStorageProperties properties = new S3MediaStorageProperties(BUCKET, "eu-west-1", "media", "cdn.example.com",
 				Duration.ofMinutes(5), null, URI.create(endpoint));
 		MockEnvironment environment = new MockEnvironment();
@@ -112,6 +114,21 @@ class S3MediaStorageLocalStackIT {
 				.isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(CONTENT)));
 		assertThat(adapter.resolveKey(brand, ticket.storageUri())).contains(ticket.objectKey());
 		assertThat(adapter.resolveKey(brand, ticket.deliveryUri())).contains(ticket.objectKey());
+	}
+
+	@Test
+	void aPresignedViewingUrlReturnsTheStoredObject() throws Exception {
+		S3MediaStorageAdapter direct = new S3MediaStorageAdapter(s3, presigner, new S3MediaStorageProperties(BUCKET,
+				"eu-west-1", "media", null, Duration.ofMinutes(5), null, endpointUri));
+		MediaUploadTicket ticket = direct.createUpload(brand, "card.png", "image/png", CONTENT.length, sha256(CONTENT));
+		assertThat(put(ticket, CONTENT).statusCode()).isEqualTo(200);
+
+		var download = direct.createDownload(brand, ticket.objectKey());
+		HttpResponse<byte[]> response = HTTP.send(HttpRequest.newBuilder(download.url()).GET().build(),
+				HttpResponse.BodyHandlers.ofByteArray());
+
+		assertThat(response.statusCode()).isEqualTo(200);
+		assertThat(response.body()).isEqualTo(CONTENT);
 	}
 
 	@Test

@@ -1,0 +1,21 @@
+<p-dialog [header]="collection()?.name ?? 'Collection'" [modal]="true" [visible]="collection() !== null"
+  (visibleChange)="$event || close()" [style]="{ width: '640px' }" [draggable]="false">
+  @if (collection(); as c) {
+    <dl class="catalog-details">
+      <dt>Code</dt><dd>{{ c.collectionCode }}</dd>
+      <dt>Status</dt><dd>{{ c.releaseStatus.replaceAll('_', ' ') }}</dd>
+      <dt>Description</dt><dd class="catalog-break">{{ c.description || '—' }}</dd>
+      <dt>Templates</dt><dd>{{ templateCount() }}</dd>
+      <dt>Release starts</dt><dd>{{ c.releaseStartAt ? (c.releaseStartAt | date: 'medium') : '—' }}</dd>
+      <dt>Release ends</dt><dd>{{ c.releaseEndAt ? (c.releaseEndAt | date: 'medium') : '—' }}</dd>
+      <dt>Review comment</dt><dd>{{ c.reviewComment || '—' }}</dd>
+      <dt>Reviewed at</dt><dd>{{ c.reviewedAt ? (c.reviewedAt | date: 'medium') : '—' }}</dd>
+      <dt>Created</dt><dd>{{ c.createdAt | date: 'medium' }}</dd>
+      <dt>Last updated</dt><dd>{{ c.updatedAt | date: 'medium' }}</dd>
+      <dt>Collection id</dt><dd class="catalog-break">{{ c.collectionId }}</dd>
+    </dl>
+    <div class="catalog-form-actions">
+      <p-button type="button" label="Close" severity="secondary" (onClick)="close()"></p-button>
+    </div>
+  }
+</p-dialog>

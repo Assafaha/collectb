@@ -10,6 +10,7 @@ import {
   CatalogMediaAssetRequest,
   CatalogTemplate,
   CatalogTemplateRequest,
+  MediaContentUrl,
   MediaUploadRequest,
   MediaUploadTicket,
   GrantBrandUserRequest,
@@ -176,6 +177,13 @@ export class BrandPortalApiService {
 
   getMediaAssets(brandId: string): Observable<CatalogMediaAsset[]> {
     return this.http.get<CatalogMediaAsset[]>(`/api/v1/brands/${brandId}/media-assets`);
+  }
+
+  /** 501 when the configured storage cannot provide a viewing URL (for example the local dev adapter). */
+  getMediaContentUrl(brandId: string, mediaAssetId: string): Observable<MediaContentUrl> {
+    return this.http.get<MediaContentUrl>(
+      `/api/v1/brands/${brandId}/media-assets/${mediaAssetId}/content-url`,
+    );
   }
 
   createMediaUpload(brandId: string, request: MediaUploadRequest): Observable<MediaUploadTicket> {

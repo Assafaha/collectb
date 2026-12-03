@@ -14,12 +14,17 @@
   -Storage local  the default development storage: nothing extra to run, but upload tickets are not available
                   ("Direct uploads are not available"); see docs/dev-seed-data.md.
 
+  -ResetDb        before starting, stops the API if it runs and DROPS ALL TABLES in the local database (drops and
+                  recreates the public schema), so Liquibase rebuilds it and the dev seed data is re-created.
+                  Local data is lost. Only the schema is reset; MinIO objects are kept.
+
   Logs: collectb-platform-api/target/dev-logs/{api,portal}.log. Windows PowerShell 5.1 or later; needs Docker, JDK 27
   (JAVA_HOME or a JDK 27 under ~/.jdks) and Node.js.
 
 .EXAMPLE
   .\scripts\dev.ps1                      # start everything with MinIO storage
   .\scripts\dev.ps1 -Storage local -NoBrowser
+  .\scripts\dev.ps1 -ResetDb             # start from an empty database (schema and dev seed rebuilt)
   .\scripts\dev.ps1 -Action stop -WithContainers
 #>
 [CmdletBinding()]
@@ -28,7 +33,8 @@ param(
 	[ValidateSet('minio', 'local')] [string] $Storage = 'minio',
 	[switch] $NoBrowser,
 	[switch] $Rebuild,
-	[switch] $WithContainers
+	[switch] $WithContainers,
+	[switch] $ResetDb
 )
 
 # Native tools (docker, npm) write progress to stderr, which 'Stop' would turn into errors; exit codes are checked explicitly.
@@ -109,6 +115,18 @@ function Start-Containers {
 	}
 }
 
+function Reset-Database {
+	# The API holds connections and Liquibase state, so it must not be running while the schema is dropped.
+	if (Get-ListenerPid $ApiPort) {
+		Write-Host 'The API is running; stopping it before resetting the database.' -ForegroundColor Yellow
+		Stop-Port $ApiPort 'API'
+		Start-Sleep -Seconds 2
+	}
+	Write-Step 'Resetting the database (dropping all tables in schema public)'
+	docker exec collectb psql -U collectdb -d collectdb -v ON_ERROR_STOP=1 -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+	if ($LASTEXITCODE -ne 0) { throw 'Resetting the database failed' }
+}
+
 function Initialize-Build {
 	$installed = Test-Path (Join-Path $env:USERPROFILE '.m2\repository\com\example\collectb-catalog')
 	if ($Rebuild -or -not $installed) {
@@ -171,6 +189,7 @@ function Start-Portal {
 switch ($Action) {
 	'start' {
 		Start-Containers
+		if ($ResetDb) { Reset-Database }
 		Initialize-Build
 		Start-Api
 		Start-Portal

@@ -1,0 +1,139 @@
+.catalog-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.catalog-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.9rem;
+}
+
+.catalog-form-grid label,
+.catalog-comment {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.catalog-form-grid input,
+.catalog-form-grid textarea,
+.catalog-comment textarea {
+  width: 100%;
+  font-weight: 400;
+}
+
+.catalog-wide {
+  grid-column: 1 / -1;
+}
+
+.catalog-field-error,
+.catalog-form-error {
+  color: #f87171;
+  font-weight: 400;
+}
+
+.catalog-help {
+  color: var(--text-color-secondary);
+  font-weight: 400;
+}
+
+.catalog-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.catalog-section-title {
+  margin: 0.5rem 0 0;
+  font-size: 1rem;
+}
+
+.trait-rows {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.trait-row {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.media-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.6rem;
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.media-choice {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  padding: 0.5rem;
+  border: 1px solid var(--surface-border, #2a3350);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  --thumb-size: 64px;
+}
+
+.media-choice[aria-pressed='true'] {
+  border-color: #6366f1;
+  background: #26305480;
+}
+
+.media-choice-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+}
+
+.catalog-advanced {
+  margin-top: 1.2rem;
+  border-top: 1px solid var(--surface-border, #2a3350);
+  padding-top: 0.8rem;
+}
+
+.catalog-advanced summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 0.6rem;
+}
+
+.catalog-details {
+  display: grid;
+  grid-template-columns: 12rem 1fr;
+  gap: 0.5rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.catalog-details dt {
+  color: var(--text-color-secondary);
+  font-weight: 600;
+}
+
+.catalog-details dd {
+  margin: 0;
+}
+
+.catalog-break {
+  overflow-wrap: anywhere;
+}
+
+.catalog-media-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.catalog-traits {
+  margin: 0;
+  padding-left: 1.1rem;
+}

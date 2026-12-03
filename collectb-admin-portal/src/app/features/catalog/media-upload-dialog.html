@@ -1,0 +1,73 @@
+<p-dialog header="Upload media" [modal]="true" [visible]="store.uploadDialogOpen()"
+  (visibleChange)="$event || close()" [closable]="!uploadBusy()" [style]="{ width: '640px' }" [draggable]="false">
+  <p class="catalog-help">Choose an image, video or glTF model (up to 50 MB). The file is uploaded directly to platform media storage and then registered; the platform verifies it against its checksum.</p>
+  <form class="catalog-form" (ngSubmit)="uploadMedia()">
+    <div class="catalog-form-grid">
+      <label>Asset type
+        <input pInputText name="uploadAssetType" [(ngModel)]="uploadAssetType" required maxlength="30" [disabled]="uploadBusy()" />
+      </label>
+      <label>File
+        <input type="file" name="mediaFile" class="catalog-file-input"
+          accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,model/gltf-binary,.glb"
+          #mediaFileInput (change)="onMediaFileSelected($event)" [disabled]="uploadBusy()" />
+      </label>
+    </div>
+    @if (uploadFile(); as file) {
+      <p class="catalog-help">{{ file.name }} · {{ file.type || 'model/gltf-binary' }} · {{ (file.size / 1048576).toFixed(2) }} MB</p>
+    }
+    <p class="catalog-help" role="status" aria-live="polite">
+      @if (uploadBusy()) {
+        @switch (uploadStage()) {
+          @case ('hashing') { Calculating checksum… }
+          @case ('requesting') { Requesting upload permission… }
+          @case ('uploading') { Uploading… }
+          @case ('registering') { Registering and verifying… }
+        }
+      }
+    </p>
+    @if (uploadBusy()) {
+      <p-progressbar aria-label="Upload progress" [mode]="uploadStage() === 'uploading' ? 'determinate' : 'indeterminate'"
+        [value]="uploadProgress()"></p-progressbar>
+    }
+    @if (uploadError()) {
+      <p-message severity="error" role="alert">{{ uploadError() }}</p-message>
+    }
+    <div class="catalog-form-actions">
+      <p-button type="button" label="Cancel" severity="secondary" [disabled]="uploadBusy()" (onClick)="close()"></p-button>
+      <p-button type="submit" label="Upload" [disabled]="!uploadFile() || uploadBusy()"></p-button>
+    </div>
+  </form>
+
+  <details class="catalog-advanced">
+    <summary>Register an existing object (advanced)</summary>
+    <p class="catalog-help">Register an asset that already exists in platform media storage, using its storage URI and checksum. The platform verifies that the object exists and that the checksum matches. External URLs are not accepted.</p>
+    <form class="catalog-form" (ngSubmit)="registerMedia()">
+      <div class="catalog-form-grid">
+        <label>Asset type
+          <input pInputText name="assetType" [(ngModel)]="mediaForm.assetType" required maxlength="30" />
+        </label>
+        <label>Storage URI
+          <input pInputText name="storageUri" [(ngModel)]="mediaForm.storageUri" required />
+        </label>
+        <label>CDN URI
+          <input pInputText name="cdnUri" [(ngModel)]="mediaForm.cdnUri" />
+        </label>
+        <label>Content type
+          <input pInputText name="contentType" [(ngModel)]="mediaForm.contentType" placeholder="image/png" />
+        </label>
+        <label>SHA-256/SHA-512 checksum
+          <input pInputText name="checksum" [(ngModel)]="mediaForm.checksum" required />
+        </label>
+        <label>File size (bytes)
+          <input pInputText type="number" name="fileSizeBytes" [(ngModel)]="mediaForm.fileSizeBytes" min="1" />
+        </label>
+      </div>
+      @if (registerError()) {
+        <p-message severity="error" role="alert">{{ registerError() }}</p-message>
+      }
+      <div class="catalog-form-actions">
+        <p-button type="submit" label="Register media reference" severity="secondary"></p-button>
+      </div>
+    </form>
+  </details>
+</p-dialog>

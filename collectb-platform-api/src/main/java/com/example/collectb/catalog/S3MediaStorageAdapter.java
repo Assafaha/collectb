@@ -9,6 +9,7 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
@@ -19,6 +20,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 import com.example.collectb.catalog.service.MediaChecksumAlgorithm;
+import com.example.collectb.catalog.service.MediaDownloadUrl;
 import com.example.collectb.catalog.service.MediaObjectKeys;
 import com.example.collectb.catalog.service.MediaObjectNotFoundException;
 import com.example.collectb.catalog.service.MediaStorageException;
@@ -39,6 +41,8 @@ import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
@@ -175,6 +179,22 @@ public class S3MediaStorageAdapter implements MediaStoragePort {
 	@Override
 	public URI readUri(UUID brandId, String objectKey) {
 		return storageUri(MediaObjectKeys.requireOwnedBy(brandId, objectKey));
+	}
+
+	@Override
+	public MediaDownloadUrl createDownload(UUID brandId, String objectKey) {
+		String key = MediaObjectKeys.requireOwnedBy(brandId, objectKey);
+		if (cloudfrontHost != null) {
+			return new MediaDownloadUrl(deliveryUri(key), Instant.now().plus(presignTtl));
+		}
+		try {
+			PresignedGetObjectRequest presigned = presigner.presignGetObject(GetObjectPresignRequest.builder()
+					.signatureDuration(presignTtl)
+					.getObjectRequest(GetObjectRequest.builder().bucket(bucket).key(prefix + key).build()).build());
+			return new MediaDownloadUrl(URI.create(presigned.url().toString()), presigned.expiration());
+		} catch (SdkException ex) {
+			throw new MediaStorageException("Failed to create the viewing URL", ex);
+		}
 	}
 
 	@Override

@@ -1,0 +1,105 @@
+<p-dialog [header]="title()" [modal]="true" [visible]="store.templateDialog() !== null"
+  (visibleChange)="$event || close()" [style]="{ width: '760px' }" [draggable]="false">
+  <form class="catalog-form" #templateNgForm="ngForm" (ngSubmit)="save(templateNgForm)" novalidate>
+    @if (store.errorMessage(); as message) {
+      <p class="catalog-form-error" role="alert">{{ message }}</p>
+    }
+    <div class="catalog-form-grid">
+      <label>Code
+        <input pInputText name="templateCode" [(ngModel)]="form.templateCode" #templateCode="ngModel" required
+          pattern=".*\S.*" maxlength="80" [attr.aria-invalid]="templateNgForm.submitted && templateCode.invalid" />
+        @if (templateNgForm.submitted && templateCode.invalid) {
+          <small class="catalog-field-error">Code is required and must not be blank.</small>
+        }
+      </label>
+      <label>Display name
+        <input pInputText name="displayName" [(ngModel)]="form.displayName" #displayName="ngModel" required
+          pattern=".*\S.*" maxlength="200" [attr.aria-invalid]="templateNgForm.submitted && displayName.invalid" />
+        @if (templateNgForm.submitted && displayName.invalid) {
+          <small class="catalog-field-error">Display name is required and must not be blank.</small>
+        }
+      </label>
+    </div>
+
+    @if (isClone()) {
+      <p class="catalog-help">The clone copies all other fields (edition size, metadata, artwork, traits) from the original template as a new draft.</p>
+    } @else {
+      <div class="catalog-form-grid">
+        <label>Rarity
+          <input pInputText name="rarity" [(ngModel)]="form.rarity" maxlength="50" />
+        </label>
+        <label>Edition size
+          <input pInputText type="number" name="editionSize" [(ngModel)]="form.editionSize" #editionSize="ngModel"
+            required min="1" [attr.aria-invalid]="templateNgForm.submitted && editionSize.invalid" />
+          <small class="catalog-help">The fixed number of editions that can ever be issued.</small>
+          @if (templateNgForm.submitted && editionSize.invalid) {
+            <small class="catalog-field-error">Edition size is required and must be at least 1.</small>
+          }
+        </label>
+        <label>Metadata schema version
+          <input pInputText name="metadataSchemaVersion" [(ngModel)]="form.metadataSchemaVersion"
+            #metadataSchemaVersion="ngModel" required pattern=".*\S.*" maxlength="20"
+            [attr.aria-invalid]="templateNgForm.submitted && metadataSchemaVersion.invalid" />
+          @if (templateNgForm.submitted && metadataSchemaVersion.invalid) {
+            <small class="catalog-field-error">Metadata schema version is required and must not be blank.</small>
+          }
+        </label>
+        <label>Metadata hash (optional)
+          <input pInputText name="metadataHash" [(ngModel)]="form.metadataHash" />
+          <small class="catalog-help">SHA-256 or SHA-512 of the metadata file, to prove it has not changed.</small>
+        </label>
+        <label class="catalog-wide">Metadata URI
+          <input pInputText name="metadataUri" [(ngModel)]="form.metadataUri" #metadataUri="ngModel" required
+            pattern=".*\S.*" [attr.aria-invalid]="templateNgForm.submitted && metadataUri.invalid" />
+          <small class="catalog-help">Where the collectible's metadata JSON is published (an https:// or s3:// address).</small>
+          @if (templateNgForm.submitted && metadataUri.invalid) {
+            <small class="catalog-field-error">Metadata URI is required and must not be blank.</small>
+          }
+        </label>
+      </div>
+
+      <h4 class="catalog-section-title">Artwork / media</h4>
+      <div class="media-picker" role="group" aria-label="Choose the template artwork">
+        <button type="button" class="media-choice" [attr.aria-pressed]="form.mediaAssetId === ''" (click)="selectMedia('')">
+          <app-media-thumb />
+          <span class="media-choice-name">No media</span>
+        </button>
+        @for (asset of store.mediaAssets(); track asset.mediaAssetId) {
+          <button type="button" class="media-choice" [attr.aria-pressed]="form.mediaAssetId === asset.mediaAssetId"
+            [attr.title]="asset.storageUri" (click)="selectMedia(asset.mediaAssetId)">
+            <app-media-thumb [assetId]="asset.mediaAssetId" [thumbs]="store.thumbnails" [contentType]="asset.contentType" />
+            <span class="media-choice-name">{{ mediaFileName(asset.storageUri) }}</span>
+          </button>
+        }
+      </div>
+      @if (store.can('MEDIA_ASSET:UPLOAD') && store.canEditBrand()) {
+        <div><p-button type="button" label="Upload new media…" icon="pi pi-upload" severity="secondary" size="small"
+          (onClick)="uploadNew()"></p-button></div>
+      }
+
+      <h4 class="catalog-section-title">Traits</h4>
+      <div class="trait-rows">
+        @for (trait of traits; track trait; let index = $index) {
+          <div class="trait-row">
+            <input pInputText [name]="'traitKey' + index" [(ngModel)]="trait.key" placeholder="Name, e.g. Type"
+              [attr.aria-label]="'Trait ' + (index + 1) + ' name'" />
+            <input pInputText [name]="'traitValue' + index" [(ngModel)]="trait.value" placeholder="Value, e.g. Fire"
+              [attr.aria-label]="'Trait ' + (index + 1) + ' value'" />
+            <p-button type="button" icon="pi pi-trash" severity="danger" [text]="true"
+              [attr.aria-label]="'Remove trait ' + (index + 1)" (onClick)="removeTrait(index)"></p-button>
+          </div>
+        }
+        <div><p-button type="button" label="Add trait" icon="pi pi-plus" severity="secondary" size="small"
+          (onClick)="addTrait()"></p-button></div>
+        @if (traitError(); as error) {
+          <small class="catalog-field-error" role="alert">{{ error }}</small>
+        }
+      </div>
+    }
+
+    <div class="catalog-form-actions">
+      <p-button type="button" label="Cancel" severity="secondary" (onClick)="close()"></p-button>
+      <p-button type="submit" [label]="submitLabel()" [disabled]="store.saving()"></p-button>
+    </div>
+  </form>
+</p-dialog>
