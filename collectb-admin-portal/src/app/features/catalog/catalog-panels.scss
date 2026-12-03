@@ -1,0 +1,38 @@
+.catalog-section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.catalog-section-header h2 {
+  margin: 0 0 0.25rem;
+}
+
+.catalog-section-header p {
+  margin: 0;
+  color: var(--text-color-secondary);
+}
+
+.catalog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.8rem;
+}
+
+.catalog-toolbar input {
+  min-width: 16rem;
+}
+
+.catalog-grid {
+  width: 100%;
+}
+
+.catalog-breadcrumb {
+  color: var(--text-color-secondary);
+  font-size: 0.9rem;
+}

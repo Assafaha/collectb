@@ -1,0 +1,48 @@
+<section class="cb-card">
+  @if (store.selectedCollection(); as collection) {
+    <div class="catalog-section-header">
+      <div>
+        <p class="catalog-breadcrumb">Collections › {{ collection.name }}</p>
+        <h2>Templates in {{ collection.name }}</h2>
+        <p>Collectible definitions with their edition size, artwork and review state.</p>
+      </div>
+      @if (store.can('TEMPLATE:CREATE') && store.canEditBrand()) {
+        <p-button label="New template" icon="pi pi-plus" (onClick)="store.openTemplateForm('create')"></p-button>
+      }
+    </div>
+
+    <div class="catalog-toolbar">
+      <input pInputText type="search" placeholder="Search code or name" aria-label="Search templates"
+        [ngModel]="search()" (ngModelChange)="search.set($event)" />
+      <p-select [options]="statusOptions" optionLabel="label" optionValue="value" ariaLabel="Filter templates by status"
+        [ngModel]="status()" (ngModelChange)="status.set($event)"></p-select>
+    </div>
+
+    @if (store.templates().length === 0) {
+      <p class="cb-empty-state">No templates in this collection yet.</p>
+    } @else {
+      <ag-grid-angular class="catalog-grid"
+        domLayout="autoHeight"
+        [rowData]="visible()"
+        [columnDefs]="columnDefs"
+        [defaultColDef]="defaultColDef"
+        [rowHeight]="52"
+        [getRowId]="getRowId"
+        [pagination]="true"
+        [paginationPageSize]="10"
+        [paginationPageSizeSelector]="false"
+        (gridReady)="onGridReady($event)"
+      ></ag-grid-angular>
+      @if (visible().length === 0) {
+        <p class="cb-empty-state">No templates match the filter.</p>
+      }
+    }
+  } @else {
+    <div class="catalog-section-header">
+      <div>
+        <h2>Templates</h2>
+        <p>Select a collection above to see and manage its templates.</p>
+      </div>
+    </div>
+  }
+</section>

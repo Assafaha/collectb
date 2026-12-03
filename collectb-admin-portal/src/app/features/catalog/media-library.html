@@ -1,0 +1,28 @@
+<section class="cb-card">
+  <div class="catalog-section-header">
+    <div>
+      <h2>Media library</h2>
+      <p>Artwork and other files registered for this brand. Pick them in a template's form.</p>
+    </div>
+    @if (store.can('MEDIA_ASSET:UPLOAD') && store.canEditBrand()) {
+      <p-button label="Upload media" icon="pi pi-upload" (onClick)="store.openUpload()"></p-button>
+    }
+  </div>
+
+  @if (store.mediaAssets().length === 0) {
+    <p class="cb-empty-state">No media uploaded yet.</p>
+  } @else {
+    <ag-grid-angular class="catalog-grid"
+      domLayout="autoHeight"
+      [rowData]="store.mediaAssets()"
+      [columnDefs]="columnDefs"
+      [defaultColDef]="defaultColDef"
+      [rowHeight]="52"
+      [getRowId]="getRowId"
+      [pagination]="true"
+      [paginationPageSize]="10"
+      [paginationPageSizeSelector]="false"
+      (gridReady)="onGridReady($event)"
+    ></ag-grid-angular>
+  }
+</section>

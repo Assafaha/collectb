@@ -154,3 +154,8 @@ a {
 .ag-root-wrapper {
   border-radius: var(--cb-radius-sm) !important;
 }
+
+/* Catalog: highlight the selected collection row in the AG Grid (the grid lives inside a component, so this is global). */
+.catalog-row-selected {
+  background-color: #26305499 !important;
+}

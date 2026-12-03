@@ -1,0 +1,25 @@
+<section class="cb-card">
+  <div class="catalog-section-header">
+    <div>
+      <h2>Review queue</h2>
+      <p>Collections and templates waiting to be reviewed or published. The person who created or last edited an item cannot review it.</p>
+    </div>
+  </div>
+
+  @if (rows().length === 0) {
+    <p class="cb-empty-state">Nothing is waiting for review or publishing.</p>
+  } @else {
+    <ag-grid-angular class="catalog-grid"
+      domLayout="autoHeight"
+      [rowData]="rows()"
+      [columnDefs]="columnDefs"
+      [defaultColDef]="defaultColDef"
+      [rowHeight]="48"
+      [getRowId]="getRowId"
+      [pagination]="true"
+      [paginationPageSize]="10"
+      [paginationPageSizeSelector]="false"
+      (gridReady)="onGridReady($event)"
+    ></ag-grid-angular>
+  }
+</section>

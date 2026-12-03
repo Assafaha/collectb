@@ -1,0 +1,16 @@
+<p-dialog [header]="'Review ' + (store.reviewDialog()?.kind ?? '') + ': ' + name()" [modal]="true"
+  [visible]="store.reviewDialog() !== null" (visibleChange)="$event || close()" [style]="{ width: '520px' }"
+  [draggable]="false">
+  <div class="catalog-form">
+    <label class="catalog-comment">Comment
+      <textarea pTextarea rows="4" name="reviewComment" [(ngModel)]="comment"
+        placeholder="Optional when approving; required when requesting changes"></textarea>
+    </label>
+    <div class="catalog-form-actions">
+      <p-button type="button" label="Cancel" severity="secondary" (onClick)="close()"></p-button>
+      <p-button type="button" label="Request changes" severity="warn" [disabled]="!comment.trim()"
+        (onClick)="decide('REQUEST_CHANGES')"></p-button>
+      <p-button type="button" label="Approve" (onClick)="decide('APPROVE')"></p-button>
+    </div>
+  </div>
+</p-dialog>

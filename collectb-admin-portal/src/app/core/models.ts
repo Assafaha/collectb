@@ -120,6 +120,12 @@ export interface CatalogMediaAsset {
   createdAt: string;
 }
 
+/** A short-lived URL to display one media asset (a presigned GET or the CDN URL). */
+export interface MediaContentUrl {
+  url: string;
+  expiresAt: string;
+}
+
 export interface CatalogMediaAssetRequest {
   assetType: string;
   storageUri: string;

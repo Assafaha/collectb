@@ -1,0 +1,42 @@
+<section class="cb-card">
+  <div class="catalog-section-header">
+    <div>
+      <h2>Collections</h2>
+      <p>Brand-owned releases and sets. Select a row to see its templates below.</p>
+    </div>
+    @if (store.can('COLLECTION:CREATE') && store.canEditBrand()) {
+      <p-button label="New collection" icon="pi pi-plus" (onClick)="store.openCollectionForm()"></p-button>
+    }
+  </div>
+
+  <div class="catalog-toolbar">
+    <input pInputText type="search" placeholder="Search code or name" aria-label="Search collections"
+      [ngModel]="search()" (ngModelChange)="search.set($event)" />
+    <p-select [options]="statusOptions" optionLabel="label" optionValue="value" ariaLabel="Filter collections by status"
+      [ngModel]="status()" (ngModelChange)="status.set($event)"></p-select>
+  </div>
+
+  @if (store.loading() && store.collections().length === 0) {
+    <p class="cb-empty-state">Loading collections…</p>
+  } @else if (store.collections().length === 0) {
+    <p class="cb-empty-state">No collections yet.</p>
+  } @else {
+    <ag-grid-angular class="catalog-grid"
+      domLayout="autoHeight"
+      [rowData]="visible()"
+      [columnDefs]="columnDefs"
+      [defaultColDef]="defaultColDef"
+      [rowHeight]="48"
+      [getRowId]="getRowId"
+      [getRowClass]="rowClass"
+      [pagination]="true"
+      [paginationPageSize]="10"
+      [paginationPageSizeSelector]="false"
+      (gridReady)="onGridReady($event)"
+      (rowClicked)="onRowClicked($event)"
+    ></ag-grid-angular>
+    @if (visible().length === 0) {
+      <p class="cb-empty-state">No collections match the filter.</p>
+    }
+  }
+</section>

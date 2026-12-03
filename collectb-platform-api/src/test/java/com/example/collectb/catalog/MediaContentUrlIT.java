@@ -56,7 +56,9 @@ class MediaContentUrlIT {
 
 		contentUrl(brand, brand.id(), asset).andExpect(status().isOk())
 				.andExpect(jsonPath("$.url").value(org.hamcrest.Matchers.startsWith("https://download.example.test/")))
-				.andExpect(jsonPath("$.expiresAt").isNotEmpty());
+				.andExpect(jsonPath("$.expiresAt").isNotEmpty())
+				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+						.string("Cache-Control", "no-store"));
 	}
 
 	@Test

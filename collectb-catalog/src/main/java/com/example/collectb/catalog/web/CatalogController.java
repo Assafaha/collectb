@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -197,8 +198,11 @@ public class CatalogController {
 
 	/** A short-lived URL to display the asset (thumbnail); 501 if the storage cannot provide one. */
 	@GetMapping("/media-assets/{mediaAssetId}/content-url")
-	public MediaContentUrlResponse mediaContentUrl(@PathVariable UUID brandId, @PathVariable UUID mediaAssetId) {
-		return MediaContentUrlResponse.from(mediaAssetService.contentUrl(brandId, mediaAssetId));
+	public ResponseEntity<MediaContentUrlResponse> mediaContentUrl(@PathVariable UUID brandId,
+			@PathVariable UUID mediaAssetId) {
+		// the URL is a short-lived bearer credential: never let a browser or proxy cache the answer
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(MediaContentUrlResponse.from(mediaAssetService.contentUrl(brandId, mediaAssetId)));
 	}
 
 	/** Returns a ticket for uploading one file directly to storage; the file is registered afterwards. */
