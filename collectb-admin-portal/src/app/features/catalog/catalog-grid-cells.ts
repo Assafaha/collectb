@@ -72,23 +72,26 @@ interface ThumbnailParams extends ICellRendererParams {
   thumbs: MediaThumbnailService;
   assetIdOf: (row: unknown) => string | null;
   contentTypeOf: (assetId: string | null) => string | null;
+  nameOf?: (assetId: string | null) => string;
 }
 
 @Component({
   selector: 'app-thumbnail-cell',
   imports: [MediaThumb],
-  template: `<app-media-thumb [assetId]="assetId()" [thumbs]="thumbs" [contentType]="contentType()" />`,
+  template: `<app-media-thumb [assetId]="assetId()" [thumbs]="thumbs" [contentType]="contentType()" [alt]="name()" [zoomable]="true" />`,
   styles: [`:host { display: inline-flex; align-items: center; height: 100%; --thumb-size: 34px; }`],
 })
 export class ThumbnailCell implements ICellRendererAngularComp {
   thumbs!: MediaThumbnailService;
   readonly assetId = signal<string | null>(null);
   readonly contentType = signal<string | null>(null);
+  readonly name = signal('');
 
   agInit(params: ThumbnailParams): void {
     this.thumbs = params.thumbs;
     const id = params.data ? params.assetIdOf(params.data) : null;
     this.assetId.set(id);
+    this.name.set(params.nameOf?.(id) ?? '');
     this.contentType.set(params.contentTypeOf(id));
   }
 

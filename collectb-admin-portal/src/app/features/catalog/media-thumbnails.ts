@@ -17,6 +17,8 @@ export class MediaThumbnailService {
   private readonly validUntil = new Map<string, number>();
   private readonly pending = new Set<string>();
   brandId = '';
+  /** The image currently shown in the large view, if any. */
+  readonly preview = signal<{ url: string; name: string } | null>(null);
 
   /** The URL to show, `undefined` while it is being fetched, `null` if the storage cannot provide one. */
   urlFor(assetId: string | null | undefined): string | null | undefined {

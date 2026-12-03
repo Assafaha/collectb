@@ -10,6 +10,7 @@ import { CollectionDetailsDialog } from './collection-details-dialog';
 import { CollectionFormDialog } from './collection-form-dialog';
 import { CollectionsPanel } from './catalog-collections-panel';
 import { MediaLibrary } from './media-library';
+import { MediaPreviewDialog } from './media-preview-dialog';
 import { MediaThumbnailService } from './media-thumbnails';
 import { MediaUploadDialog } from './media-upload-dialog';
 import { ReviewDialog } from './review-dialog';
@@ -38,6 +39,7 @@ type CatalogTab = 'catalog' | 'media' | 'review';
     TemplateDetailsDialog,
     ReviewDialog,
     MediaUploadDialog,
+    MediaPreviewDialog,
   ],
   providers: [MediaThumbnailService, CatalogStore, ConfirmationService],
   templateUrl: './catalog.html',

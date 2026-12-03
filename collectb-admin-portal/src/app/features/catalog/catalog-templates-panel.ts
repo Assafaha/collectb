@@ -9,6 +9,7 @@ import { defaultColDef } from '../../core/grid-defaults';
 import { CatalogTemplate } from '../../core/models';
 import { templateActions } from './catalog-actions';
 import { formatDateTime, STATUS_FILTER_OPTIONS } from './catalog-collections-panel';
+import { mediaFileName } from './media-thumb';
 import { RowActionsCell, ThumbnailCell, lifecycleStatusRenderer } from './catalog-grid-cells';
 import { CatalogStore } from './catalog-store';
 
@@ -52,6 +53,10 @@ export class TemplatesPanel {
       cellRendererParams: {
         thumbs: this.store.thumbnails,
         assetIdOf: (template: CatalogTemplate) => template.mediaAssetId,
+        nameOf: (assetId: string | null) => {
+          const asset = this.store.mediaAssets().find((a) => a.mediaAssetId === assetId);
+          return asset ? mediaFileName(asset.storageUri) : '';
+        },
         contentTypeOf: (assetId: string | null) =>
           this.store.mediaAssets().find((asset) => asset.mediaAssetId === assetId)?.contentType ?? null,
       },

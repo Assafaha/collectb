@@ -43,6 +43,10 @@ export class MediaLibrary {
       cellRendererParams: {
         thumbs: this.store.thumbnails,
         assetIdOf: (asset: CatalogMediaAsset) => asset.mediaAssetId,
+        nameOf: (assetId: string | null) => {
+          const asset = this.store.mediaAssets().find((a) => a.mediaAssetId === assetId);
+          return asset ? mediaFileName(asset.storageUri) : '';
+        },
         contentTypeOf: (assetId: string | null) =>
           this.store.mediaAssets().find((asset) => asset.mediaAssetId === assetId)?.contentType ?? null,
       },
