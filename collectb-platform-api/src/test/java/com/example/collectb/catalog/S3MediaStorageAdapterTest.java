@@ -27,6 +27,7 @@ import org.mockito.ArgumentCaptor;
 import com.example.collectb.catalog.service.InvalidMediaObjectKeyException;
 import com.example.collectb.catalog.service.MediaChecksumAlgorithm;
 import com.example.collectb.catalog.service.MediaObjectNotFoundException;
+import com.example.collectb.catalog.service.MediaDownloadUrl;
 import com.example.collectb.catalog.service.MediaStorageException;
 import com.example.collectb.catalog.service.MediaUploadTicket;
 import com.example.collectb.catalog.service.StoredObject;
@@ -47,6 +48,8 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
@@ -209,6 +212,55 @@ class S3MediaStorageAdapterTest {
 		String key = key(brand, "card.png");
 
 		assertThat(adapter.readUri(brand, key)).isEqualTo(URI.create("s3://media-bucket/media/" + key));
+	}
+
+	@Test
+	void createDownloadUsesTheDeliveryUrlWhenCloudFrontIsConfigured() {
+		String key = key(brand, "card.png");
+
+		MediaDownloadUrl download = adapter.createDownload(brand, key);
+
+		assertThat(download.url()).isEqualTo(URI.create("https://cdn.example.com/" + key));
+		assertThat(download.expiresAt()).isAfter(Instant.now());
+		verify(presigner, never()).presignGetObject(any(GetObjectPresignRequest.class));
+	}
+
+	@Test
+	void createDownloadPresignsAShortLivedGetForTheBrandKeyWithoutCloudFront() {
+		S3MediaStorageAdapter direct = new S3MediaStorageAdapter(s3, presigner, new S3MediaStorageProperties(
+				"media-bucket", "eu-west-1", "media", null, Duration.ofMinutes(10), 1024L, null));
+		when(presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(PresignedGetObjectRequest
+				.builder().expiration(Instant.parse("2026-12-03T12:10:00Z")).isBrowserExecutable(true)
+				.signedHeaders(Map.of("host", List.of("media-bucket.s3.eu-west-1.amazonaws.com")))
+				.httpRequest(SdkHttpFullRequest.builder().method(SdkHttpMethod.GET)
+						.uri(URI.create("https://media-bucket.s3.eu-west-1.amazonaws.com/signed?X-Amz-Signature=secret"))
+						.build())
+				.build());
+		String key = key(brand, "card.png");
+
+		MediaDownloadUrl download = direct.createDownload(brand, key);
+
+		ArgumentCaptor<GetObjectPresignRequest> request = ArgumentCaptor.forClass(GetObjectPresignRequest.class);
+		verify(presigner).presignGetObject(request.capture());
+		assertThat(request.getValue().signatureDuration()).isEqualTo(Duration.ofMinutes(10));
+		assertThat(request.getValue().getObjectRequest().bucket()).isEqualTo("media-bucket");
+		assertThat(request.getValue().getObjectRequest().key()).isEqualTo("media/" + key);
+		assertThat(download.expiresAt()).isEqualTo(Instant.parse("2026-12-03T12:10:00Z"));
+		// the presigned URL is a bearer credential and must not appear when the value is printed or logged
+		assertThat(download.toString()).doesNotContain("Signature").doesNotContain("amazonaws");
+	}
+
+	@Test
+	void createDownloadRejectsAnotherBrandsKeyAndMapsProviderFailures() {
+		assertThatThrownBy(() -> adapter.createDownload(brand, key(otherBrand, "card.png")))
+				.isInstanceOf(RuntimeException.class);
+		S3MediaStorageAdapter direct = new S3MediaStorageAdapter(s3, presigner, new S3MediaStorageProperties(
+				"media-bucket", "eu-west-1", "media", null, Duration.ofMinutes(10), 1024L, null));
+		when(presigner.presignGetObject(any(GetObjectPresignRequest.class)))
+				.thenThrow(software.amazon.awssdk.core.exception.SdkClientException.create("no credentials"));
+
+		assertThatThrownBy(() -> direct.createDownload(brand, key(brand, "card.png")))
+				.isInstanceOf(MediaStorageException.class);
 	}
 
 	@Test

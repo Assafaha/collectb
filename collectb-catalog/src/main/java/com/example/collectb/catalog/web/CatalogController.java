@@ -29,6 +29,7 @@ import com.example.collectb.catalog.service.MediaAssetNotFoundException;
 import com.example.collectb.catalog.service.MediaAssetService;
 import com.example.collectb.catalog.service.MediaObjectNotFoundException;
 import com.example.collectb.catalog.service.MediaStorageException;
+import com.example.collectb.catalog.service.MediaDownloadNotSupportedException;
 import com.example.collectb.catalog.service.MediaUploadNotSupportedException;
 import com.example.collectb.catalog.service.TemplateNotFoundException;
 
@@ -194,6 +195,12 @@ public class CatalogController {
 		return ResponseEntity.status(HttpStatus.CREATED).body(MediaAssetResponse.from(mediaAsset));
 	}
 
+	/** A short-lived URL to display the asset (thumbnail); 501 if the storage cannot provide one. */
+	@GetMapping("/media-assets/{mediaAssetId}/content-url")
+	public MediaContentUrlResponse mediaContentUrl(@PathVariable UUID brandId, @PathVariable UUID mediaAssetId) {
+		return MediaContentUrlResponse.from(mediaAssetService.contentUrl(brandId, mediaAssetId));
+	}
+
 	/** Returns a ticket for uploading one file directly to storage; the file is registered afterwards. */
 	@PostMapping("/media-assets/upload-url")
 	public MediaUploadTicketResponse createMediaUpload(@PathVariable UUID brandId,
@@ -207,8 +214,8 @@ public class CatalogController {
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
 	}
 
-	@ExceptionHandler(MediaUploadNotSupportedException.class)
-	public ResponseEntity<String> handleUploadNotSupported(MediaUploadNotSupportedException ex) {
+	@ExceptionHandler({MediaUploadNotSupportedException.class, MediaDownloadNotSupportedException.class})
+	public ResponseEntity<String> handleUploadNotSupported(MediaStorageException ex) {
 		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).body(ex.getMessage());
 	}
 

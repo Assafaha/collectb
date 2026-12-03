@@ -112,6 +112,23 @@ public class MediaAssetService {
 		}
 	}
 
+	/** A short-lived URL to display the asset's file; 404 for an unknown or another brand's asset. */
+	@PreAuthorize("hasAuthority('MEDIA_ASSET:READ') and "
+			+ "@brandScopeAuthorizationService.hasBrandRole(authentication, #brandId, "
+			+ "'BRAND_ADMIN', 'BRAND_EDITOR', 'BRAND_VIEWER')")
+	@Transactional(readOnly = true)
+	public MediaDownloadUrl contentUrl(UUID brandId, UUID mediaAssetId) {
+		MediaAsset asset = mediaAssetRepository.findByMediaAssetIdAndBrandId(mediaAssetId, brandId)
+				.orElseThrow(() -> new MediaAssetNotFoundException("Media asset not found for this brand"));
+		MediaStoragePort storage = mediaStorage.getIfAvailable();
+		if (storage == null) {
+			throw new MediaStorageNotConfiguredException();
+		}
+		String objectKey = storage.resolveKey(brandId, URI.create(asset.getStorageUri()))
+				.orElseThrow(MediaDownloadNotSupportedException::new);
+		return storage.createDownload(brandId, objectKey);
+	}
+
 	/**
 	 * Issues a direct-upload ticket for a file the brand is about to upload. The key is always generated for the
 	 * brand in the path; the file is registered afterwards with {@link #register}, which verifies it.
