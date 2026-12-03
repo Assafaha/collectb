@@ -73,7 +73,7 @@ npm run build      # production build — run it to verify frontend changes
 ## Conventions
 
 - Auth: authorization_code + PKCE only (no password grant). Passwords hashed with Argon2 (BouncyCastle required at runtime).
-- Dev seed users come from `insert.sql` (run by `005-seed-identity.xml`) and are listed, with their development-only passwords, in `docs/dev-seed-data.md` - the one designated place for them. Do not copy credentials into code, tests, or any other docs; keep that file in sync when the seed changes.
+- Dev seed users come from `insert.sql` (run by `005-seed-identity.xml` only in Liquibase context `dev-seed`, which the development profile enables and `DevSeedDataGuard` forbids in prod/production) and are listed, with their development-only passwords, in `docs/dev-seed-data.md` - the one designated place for them. Do not copy credentials into code, tests, or any other docs; keep that file in sync when the seed changes.
 - Prefer existing patterns in neighbouring code over new abstractions. Keep REST DTOs in `web/` as records (`*Request`/`*Response`).
 - Frontend: standalone Angular components under `src/app/features/<feature>/`; shared services/guards/grid helpers under `src/app/core/`. Use the existing AG Grid defaults/theme and PrimeNG components.
 - Verification before calling work done: targeted backend tests for touched behavior (plus security-relevant regressions), `npx ng test --watch=false` and `npm run build` for portal changes.

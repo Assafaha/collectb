@@ -118,6 +118,12 @@ export class Catalog implements OnInit {
     return this.brand()?.licenseStatus === 'ACTIVE';
   }
 
+  /** True if the signed-in user created or last edited this item and so may not review it (also enforced by the API). */
+  isOwnContent(item: { createdByUserId: string; updatedByUserId: string | null }): boolean {
+    const userId = this.currentUser.me()?.userId;
+    return !!userId && (item.createdByUserId === userId || item.updatedByUserId === userId);
+  }
+
   canReview(permission: string): boolean {
     return this.can(permission) && this.hasStepUp();
   }
