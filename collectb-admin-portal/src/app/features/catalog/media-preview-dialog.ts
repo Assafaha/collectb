@@ -2,7 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { DialogModule } from 'primeng/dialog';
 import { MediaThumbnailService } from './media-thumbnails';
 
-/** Shows a media image at its original size (scrollable when larger than the window). */
+/** Shows a media image at its original size, scaled down to fit the window when it is larger. */
 @Component({
   selector: 'app-media-preview-dialog',
   imports: [DialogModule],
@@ -15,8 +15,8 @@ import { MediaThumbnailService } from './media-thumbnails';
     </p-dialog>
   `,
   styles: [`
-    .preview-body { overflow: auto; max-width: 90vw; max-height: 80vh; text-align: center; }
-    img { display: block; margin: 0 auto; }
+    .preview-body { text-align: center; }
+    img { display: block; margin: 0 auto; max-width: 88vw; max-height: 78vh; width: auto; height: auto; object-fit: contain; }
   `],
 })
 export class MediaPreviewDialog {
