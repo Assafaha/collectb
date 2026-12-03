@@ -590,3 +590,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-03 - scripts/dev.ps1 to run the local stack
 - Added `scripts/dev.ps1` (`start|stop|status`, `-Storage minio|local`, `-NoBrowser`, `-Rebuild`, `-WithContainers`): starts the compose services, installs the modules once, starts the API with JDK 27 (found via JAVA_HOME or ~/.jdks) and the MinIO env (credentials read from the running container, not stored), retries once after the known JDK 27 JVM crash, starts the portal, waits for both ports. A script rather than a Claude skill so it works for the user and for Claude; one pointer line in CLAUDE.md.
 - Verified: status, start with the API already running, stop, and a cold start (API up with the seed image, portal answering 200). Fixed along the way: docker's stderr progress is fatal under `$ErrorActionPreference='Stop'` in PowerShell 5.1, and `cmd /c` needs an explicit quoted `mvnw.cmd` path.
+
+## 2026-12-03 - Minor dependency updates (portal + BouncyCastle + AWS SDK)
+- Portal: Angular 22.1.7 -> 22.3.2 (CLI/build 22.3.0), PrimeNG 22.1.6, @primeuix/themes 3.1.1, primeicons 8.1.0, AG Grid 36.3.0, tslib 2.9.1, prettier 3.10.2, vitest 4.1.12. The lockfile was regenerated because Angular's exact-version peer pins block an incremental upgrade (large lockfile diff, no other package.json changes). Deliberately skipped majors: TypeScript 7, Vitest 5, jsdom 31.
+- Backend: BouncyCastle 1.84 -> 1.87 (Argon2), AWS SDK 2.59.15 -> 2.59.16.
+- Verified: portal 27 tests + production build; full backend suite 134 run, 0 failures, 1 skipped (one run hit the known JDK 27 JVM crash and passed on retry).

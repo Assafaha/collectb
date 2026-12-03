@@ -40,9 +40,9 @@
 		     implementation at runtime, but does not declare it as a transitive dependency -
 		     it must be added explicitly (not managed by the Spring Boot BOM). Centralized here
 		     so every module that needs it uses the same version. -->
-		<bouncycastle.version>1.84</bouncycastle.version>
+		<bouncycastle.version>1.87</bouncycastle.version>
 		<!-- AWS SDK for Java v2, used only by the S3 media storage adapter in collectb-platform-api. -->
-		<aws.sdk.version>2.59.15</aws.sdk.version>
+		<aws.sdk.version>2.59.16</aws.sdk.version>
 	</properties>
 
 	<modules>
