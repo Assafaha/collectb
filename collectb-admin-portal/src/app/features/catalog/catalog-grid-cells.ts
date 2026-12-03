@@ -38,7 +38,7 @@ interface RowActionsParams<T> extends ICellRendererParams<T> {
         (onClick)="$event.stopPropagation(); main.run()" />
     }
     @if (items().length > 0) {
-      <p-button size="small" icon="pi pi-ellipsis-v" severity="secondary" [text]="true" aria-label="More actions"
+      <p-button size="small" icon="pi pi-ellipsis-v" severity="secondary" [text]="true" ariaLabel="More actions"
         (onClick)="$event.stopPropagation(); menu.toggle($event)" />
       <p-menu #menu [model]="items()" [popup]="true" appendTo="body" />
     }

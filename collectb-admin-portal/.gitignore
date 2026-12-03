@@ -42,3 +42,9 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Playwright
+/e2e-report
+/e2e-results
+/e2e/.env.local
+/e2e/.auth
