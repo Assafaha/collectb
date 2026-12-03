@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -223,6 +224,92 @@ class CollectorIT {
 		String adminToken = login("admin@example.com", "abc123");
 		mockMvc.perform(get("/api/v1/collectors/me").header("Authorization", "Bearer " + adminToken))
 				.andExpect(status().isForbidden());
+	}
+
+	// --- Identity account status sync (COL-01) ---------------------------------------------
+
+	private void setUserStatus(String adminToken, UUID userId, String actorType, String accountStatus) throws Exception {
+		mockMvc.perform(put("/api/v1/users/" + userId).header("Authorization", "Bearer " + adminToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"displayName": "Collector Test", "actorType": "%s", "accountStatus": "%s"}
+						""".formatted(actorType, accountStatus)))
+				.andExpect(status().isOk());
+	}
+
+	private String collectorStatus(UUID collectorId) {
+		return jdbc.queryForObject("SELECT account_status FROM collector WHERE collector_id = ?", String.class,
+				collectorId);
+	}
+
+	@Test
+	void suspendingAUserSuspendsTheCollectorAndMakesItIneligibleUntilReactivated() throws Exception {
+		Registered c = registerCollector();
+		String adminToken = login("admin@example.com", "abc123");
+		String actorType = jdbc.queryForObject("SELECT actor_type FROM platform_user WHERE user_id = ?", String.class,
+				c.userId());
+		assertThat(eligibilityPolicy.evaluate(c.collectorId())).isInstanceOf(Eligible.class);
+
+		setUserStatus(adminToken, c.userId(), actorType, "SUSPENDED");
+		assertThat(collectorStatus(c.collectorId())).isEqualTo("SUSPENDED");
+		assertThat(eligibilityPolicy.evaluate(c.collectorId())).isEqualTo(
+				new Ineligible(c.collectorId(), IneligibilityReason.ACCOUNT_SUSPENDED));
+
+		setUserStatus(adminToken, c.userId(), actorType, "ACTIVE");
+		assertThat(collectorStatus(c.collectorId())).isEqualTo("ACTIVE");
+		assertThat(eligibilityPolicy.evaluate(c.collectorId())).isInstanceOf(Eligible.class);
+	}
+
+	@Test
+	void disablingAUserSuspendsAndDeletingItClosesTheCollector() throws Exception {
+		Registered c = registerCollector();
+		String adminToken = login("admin@example.com", "abc123");
+		String actorType = jdbc.queryForObject("SELECT actor_type FROM platform_user WHERE user_id = ?", String.class,
+				c.userId());
+
+		setUserStatus(adminToken, c.userId(), actorType, "DISABLED");
+		assertThat(collectorStatus(c.collectorId())).isEqualTo("SUSPENDED");
+
+		setUserStatus(adminToken, c.userId(), actorType, "DELETED");
+		assertThat(collectorStatus(c.collectorId())).isEqualTo("CLOSED");
+		assertThat(eligibilityPolicy.evaluate(c.collectorId())).isEqualTo(
+				new Ineligible(c.collectorId(), IneligibilityReason.ACCOUNT_CLOSED));
+	}
+
+	@Test
+	void reactivatingAUserDoesNotLiftACollectorReviewHoldOrReopenAClosedCollector() throws Exception {
+		Registered held = registerCollector();
+		Registered closed = registerCollector();
+		String adminToken = login("admin@example.com", "abc123");
+		setStatus(held.collectorId(), "account_status", "UNDER_REVIEW");
+
+		for (UUID userId : new UUID[] { held.userId(), closed.userId() }) {
+			String actorType = jdbc.queryForObject("SELECT actor_type FROM platform_user WHERE user_id = ?",
+					String.class, userId);
+			setUserStatus(adminToken, userId, actorType, userId.equals(held.userId()) ? "SUSPENDED" : "DELETED");
+			setUserStatus(adminToken, userId, actorType, "ACTIVE");
+		}
+
+		assertThat(collectorStatus(held.collectorId())).isEqualTo("UNDER_REVIEW");
+		assertThat(eligibilityPolicy.evaluate(held.collectorId())).isEqualTo(
+				new Ineligible(held.collectorId(), IneligibilityReason.ACCOUNT_UNDER_REVIEW));
+		assertThat(collectorStatus(closed.collectorId())).isEqualTo("CLOSED");
+	}
+
+	@Test
+	void changingTheStatusOfAUserWithoutACollectorProfileStillSucceeds() throws Exception {
+		String adminToken = login("admin@example.com", "abc123");
+		// the reviewer is a seeded user with no collector profile
+		UUID otherId = userIdOf("reviewer@example.com");
+		String otherType = jdbc.queryForObject("SELECT actor_type FROM platform_user WHERE user_id = ?", String.class,
+				otherId);
+		setUserStatus(adminToken, otherId, otherType, "SUSPENDED");
+		try {
+			assertThat(jdbc.queryForObject("SELECT account_status FROM platform_user WHERE user_id = ?", String.class,
+					otherId)).isEqualTo("SUSPENDED");
+		} finally {
+			setUserStatus(adminToken, otherId, otherType, "ACTIVE");
+		}
 	}
 
 	// --- Admin read -----------------------------------------------------------------------

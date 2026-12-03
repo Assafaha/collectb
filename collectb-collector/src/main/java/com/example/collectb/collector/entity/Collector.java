@@ -98,6 +98,10 @@ public class Collector {
 		return accountStatus;
 	}
 
+	public void changeAccountStatus(CollectorAccountStatus accountStatus) {
+		this.accountStatus = accountStatus;
+	}
+
 	public CollectorKycStatus getKycStatus() {
 		return kycStatus;
 	}
