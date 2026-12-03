@@ -32,6 +32,7 @@ function fakeStore(options: Options = {}) {
     isOwnContent: (item: { createdByUserId: string; updatedByUserId: string | null }) =>
       item.createdByUserId === userId || item.updatedByUserId === userId,
     openCollectionForm: vi.fn(),
+    collectionDetails: { set: vi.fn() },
     openTemplateForm: vi.fn(),
     openReview: vi.fn(),
     templateDetails: { set: vi.fn() },
@@ -50,13 +51,13 @@ describe('collection row actions', () => {
   it('offers edit, submit and delete for a draft, in that order', () => {
     const store = fakeStore();
     expect(labels(collectionActions(store as unknown as CatalogStore, collection('DRAFT'))))
-      .toEqual(['Edit', 'Submit for review', 'Delete']);
+      .toEqual(['Edit', 'Submit for review', 'View details', 'Delete']);
   });
 
   it('offers nothing to someone without permissions or on an inactive brand', () => {
-    expect(collectionActions(fakeStore({ permissions: [] }) as unknown as CatalogStore, collection('DRAFT'))).toEqual([]);
+    expect(labels(collectionActions(fakeStore({ permissions: [] }) as unknown as CatalogStore, collection('DRAFT')))).toEqual(['View details']);
     expect(labels(collectionActions(fakeStore({ brandActive: false }) as unknown as CatalogStore, collection('DRAFT'))))
-      .toEqual(['Delete']);
+      .toEqual(['View details', 'Delete']);
   });
 
   it('never deletes without confirming first, and only drafts can be deleted', () => {
@@ -68,31 +69,27 @@ describe('collection row actions', () => {
     expect(labels(collectionActions(store as unknown as CatalogStore, collection('CHANGES_REQUESTED')))).not.toContain('Delete');
   });
 
-  it('blocks the review for the creator and the last editor and explains why', () => {
+  it('offers no review to the creator and the last editor', () => {
     for (const userId of ['author', 'editor']) {
-      const review = collectionActions(fakeStore({ userId }) as unknown as CatalogStore, collection('READY_FOR_REVIEW'))
-        .find((a) => a.label === 'Review…')!;
-      expect(review.disabled).toBe(true);
-      expect(review.hint).toContain('someone else must review it');
+      const actions = collectionActions(fakeStore({ userId }) as unknown as CatalogStore, collection('READY_FOR_REVIEW'));
+      expect(labels(actions)).not.toContain('Review…');
     }
   });
 
   it('lets an independent reviewer with recent MFA review, and asks for MFA otherwise', () => {
-    const ok = collectionActions(fakeStore() as unknown as CatalogStore, collection('READY_FOR_REVIEW')).find((a) => a.label === 'Review…')!;
-    expect(ok.disabled).toBe(false);
-    const noMfa = collectionActions(fakeStore({ stepUp: false }) as unknown as CatalogStore, collection('READY_FOR_REVIEW'))
-      .find((a) => a.label === 'Review…')!;
-    expect(noMfa.disabled).toBe(true);
-    expect(noMfa.hint).toContain('MFA');
+    expect(labels(collectionActions(fakeStore() as unknown as CatalogStore, collection('READY_FOR_REVIEW')))).toContain('Review…');
+    expect(labels(collectionActions(fakeStore({ stepUp: false }) as unknown as CatalogStore, collection('READY_FOR_REVIEW'))))
+      .not.toContain('Review…');
   });
 
   it('publishes approved and retires published collections only with recent MFA', () => {
     const store = fakeStore();
     collectionActions(store as unknown as CatalogStore, collection('APPROVED')).find((a) => a.label === 'Publish')!.run();
     expect(store.collectionAction).toHaveBeenCalledWith(expect.objectContaining({ collectionId: 'c1' }), 'publish');
-    const retire = collectionActions(fakeStore({ stepUp: false }) as unknown as CatalogStore, collection('PUBLISHED'))
-      .find((a) => a.label === 'Retire')!;
-    expect(retire.disabled).toBe(true);
+    expect(labels(collectionActions(fakeStore({ stepUp: false }) as unknown as CatalogStore, collection('PUBLISHED'))))
+      .not.toContain('Retire');
+    expect(labels(collectionActions(fakeStore({ stepUp: false }) as unknown as CatalogStore, collection('APPROVED'))))
+      .not.toContain('Publish');
   });
 });
 
@@ -108,12 +105,10 @@ describe('template row actions', () => {
   });
 
   it('hides the review decision from the author and shows it to an independent reviewer', () => {
-    const own = templateActions(fakeStore({ userId: 'author' }) as unknown as CatalogStore, template('READY_FOR_REVIEW'))
-      .find((a) => a.label === 'Review…')!;
-    expect(own.disabled).toBe(true);
+    expect(labels(templateActions(fakeStore({ userId: 'author' }) as unknown as CatalogStore, template('READY_FOR_REVIEW'))))
+      .not.toContain('Review…');
     const independent = templateActions(fakeStore() as unknown as CatalogStore, template('READY_FOR_REVIEW'))
       .find((a) => a.label === 'Review…')!;
-    expect(independent.disabled).toBe(false);
     independent.run();
   });
 

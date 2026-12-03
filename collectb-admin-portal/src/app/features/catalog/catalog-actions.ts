@@ -1,22 +1,17 @@
 import { CatalogCollection, CatalogTemplate } from '../../core/models';
 import { CatalogStore } from './catalog-store';
 
-/** One thing a user can do with a row. The first enabled action of a row is shown as its button, the rest in a menu. */
+/** One thing a user can do with a row. The first action of a row is shown as its button, the rest in a menu. */
 export interface RowAction {
   label: string;
   icon?: string;
   severity?: 'secondary' | 'danger' | 'warn';
-  disabled?: boolean;
-  /** Why the action is unavailable, shown as a tooltip. */
-  hint?: string;
   /** Marks the review and publish steps, which are the only ones in the review queue. */
   kind?: 'review' | 'publish';
   run: () => void;
 }
 
 const EDITABLE = ['DRAFT', 'CHANGES_REQUESTED'];
-const OWN_CONTENT_HINT = 'You created or last edited this, so someone else must review it.';
-const STEP_UP_HINT = 'Requires recent MFA step-up authentication.';
 
 /** The actions allowed on a collection for the signed-in user; the same permission and state rules as the API. */
 export function collectionActions(store: CatalogStore, collection: CatalogCollection): RowAction[] {
@@ -33,20 +28,19 @@ export function collectionActions(store: CatalogStore, collection: CatalogCollec
       run: () => store.collectionAction(collection, 'withdraw-from-review') });
   }
   if (status === 'READY_FOR_REVIEW' && store.can('COLLECTION:APPROVE')) {
-    const own = store.isOwnContent(collection);
-    const blocked = own || !store.hasStepUp();
-    const hint = own ? OWN_CONTENT_HINT : STEP_UP_HINT;
-    actions.push({ label: 'Review…', kind: 'review', icon: 'pi pi-check-square', disabled: blocked, hint: blocked ? hint : undefined,
-      run: () => store.openReview({ kind: 'collection', item: collection, decision: 'APPROVE' }) });
+    // the author may not review their own work, and review needs recent MFA: without either, no button at all
+    if (!store.isOwnContent(collection) && store.hasStepUp()) {
+      actions.push({ label: 'Review…', kind: 'review', icon: 'pi pi-check-square',
+        run: () => store.openReview({ kind: 'collection', item: collection, decision: 'APPROVE' }) });
+    }
   }
-  if (status === 'APPROVED' && store.can('COLLECTION:PUBLISH')) {
-    actions.push({ label: 'Publish', kind: 'publish', icon: 'pi pi-cloud-upload', disabled: !store.hasStepUp(),
-      hint: store.hasStepUp() ? undefined : STEP_UP_HINT, run: () => store.collectionAction(collection, 'publish') });
+  if (status === 'APPROVED' && store.can('COLLECTION:PUBLISH') && store.hasStepUp()) {
+    actions.push({ label: 'Publish', kind: 'publish', icon: 'pi pi-cloud-upload', run: () => store.collectionAction(collection, 'publish') });
   }
-  if (status === 'PUBLISHED' && store.can('COLLECTION:RETIRE')) {
-    actions.push({ label: 'Retire', icon: 'pi pi-ban', severity: 'warn', disabled: !store.hasStepUp(),
-      hint: store.hasStepUp() ? undefined : STEP_UP_HINT, run: () => store.collectionAction(collection, 'retire') });
+  if (status === 'PUBLISHED' && store.can('COLLECTION:RETIRE') && store.hasStepUp()) {
+    actions.push({ label: 'Retire', icon: 'pi pi-ban', severity: 'warn', run: () => store.collectionAction(collection, 'retire') });
   }
+  actions.push({ label: 'View details', icon: 'pi pi-eye', severity: 'secondary', run: () => store.collectionDetails.set(collection) });
   if (status === 'DRAFT' && store.can('COLLECTION:DELETE')) {
     actions.push({ label: 'Delete', icon: 'pi pi-trash', severity: 'danger',
       run: () => store.confirmDelete('collection', collection.name, () => store.deleteCollection(collection)) });
@@ -69,19 +63,16 @@ export function templateActions(store: CatalogStore, template: CatalogTemplate):
       run: () => store.templateAction(template, 'withdraw-from-review') });
   }
   if (status === 'READY_FOR_REVIEW' && store.can('TEMPLATE:APPROVE')) {
-    const own = store.isOwnContent(template);
-    const blocked = own || !store.hasStepUp();
-    const hint = own ? OWN_CONTENT_HINT : STEP_UP_HINT;
-    actions.push({ label: 'Review…', kind: 'review', icon: 'pi pi-check-square', disabled: blocked, hint: blocked ? hint : undefined,
-      run: () => store.openReview({ kind: 'template', item: template, decision: 'APPROVE' }) });
+    if (!store.isOwnContent(template) && store.hasStepUp()) {
+      actions.push({ label: 'Review…', kind: 'review', icon: 'pi pi-check-square',
+        run: () => store.openReview({ kind: 'template', item: template, decision: 'APPROVE' }) });
+    }
   }
-  if (status === 'APPROVED' && store.can('TEMPLATE:PUBLISH')) {
-    actions.push({ label: 'Publish', kind: 'publish', icon: 'pi pi-cloud-upload', disabled: !store.hasStepUp(),
-      hint: store.hasStepUp() ? undefined : STEP_UP_HINT, run: () => store.templateAction(template, 'publish') });
+  if (status === 'APPROVED' && store.can('TEMPLATE:PUBLISH') && store.hasStepUp()) {
+    actions.push({ label: 'Publish', kind: 'publish', icon: 'pi pi-cloud-upload', run: () => store.templateAction(template, 'publish') });
   }
-  if (status === 'PUBLISHED' && store.can('TEMPLATE:RETIRE')) {
-    actions.push({ label: 'Retire', icon: 'pi pi-ban', severity: 'warn', disabled: !store.hasStepUp(),
-      hint: store.hasStepUp() ? undefined : STEP_UP_HINT, run: () => store.templateAction(template, 'retire') });
+  if (status === 'PUBLISHED' && store.can('TEMPLATE:RETIRE') && store.hasStepUp()) {
+    actions.push({ label: 'Retire', icon: 'pi pi-ban', severity: 'warn', run: () => store.templateAction(template, 'retire') });
   }
   if (store.can('TEMPLATE:CLONE') && store.canEditBrand()) {
     actions.push({ label: 'Clone', icon: 'pi pi-copy', severity: 'secondary', run: () => store.openTemplateForm('clone', template) });

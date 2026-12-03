@@ -104,6 +104,7 @@ export class CollectionsPanel {
     this.gridApi = event.api;
   }
 
+  /** A row click selects the collection, which shows its templates below; details are in the row's menu. */
   onRowClicked(event: RowClickedEvent<CatalogCollection>): void {
     this.store.selectCollection(event.data ?? null);
   }

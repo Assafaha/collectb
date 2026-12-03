@@ -6,6 +6,7 @@ import { MessageModule } from 'primeng/message';
 import { TabsModule } from 'primeng/tabs';
 import { collectionActions, queueActions, templateActions } from './catalog-actions';
 import { CatalogStore } from './catalog-store';
+import { CollectionDetailsDialog } from './collection-details-dialog';
 import { CollectionFormDialog } from './collection-form-dialog';
 import { CollectionsPanel } from './catalog-collections-panel';
 import { MediaLibrary } from './media-library';
@@ -32,6 +33,7 @@ type CatalogTab = 'catalog' | 'media' | 'review';
     MediaLibrary,
     ReviewQueue,
     CollectionFormDialog,
+    CollectionDetailsDialog,
     TemplateFormDialog,
     TemplateDetailsDialog,
     ReviewDialog,

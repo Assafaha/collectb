@@ -35,7 +35,7 @@ interface RowActionsParams<T> extends ICellRendererParams<T> {
   template: `
     @if (primary(); as main) {
       <p-button size="small" [label]="main.label" [icon]="main.icon ?? ''" [severity]="main.severity ?? null"
-        [disabled]="!!main.disabled" [attr.title]="main.hint ?? null" (onClick)="$event.stopPropagation(); main.run()" />
+        (onClick)="$event.stopPropagation(); main.run()" />
     }
     @if (items().length > 0) {
       <p-button size="small" icon="pi pi-ellipsis-v" severity="secondary" [text]="true" aria-label="More actions"
@@ -47,15 +47,13 @@ interface RowActionsParams<T> extends ICellRendererParams<T> {
 })
 export class RowActionsCell implements ICellRendererAngularComp {
   private readonly actions = signal<RowAction[]>([]);
-  readonly primary = computed(() => this.actions().find((action) => !action.disabled) ?? this.actions()[0] ?? null);
+  readonly primary = computed(() => this.actions()[0] ?? null);
   readonly items = computed<MenuItem[]>(() =>
     this.actions()
       .filter((action) => action !== this.primary())
       .map((action) => ({
         label: action.label,
         icon: action.icon,
-        disabled: action.disabled,
-        title: action.hint,
         command: () => action.run(),
       })),
   );
