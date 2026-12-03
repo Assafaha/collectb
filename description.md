@@ -595,3 +595,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Portal: Angular 22.1.7 -> 22.3.2 (CLI/build 22.3.0), PrimeNG 22.1.6, @primeuix/themes 3.1.1, primeicons 8.1.0, AG Grid 36.3.0, tslib 2.9.1, prettier 3.10.2, vitest 4.1.12. The lockfile was regenerated because Angular's exact-version peer pins block an incremental upgrade (large lockfile diff, no other package.json changes). Deliberately skipped majors: TypeScript 7, Vitest 5, jsdom 31.
 - Backend: BouncyCastle 1.84 -> 1.87 (Argon2), AWS SDK 2.59.15 -> 2.59.16.
 - Verified: portal 27 tests + production build; full backend suite 134 run, 0 failures, 1 skipped (one run hit the known JDK 27 JVM crash and passed on retry).
+
+## 2026-12-03 - Spring Boot 4.1.2 -> 4.2.0
+- Parent bumped to 4.2.0 (Spring Framework 7.1.0). No source, config or test changes were needed.
+- Verified: full backend suite 134 run, 0 failures, 1 skipped (includes the OAuth2 PKCE flow, Liquibase, Testcontainers and S3 ITs); the API starts cleanly on the development profile against local Postgres + MinIO and serves OIDC discovery. Not browser-tested through the portal login.
