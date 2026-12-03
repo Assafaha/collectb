@@ -72,7 +72,7 @@ export class ReviewQueue {
     { field: 'name', headerName: 'Name', flex: 2, minWidth: 160 },
     { field: 'context', headerName: 'Collection', flex: 1, minWidth: 140 },
     { field: 'status', headerName: 'Status', width: 170, cellRenderer: lifecycleStatusRenderer },
-    { field: 'updatedAt', headerName: 'Updated', width: 180, valueFormatter: formatDateTime },
+    { field: 'updatedAt', headerName: 'Updated', width: 180, valueFormatter: formatDateTime, sort: 'desc' },
     {
       colId: 'actions',
       valueGetter: (params) => params.data,
