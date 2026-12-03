@@ -1,13 +1,16 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, ViewChild, inject, signal } from '@angular/core';
+import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
+import { Component, DestroyRef, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule, NgForm } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Observable } from 'rxjs';
+import { Observable, filter, from, map, switchMap, tap } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
+import { ProgressBarModule } from 'primeng/progressbar';
 import { BrandPortalApiService } from '../../core/api.service';
 import { CurrentUserService } from '../../core/current-user.service';
+import { mediaContentType, sha256Hex, storageUploadErrorMessage, validateMediaFile } from '../../core/media-upload';
 import {
   Brand,
   CatalogCollection,
@@ -48,12 +51,14 @@ interface MediaForm {
 
 @Component({
   selector: 'app-catalog',
-  imports: [FormsModule, RouterLink, ButtonModule, InputTextModule, MessageModule],
+  imports: [FormsModule, RouterLink, ButtonModule, InputTextModule, MessageModule, ProgressBarModule],
   templateUrl: './catalog.html',
   styleUrl: './catalog.scss',
 })
 export class Catalog implements OnInit {
   @ViewChild('templateNgForm') private templateNgForm?: NgForm;
+  @ViewChild('mediaFileInput') private mediaFileInput?: ElementRef<HTMLInputElement>;
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(BrandPortalApiService);
   readonly currentUser = inject(CurrentUserService);
   private readonly route = inject(ActivatedRoute);
@@ -67,6 +72,11 @@ export class Catalog implements OnInit {
   readonly saving = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
+  readonly uploadFile = signal<File | null>(null);
+  readonly uploadError = signal<string | null>(null);
+  readonly uploadStage = signal<'idle' | 'hashing' | 'requesting' | 'uploading' | 'registering'>('idle');
+  readonly uploadProgress = signal(0);
+  uploadAssetType = 'ARTWORK';
 
   readonly collectionForm = this.emptyCollectionForm();
   readonly templateForm = this.emptyTemplateForm();
@@ -355,6 +365,105 @@ export class Catalog implements OnInit {
         this.loadTemplates(collection.collectionId);
       },
       error: (error: HttpErrorResponse) => this.fail(error),
+    });
+  }
+
+  /** Validates and remembers the chosen file; nothing is sent until the user presses Upload. */
+  onMediaFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.item(0) ?? null;
+    this.uploadError.set(file ? validateMediaFile(file) : null);
+    this.uploadFile.set(file && !this.uploadError() ? file : null);
+    this.uploadProgress.set(0);
+  }
+
+  readonly uploadBusy = computed(() => this.uploadStage() !== 'idle');
+
+  /** Hash in the browser, get an upload ticket, PUT straight to storage, then register (the platform verifies it). */
+  uploadMedia(): void {
+    const file = this.uploadFile();
+    if (!file || this.uploadBusy()) {
+      return;
+    }
+    const assetType = this.uploadAssetType.trim();
+    if (!assetType) {
+      this.uploadError.set('Asset type is required.');
+      return;
+    }
+    const brandId = this.brandId;
+    const contentType = mediaContentType(file);
+    this.clearMessages();
+    this.uploadError.set(null);
+    this.uploadProgress.set(0);
+    this.uploadStage.set('hashing');
+    const failUpload = (message: string) => {
+      this.uploadError.set(message);
+      this.uploadStage.set('idle');
+    };
+    from(sha256Hex(file)).pipe(
+      tap(() => this.uploadStage.set('requesting')),
+      switchMap((checksum) =>
+        this.api.createMediaUpload(brandId, {
+          fileName: file.name,
+          contentType,
+          sizeBytes: file.size,
+          checksum,
+        }).pipe(map((ticket) => ({ ticket, checksum }))),
+      ),
+      tap(() => this.uploadStage.set('uploading')),
+      switchMap(({ ticket, checksum }) =>
+        this.api.uploadToStorage(ticket, file).pipe(
+          tap((event) => {
+            if (event.type === HttpEventType.UploadProgress && event.total) {
+              this.uploadProgress.set(Math.round((100 * event.loaded) / event.total));
+            }
+          }),
+          filter((event) => event.type === HttpEventType.Response),
+          map(() => ({ ticket, checksum })),
+        ),
+      ),
+      tap(() => {
+        this.uploadProgress.set(100);
+        this.uploadStage.set('registering');
+      }),
+      switchMap(({ ticket, checksum }) =>
+        this.api.registerMediaAsset(brandId, {
+          assetType,
+          storageUri: ticket.storageUri,
+          cdnUri: ticket.deliveryUri,
+          contentType,
+          checksum,
+          fileSizeBytes: file.size,
+        }),
+      ),
+    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.successMessage.set(`Uploaded and registered ${file.name}.`);
+        this.uploadFile.set(null);
+        this.mediaFileInput?.nativeElement && (this.mediaFileInput.nativeElement.value = '');
+        this.uploadStage.set('idle');
+        this.loadMediaAssets();
+      },
+      error: (error: HttpErrorResponse) => {
+        const stage = this.uploadStage();
+        if (stage === 'uploading') {
+          failUpload(storageUploadErrorMessage(error.status));
+        } else if (stage === 'registering') {
+          failUpload(
+            'The file was uploaded but could not be registered: '
+              + (typeof error.error === 'string' && error.error ? error.error : error.message || 'unknown error')
+              + '. Choose the file and upload again.',
+          );
+        } else if (error.status === 501) {
+          failUpload("Direct uploads are not available on this environment's media storage.");
+        } else {
+          failUpload(
+            typeof error.error === 'string' && error.error
+              ? error.error
+              : error.message || 'The upload failed.',
+          );
+        }
+      },
     });
   }
 

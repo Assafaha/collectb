@@ -27,6 +27,9 @@ import com.example.collectb.catalog.service.CollectionService;
 import com.example.collectb.catalog.service.CollectibleTemplateService;
 import com.example.collectb.catalog.service.MediaAssetNotFoundException;
 import com.example.collectb.catalog.service.MediaAssetService;
+import com.example.collectb.catalog.service.MediaObjectNotFoundException;
+import com.example.collectb.catalog.service.MediaStorageException;
+import com.example.collectb.catalog.service.MediaUploadNotSupportedException;
 import com.example.collectb.catalog.service.TemplateNotFoundException;
 
 @RestController
@@ -191,10 +194,29 @@ public class CatalogController {
 		return ResponseEntity.status(HttpStatus.CREATED).body(MediaAssetResponse.from(mediaAsset));
 	}
 
+	/** Returns a ticket for uploading one file directly to storage; the file is registered afterwards. */
+	@PostMapping("/media-assets/upload-url")
+	public MediaUploadTicketResponse createMediaUpload(@PathVariable UUID brandId,
+			@RequestBody CreateMediaUploadRequest request) {
+		return MediaUploadTicketResponse.from(mediaAssetService.createUpload(brandId, request));
+	}
+
 	@ExceptionHandler({CollectionNotFoundException.class, TemplateNotFoundException.class,
-			MediaAssetNotFoundException.class})
+			MediaAssetNotFoundException.class, MediaObjectNotFoundException.class})
 	public ResponseEntity<String> handleNotFound(RuntimeException ex) {
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
+	}
+
+	@ExceptionHandler(MediaUploadNotSupportedException.class)
+	public ResponseEntity<String> handleUploadNotSupported(MediaUploadNotSupportedException ex) {
+		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).body(ex.getMessage());
+	}
+
+	/** Storage failures are reported generically; the cause (which may name server paths) is only logged. */
+	@ExceptionHandler(MediaStorageException.class)
+	public ResponseEntity<String> handleMediaStorage(MediaStorageException ex) {
+		log.error("Media storage failure", ex);
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ex.getMessage());
 	}
 
 	@ExceptionHandler(IllegalArgumentException.class)

@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpEvent, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
@@ -10,6 +10,8 @@ import {
   CatalogMediaAssetRequest,
   CatalogTemplate,
   CatalogTemplateRequest,
+  MediaUploadRequest,
+  MediaUploadTicket,
   GrantBrandUserRequest,
   Me,
   MyBrandAccess,
@@ -174,6 +176,24 @@ export class BrandPortalApiService {
 
   getMediaAssets(brandId: string): Observable<CatalogMediaAsset[]> {
     return this.http.get<CatalogMediaAsset[]>(`/api/v1/brands/${brandId}/media-assets`);
+  }
+
+  createMediaUpload(brandId: string, request: MediaUploadRequest): Observable<MediaUploadTicket> {
+    return this.http.post<MediaUploadTicket>(
+      `/api/v1/brands/${brandId}/media-assets/upload-url`,
+      request,
+    );
+  }
+
+  /** PUTs the file straight to storage using the ticket. The URL is absolute, so the auth interceptor
+   *  (which only touches /api/ calls) never attaches our bearer token to it. */
+  uploadToStorage(ticket: MediaUploadTicket, file: File): Observable<HttpEvent<unknown>> {
+    return this.http.put(ticket.uploadUrl, file, {
+      headers: new HttpHeaders(ticket.requiredHeaders),
+      observe: 'events',
+      reportProgress: true,
+      responseType: 'text',
+    });
   }
 
   registerMediaAsset(
