@@ -9,15 +9,40 @@ Source of truth: `collectb-platform-api/src/main/resources/db/changelog/changes/
 (roles, permissions, role-permission grants) and `.../changes/insert.sql` (users, credentials,
 brand, role assignments, collector profile). If the seed changes, update this file too.
 
+**It never runs in production.** The roles, permissions and grants are reference data and always
+run. The users, credentials, brand and role assignments (`insert.sql`) are in the changeset
+`005-seed-identity-data`, which has Liquibase context `dev-seed`. The base configuration sets
+`spring.liquibase.contexts=baseline` (no seed); only `application-development.properties` adds
+`dev-seed`. `DevSeedDataGuard` refuses to start the `prod`/`production` profiles if `dev-seed` is
+active or no contexts are set (with no contexts Liquibase would run everything). A production
+environment therefore starts with no users at all, so it needs its own first-admin bootstrap
+(not built yet). Do not add `spring.liquibase.contexts` overrides to a shared environment.
+
 ## Platform users
 
-All three users share the same password.
+All four users share the same password.
 
 | Email | Password | Display name | Actor type | Role (scope) | Notes |
 |---|---|---|---|---|---|
 | `admin@example.com` | `abc123` | Assaf Aharoni | `PLATFORM_ADMIN` | `PLATFORM_ADMIN` (platform-wide) | Root seed user. Can manage brands and identity, and read any collector (`COLLECTOR_PROFILE:READ_ANY`). |
 | `Satoshi@example.com` | `abc123` | Satoshi | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. Email has a capital `S`. |
+| `reviewer@example.com` | `abc123` | Brand Reviewer | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Second brand admin, so content created or last edited by Satoshi can be reviewed by someone else (the creator/last editor can never approve their own work). |
 | `omri@example.com` | `abc123` | Omri Harari | `COLLECTOR` | `COLLECTOR` (own account) | Has a collector profile: account `ACTIVE`, eligibility `ELIGIBLE`, KYC and onboarding `NOT_STARTED`. |
+
+## Sample catalog (Pokemon brand)
+
+Also development-only (context `dev-seed`, `007-seed-catalog-demo.xml` + `catalog-demo.sql`): one
+`PUBLISHED` collection `CELEBRATIONS-25` with one `PUBLISHED` template `CHARIZARD-004` (Charizard 4/102,
+`Holo Rare`, edition size 1000) and its artwork, so the portal has content without creating it by hand.
+It was authored by Satoshi and approved by `reviewer@example.com`, matching the independent-review rule.
+The fixed ids are in the SQL.
+
+The artwork row points at `s3://collectb-dev-media/brands/<brand>/media/<id>/cel25c-004.png`. Liquibase
+cannot upload files, so `DevSeedMediaUploader` puts the bundled image (`resources/dev-seed/cel25c-004.png`)
+there at startup, only in the development profile with `collectb.media.storage.type=s3` and that bucket (the
+MinIO in `docker-compose.yml`); it skips if the object exists and never blocks startup. With the default local
+storage the rows exist but the image is not uploaded. The portal does not render images yet. The metadata URI
+is a placeholder (`https://example.com/...`); generating real metadata is task CAT-09.
 
 Notes:
 - Passwords are stored as Argon2id hashes (`{argon2}` prefix); the plaintext above is only what you

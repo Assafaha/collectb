@@ -18,7 +18,8 @@ services:
   #   COLLECTB_MEDIA_STORAGE_TYPE=s3 COLLECTB_MEDIA_STORAGE_S3_BUCKET=collectb-dev-media
   #   COLLECTB_MEDIA_STORAGE_S3_REGION=eu-west-1 COLLECTB_MEDIA_STORAGE_S3_ENDPOINT_OVERRIDE=http://localhost:9000
   #   AWS_ACCESS_KEY_ID=minio-dev AWS_SECRET_ACCESS_KEY=minio-dev-secret   (the root credentials below; dev only)
-  # Console: http://localhost:9001
+  # This build has no web console (only the S3 API on :9000). Browse the bucket with the bundled client:
+  #   docker exec collectb-minio sh -c 'mc alias set l http://localhost:9000 minio-dev minio-dev-secret && mc ls --recursive l/collectb-dev-media'
   minio:
     image: bitnamilegacy/minio:2025.5.24-debian-12-r5
     container_name: collectb-minio
@@ -29,7 +30,6 @@ services:
       MINIO_DEFAULT_BUCKETS: collectb-dev-media
     ports:
       - "9000:9000"
-      - "9001:9001"
     volumes:
       - collectb-minio-data:/bitnami/minio/data
 
