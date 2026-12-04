@@ -127,15 +127,17 @@ Source cardinalities worth carrying into schema design: Collection `1→1..*` te
 
 **Decided by the owner:** Option B, separate orthogonal state fields, each with its own allowed-transition table, a plain Java enum with one `transition()` guard method per aggregate, and a PostgreSQL CHECK constraint (no state-machine library, no workflow engine). The issuance-flow vocabulary (`PENDING_ISSUANCE`, `ISSUANCE_FAILED`) is used; `CREATED`, `PENDING_MINT`, `MINTED` and `ASSIGNED` are dropped from the ADC lifecycle, and chain progress lives in `mint_status`. This closes decisions 2 and 11 for the ADC; the other objects keep the source-proposed states below until their own decisions (D-03, D-04, D-05) refine them.
 
-Not covered by the owner's answer, recorded as the working default and open to change: the Collection keeps the implemented set (`DRAFT, READY_FOR_REVIEW, CHANGES_REQUESTED, APPROVED, PUBLISHED, RETIRED`, matching the template lifecycle) and `PAUSED` is not in the MVP. Who may cancel an issuance, whether a failed issuance can be retried, and serial reuse belong to D-01.
+Not covered by the owner's answer, recorded as the working default and open to change: the Collection keeps the implemented set (`DRAFT, READY_FOR_REVIEW, CHANGES_REQUESTED, APPROVED, PUBLISHED, RETIRED`, matching the template lifecycle) and `PAUSED` is not in the MVP. Who may cancel an issuance, whether a failed issuance can be retried, and serial reuse were settled in D-01 (below); the edges that follow from it are in the table.
 
 | Object / field | Allowed transition | Triggered by |
 |---|---|---|
 | ADC `issuance_status` | (new) → `PENDING_ISSUANCE` | Authorized issuer, via the idempotent issuance command (ADC module) |
 | | `PENDING_ISSUANCE` → `ISSUED` | System, only when `mint_status` is `CONFIRMED` (verified confirmation, never the request thread) |
 | | `PENDING_ISSUANCE` → `ISSUANCE_FAILED` | System or reconciliation job, on a definitive custody or mint failure |
-| | `PENDING_ISSUANCE` → `CANCELLED` | Issuer or platform operator, only while `mint_status` is `NOT_SUBMITTED` (who may cancel: D-01) |
-| | `ISSUED`, `CANCELLED` | Terminal. Retry out of `ISSUANCE_FAILED` is decided in D-01 |
+| | `PENDING_ISSUANCE` → `CANCELLED` | Issuer, brand admin or platform operator, only while no token is in flight: `mint_status` is `NOT_SUBMITTED` or `FAILED` (D-01) |
+| | `ISSUANCE_FAILED` → `PENDING_ISSUANCE` (retry) | Issuer or platform operator, only if no confirmed token exists (D-01); clears the failure reason |
+| | `ISSUANCE_FAILED` → `CANCELLED` | Issuer, brand admin or platform operator; releases the reserved serial (D-01), so an abandoned failure does not leak it |
+| | `ISSUED`, `CANCELLED` | Terminal |
 | ADC `mint_status` | `NOT_SUBMITTED` → `SUBMITTED` | System (blockchain adapter), after the mint intent is persisted |
 | | `SUBMITTED` → `CONFIRMED` | Reconciliation job on verified confirmation (`txHash` + `blockNumber`/`logIndex`) |
 | | `SUBMITTED` → `FAILED` | Reconciliation job on a definitive failure or revert |
@@ -154,6 +156,8 @@ Not covered by the owner's answer, recorded as the working default and open to c
 | Registry entry | `REGISTERED` → `DISPUTED` / `REVOKED` / `SUPERSEDED` | Registry context: dispute and revoke by platform operator or compliance, superseded by a newer entry |
 | Digital passport | authenticity `VERIFIED` → `SUSPICIOUS` → `DISPUTED` → `REVOKED` / `RECOVERED`; status `ACTIVE` ↔ `LOCKED` / `UNDER_REVIEW`, `ARCHIVED` | ADC module, on compliance or operator action; each change writes a new immutable passport version |
 
+Guard rules implemented in A-03 (`Adc.transitionIssuance`, `transitionMint`, `transitionAsset`; each rejects with `AdcTransitionException` and leaves the ADC unchanged): `ISSUED` needs `mint_status` `CONFIRMED` and stamps `issued_at`; `ISSUANCE_FAILED` needs a reason and `mint_status` `NOT_SUBMITTED` or `FAILED`; mint moves only while the issuance is `PENDING_ISSUANCE`; asset moves only once it is `ISSUED`.
+
 Implementation notes (for A-02, A-03): each field is a VARCHAR with a CHECK constraint (no native Postgres enums), the guard method rejects any transition not listed above, and A-03 carries a unit test for every allowed and forbidden transition. Mint progress is never inferred from `asset_status`.
 
 ### Decision D-01 (2026-12-04): edition reservation and serial allocation
@@ -165,7 +169,7 @@ Implementation notes (for A-02, A-03): each field is a VARCHAR with a CHECK cons
 | Allocation | **Limited editions:** a pre-allocated serial pool. When a template is approved, one `edition_serial` row per edition is inserted as `FREE`; issuance claims one with `SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1` (`RESERVED`), and finalisation marks it `CONFIRMED`. **Open or unlimited editions:** an atomic per-template counter (`UPDATE ... SET next = next + 1 ... RETURNING`); these may leave gaps and never reuse a number. |
 | Reserve point | At `PENDING_ISSUANCE`, in the same transaction that creates the ADC. A serial is never assigned from the request thread's memory or after the fact. |
 | Gap and reuse | A `CANCELLED` issuance releases its serial back to `FREE`, so limited editions stay gapless and the serial is reused. A `CONFIRMED` serial is never released or reused. An `ISSUANCE_FAILED` issuance keeps its reservation so a retry gets the same serial; it is released only when the issuance is cancelled. |
-| Who may cancel | The issuer, a brand admin, or a platform operator, only while the issuance is `PENDING_ISSUANCE` and `mint_status` is `NOT_SUBMITTED` (per D-02). Never the collector. The exact permission keys belong to D-06. |
+| Who may cancel | The issuer, a brand admin, or a platform operator, only while no token is in flight (`mint_status` `NOT_SUBMITTED` or `FAILED`), from `PENDING_ISSUANCE` or `ISSUANCE_FAILED` (per D-02). Never the collector. The exact permission keys belong to D-06. |
 | Retry | An `ISSUANCE_FAILED` issuance may be retried by an issuer or operator, only if no confirmed token exists for it; the retry keeps the idempotency key and serial. |
 | Edition size after approval | Immutable for everyone. A different size needs a new template. Before approval (`DRAFT`) it stays editable. |
 
