@@ -20,6 +20,8 @@ Maven multi-module modular monolith (`pom.xml` is the reactor; Spring Boot 4.1, 
 | `collectb-identity` | Users, credentials, roles, permissions, scoped role assignments, embedded Spring Authorization Server (OAuth2/OIDC, JWT) |
 | `collectb-brand` | Brands, brand licensing |
 | `collectb-catalog` | Collections, collectible templates, media references, template lifecycle, `BrandCatalogPolicy` port |
+| `collectb-collector` | Collector profiles, account status, eligibility (`CollectorEligibilityPolicy` port), admin suspend/reinstate/close with a status history |
+| `collectb-adc` | ADC and ownership context: skeleton only so far (A-01); will own issuance records, edition serials, ownership, passport and registry entries |
 | `collectb-platform-api` | The Spring Boot app: composes modules, cross-context endpoints (`users`, `brandportal`, `admin`), adapters (e.g. `catalog/BrandCatalogPolicyAdapter`), **all Liquibase changelogs**, config, and **all integration tests** |
 | `collectb-admin-portal` | Angular 22 SPA (PrimeNG, AG Grid, angular-oauth2-oidc, Vitest). Separate deployment; talks only to Platform API |
 
