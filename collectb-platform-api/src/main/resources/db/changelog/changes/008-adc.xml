@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- ADC and Ownership context (collectb-adc). Status columns follow decision D-02 (three orthogonal fields);
+	     serial allocation follows decision D-01 (pool for limited editions, counter for open or very large ones).
+	     References to other contexts' tables are real foreign keys on UUID columns (one shared schema); Java code
+	     never joins across modules. ON DELETE RESTRICT so an issued asset can never be orphaned or cascaded away.
+	     VARCHAR + CHECK (not native Postgres enums); keep in sync with com.example.collectb.adc.model. -->
+
+	<changeSet id="008-01-adc" author="claude">
+		<createTable tableName="adc">
+			<column name="adc_id" type="UUID" defaultValueComputed="gen_random_uuid()">
+				<constraints primaryKey="true" nullable="false"/>
+			</column>
+			<column name="template_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<!-- Denormalised from the template's collection so brand-scoped authorization and queries need no join into Catalog. -->
+			<column name="brand_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<!-- The recipient at issuance, immutable. Beneficial ownership is held by the ownership records (A-09). -->
+			<column name="initial_collector_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="serial" type="BIGINT">
+				<constraints nullable="false"/>
+			</column>
+			<column name="issuance_status" type="VARCHAR(30)" defaultValue="PENDING_ISSUANCE">
+				<constraints nullable="false"/>
+			</column>
+			<column name="mint_status" type="VARCHAR(30)" defaultValue="NOT_SUBMITTED">
+				<constraints nullable="false"/>
+			</column>
+			<column name="asset_status" type="VARCHAR(30)" defaultValue="ACTIVE">
+				<constraints nullable="false"/>
+			</column>
+			<column name="failure_reason" type="VARCHAR(1000)"/>
+			<column name="issued_at" type="TIMESTAMPTZ"/>
+			<column name="version" type="BIGINT" defaultValueNumeric="0">
+				<constraints nullable="false"/>
+			</column>
+			<column name="created_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
+				<constraints nullable="false"/>
+			</column>
+			<column name="updated_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
+				<constraints nullable="false"/>
+			</column>
+		</createTable>
+		<addForeignKeyConstraint baseTableName="adc" baseColumnNames="template_id" constraintName="fk_adc_template"
+			referencedTableName="collectible_template" referencedColumnNames="template_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="adc" baseColumnNames="brand_id" constraintName="fk_adc_brand"
+			referencedTableName="brand" referencedColumnNames="brand_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="adc" baseColumnNames="initial_collector_id" constraintName="fk_adc_initial_collector"
+			referencedTableName="collector" referencedColumnNames="collector_id" onDelete="RESTRICT"/>
+		<createIndex tableName="adc" indexName="ix_adc_brand_id">
+			<column name="brand_id"/>
+		</createIndex>
+		<createIndex tableName="adc" indexName="ix_adc_initial_collector_id">
+			<column name="initial_collector_id"/>
+		</createIndex>
+		<createIndex tableName="adc" indexName="ix_adc_issuance_status">
+			<column name="issuance_status"/>
+		</createIndex>
+		<sql>
+			-- The D-01 backstop: no duplicate serial per template, whichever allocation strategy issued it. A CANCELLED
+			-- ADC gives its serial back to the pool (decision D-01), so it is excluded and the serial can be issued again.
+			CREATE UNIQUE INDEX uq_adc_template_serial ON adc (template_id, serial) WHERE issuance_status &lt;&gt; 'CANCELLED';
+			CREATE INDEX ix_adc_mint_submitted ON adc (adc_id) WHERE mint_status = 'SUBMITTED';
+		</sql>
+	</changeSet>
+
+	<changeSet id="008-02-adc-checks" author="claude">
+		<sql>
+			ALTER TABLE adc ADD CONSTRAINT ck_adc_serial_positive CHECK (serial > 0);
+			ALTER TABLE adc ADD CONSTRAINT ck_adc_issuance_status
+				CHECK (issuance_status IN ('PENDING_ISSUANCE', 'ISSUED', 'ISSUANCE_FAILED', 'CANCELLED'));
+			ALTER TABLE adc ADD CONSTRAINT ck_adc_mint_status
+				CHECK (mint_status IN ('NOT_SUBMITTED', 'SUBMITTED', 'CONFIRMED', 'FAILED'));
+			ALTER TABLE adc ADD CONSTRAINT ck_adc_asset_status
+				CHECK (asset_status IN ('ACTIVE', 'FROZEN', 'REVOKED', 'BURNED'));
+			-- Cross-field backstops for the transition guard in the entity (A-03).
+			ALTER TABLE adc ADD CONSTRAINT ck_adc_issued_requires_confirmed_mint
+				CHECK (issuance_status &lt;&gt; 'ISSUED' OR mint_status = 'CONFIRMED');
+			ALTER TABLE adc ADD CONSTRAINT ck_adc_issued_at
+				CHECK ((issuance_status = 'ISSUED') = (issued_at IS NOT NULL));
+			ALTER TABLE adc ADD CONSTRAINT ck_adc_asset_moves_after_issued
+				CHECK (asset_status = 'ACTIVE' OR issuance_status = 'ISSUED');
+			ALTER TABLE adc ADD CONSTRAINT ck_adc_failed_or_cancelled_no_token
+				CHECK (issuance_status NOT IN ('ISSUANCE_FAILED', 'CANCELLED') OR mint_status IN ('NOT_SUBMITTED', 'FAILED'));
+		</sql>
+	</changeSet>
+
+	<!-- Pool of pre-allocated serials for limited editions (D-01): FREE -> RESERVED -> CONFIRMED, claimed with
+	     FOR UPDATE SKIP LOCKED, released to FREE on cancel, a CONFIRMED serial is never reused. A failed issuance
+	     stays RESERVED so a retry keeps its serial. -->
+	<changeSet id="008-03-edition-serial" author="claude">
+		<createTable tableName="edition_serial">
+			<column name="template_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="serial" type="BIGINT">
+				<constraints nullable="false"/>
+			</column>
+			<column name="status" type="VARCHAR(20)" defaultValue="FREE">
+				<constraints nullable="false"/>
+			</column>
+			<column name="adc_id" type="UUID"/>
+			<column name="updated_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
+				<constraints nullable="false"/>
+			</column>
+		</createTable>
+		<addPrimaryKey tableName="edition_serial" columnNames="template_id, serial" constraintName="pk_edition_serial"/>
+		<addForeignKeyConstraint baseTableName="edition_serial" baseColumnNames="template_id" constraintName="fk_edition_serial_template"
+			referencedTableName="collectible_template" referencedColumnNames="template_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="edition_serial" baseColumnNames="adc_id" constraintName="fk_edition_serial_adc"
+			referencedTableName="adc" referencedColumnNames="adc_id" onDelete="RESTRICT"/>
+		<addUniqueConstraint tableName="edition_serial" columnNames="adc_id" constraintName="uq_edition_serial_adc"/>
+		<sql>
+			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_serial_positive CHECK (serial > 0);
+			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_status
+				CHECK (status IN ('FREE', 'RESERVED', 'CONFIRMED'));
+			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_adc
+				CHECK ((status = 'FREE') = (adc_id IS NULL));
+			-- Serves the claim query: ORDER BY serial LIMIT 1 FOR UPDATE SKIP LOCKED.
+			CREATE INDEX ix_edition_serial_free ON edition_serial (template_id, serial) WHERE status = 'FREE';
+		</sql>
+	</changeSet>
+
+	<!-- Atomic counter for open editions and for limited editions above the pool threshold (D-01). max_serial NULL
+	     means unlimited. Allocation: UPDATE ... SET next_serial = next_serial + 1 WHERE next_serial &lt;= max_serial
+	     RETURNING next_serial - 1. Serials are never reused, so these editions may have gaps. -->
+	<changeSet id="008-04-edition-counter" author="claude">
+		<createTable tableName="edition_counter">
+			<column name="template_id" type="UUID">
+				<constraints primaryKey="true" nullable="false" primaryKeyName="pk_edition_counter"/>
+			</column>
+			<column name="next_serial" type="BIGINT" defaultValueNumeric="1">
+				<constraints nullable="false"/>
+			</column>
+			<column name="max_serial" type="BIGINT"/>
+			<column name="updated_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
+				<constraints nullable="false"/>
+			</column>
+		</createTable>
+		<addForeignKeyConstraint baseTableName="edition_counter" baseColumnNames="template_id" constraintName="fk_edition_counter_template"
+			referencedTableName="collectible_template" referencedColumnNames="template_id" onDelete="RESTRICT"/>
+		<sql>
+			ALTER TABLE edition_counter ADD CONSTRAINT ck_edition_counter_next CHECK (next_serial > 0);
+			ALTER TABLE edition_counter ADD CONSTRAINT ck_edition_counter_max CHECK (max_serial IS NULL OR max_serial > 0);
+		</sql>
+	</changeSet>
+
+	<!-- Idempotent issuance requests (A-05): the same key from the same actor for the same brand returns the same
+	     request; the fingerprint detects a retry that changes the payload. The ADC carries the issuance progress;
+	     this row only records how the request itself was handled. -->
+	<changeSet id="008-05-issuance-request" author="claude">
+		<createTable tableName="issuance_request">
+			<column name="request_id" type="UUID" defaultValueComputed="gen_random_uuid()">
+				<constraints primaryKey="true" nullable="false"/>
+			</column>
+			<column name="brand_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="requested_by_user_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="idempotency_key" type="VARCHAR(100)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="template_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="collector_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="fingerprint" type="VARCHAR(64)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="status" type="VARCHAR(20)" defaultValue="RECEIVED">
+				<constraints nullable="false"/>
+			</column>
+			<column name="adc_id" type="UUID"/>
+			<column name="failure_reason" type="VARCHAR(1000)"/>
+			<column name="created_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
+				<constraints nullable="false"/>
+			</column>
+			<column name="updated_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
+				<constraints nullable="false"/>
+			</column>
+		</createTable>
+		<addForeignKeyConstraint baseTableName="issuance_request" baseColumnNames="brand_id" constraintName="fk_issuance_request_brand"
+			referencedTableName="brand" referencedColumnNames="brand_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="issuance_request" baseColumnNames="requested_by_user_id" constraintName="fk_issuance_request_user"
+			referencedTableName="platform_user" referencedColumnNames="user_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="issuance_request" baseColumnNames="template_id" constraintName="fk_issuance_request_template"
+			referencedTableName="collectible_template" referencedColumnNames="template_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="issuance_request" baseColumnNames="collector_id" constraintName="fk_issuance_request_collector"
+			referencedTableName="collector" referencedColumnNames="collector_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="issuance_request" baseColumnNames="adc_id" constraintName="fk_issuance_request_adc"
+			referencedTableName="adc" referencedColumnNames="adc_id" onDelete="RESTRICT"/>
+		<addUniqueConstraint tableName="issuance_request" columnNames="brand_id, requested_by_user_id, idempotency_key"
+			constraintName="uq_issuance_request_key"/>
+		<sql>
+			ALTER TABLE issuance_request ADD CONSTRAINT ck_issuance_request_status
+				CHECK (status IN ('RECEIVED', 'ACCEPTED', 'REJECTED'));
+			ALTER TABLE issuance_request ADD CONSTRAINT ck_issuance_request_key_not_blank CHECK (length(btrim(idempotency_key)) > 0);
+			ALTER TABLE issuance_request ADD CONSTRAINT ck_issuance_request_accepted_adc
+				CHECK ((status = 'ACCEPTED') = (adc_id IS NOT NULL));
+			ALTER TABLE issuance_request ADD CONSTRAINT ck_issuance_request_rejected_reason
+				CHECK ((status = 'REJECTED') = (failure_reason IS NOT NULL));
+		</sql>
+	</changeSet>
+
+</databaseChangeLog>
