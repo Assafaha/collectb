@@ -270,4 +270,35 @@
 		</sql>
 	</changeSet>
 
+	<!-- Registry entry (A-11): the official registration record, exactly one per ADC. authenticity_hash is a lowercase
+	     hex SHA-256 (hash input and canonical form are decision D-04, computed by the issuance flow). -->
+	<changeSet id="008-07-registry-entry" author="claude">
+		<createTable tableName="registry_entry">
+			<column name="registry_entry_id" type="UUID" defaultValueComputed="gen_random_uuid()">
+				<constraints primaryKey="true" nullable="false"/>
+			</column>
+			<column name="adc_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="registration_status" type="VARCHAR(20)" defaultValue="REGISTERED">
+				<constraints nullable="false"/>
+			</column>
+			<column name="authenticity_hash" type="VARCHAR(64)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="registered_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
+				<constraints nullable="false"/>
+			</column>
+		</createTable>
+		<addForeignKeyConstraint baseTableName="registry_entry" baseColumnNames="adc_id" constraintName="fk_registry_entry_adc"
+			referencedTableName="adc" referencedColumnNames="adc_id" onDelete="RESTRICT"/>
+		<!-- The 1:1 rule between an ADC and its registry entry. -->
+		<addUniqueConstraint tableName="registry_entry" columnNames="adc_id" constraintName="uq_registry_entry_adc"/>
+		<sql>
+			ALTER TABLE registry_entry ADD CONSTRAINT ck_registry_entry_status
+				CHECK (registration_status IN ('REGISTERED', 'DISPUTED', 'REVOKED', 'SUPERSEDED'));
+			ALTER TABLE registry_entry ADD CONSTRAINT ck_registry_entry_hash CHECK (length(authenticity_hash) = 64 AND authenticity_hash !~ '[^0-9a-f]');
+		</sql>
+	</changeSet>
+
 </databaseChangeLog>
