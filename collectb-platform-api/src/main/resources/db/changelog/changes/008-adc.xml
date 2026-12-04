@@ -216,4 +216,58 @@
 		</sql>
 	</changeSet>
 
+	<!-- Ownership ledger (A-09): append-only intervals. The active owner is the row with valid_to NULL, and a partial
+	     unique index allows at most one per ADC. wallet_id has no foreign key yet: custody (wallets) is not built. -->
+	<changeSet id="008-06-ownership-record" author="claude">
+		<createTable tableName="ownership_record">
+			<column name="ownership_id" type="UUID" defaultValueComputed="gen_random_uuid()">
+				<constraints primaryKey="true" nullable="false"/>
+			</column>
+			<column name="adc_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="collector_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="wallet_id" type="UUID"/>
+			<column name="acquisition_type" type="VARCHAR(20)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="status" type="VARCHAR(20)" defaultValue="ACTIVE">
+				<constraints nullable="false"/>
+			</column>
+			<column name="valid_from" type="TIMESTAMPTZ">
+				<constraints nullable="false"/>
+			</column>
+			<column name="valid_to" type="TIMESTAMPTZ"/>
+			<column name="created_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
+				<constraints nullable="false"/>
+			</column>
+		</createTable>
+		<addForeignKeyConstraint baseTableName="ownership_record" baseColumnNames="adc_id" constraintName="fk_ownership_record_adc"
+			referencedTableName="adc" referencedColumnNames="adc_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="ownership_record" baseColumnNames="collector_id" constraintName="fk_ownership_record_collector"
+			referencedTableName="collector" referencedColumnNames="collector_id" onDelete="RESTRICT"/>
+		<createIndex tableName="ownership_record" indexName="ix_ownership_record_adc">
+			<column name="adc_id"/>
+			<column name="valid_from"/>
+		</createIndex>
+		<createIndex tableName="ownership_record" indexName="ix_ownership_record_collector">
+			<column name="collector_id"/>
+		</createIndex>
+		<sql>
+			-- Exactly one open (active) interval per ADC.
+			CREATE UNIQUE INDEX uq_ownership_record_open ON ownership_record (adc_id) WHERE valid_to IS NULL;
+			ALTER TABLE ownership_record ADD CONSTRAINT ck_ownership_record_acquisition
+				CHECK (acquisition_type IN ('ISSUANCE', 'TRANSFER', 'RECOVERY'));
+			ALTER TABLE ownership_record ADD CONSTRAINT ck_ownership_record_status
+				CHECK (status IN ('ACTIVE', 'TRANSFER_PENDING', 'TRANSFERRED', 'REVOKED', 'RECOVERED'));
+			-- An interval is open exactly while it is ACTIVE or TRANSFER_PENDING.
+			ALTER TABLE ownership_record ADD CONSTRAINT ck_ownership_record_open_status
+				CHECK ((valid_to IS NULL) = (status IN ('ACTIVE', 'TRANSFER_PENDING')));
+			ALTER TABLE ownership_record ADD CONSTRAINT ck_ownership_record_range
+				CHECK (valid_to IS NULL OR valid_to &gt;= valid_from);
+		</sql>
+	</changeSet>
+
 </databaseChangeLog>

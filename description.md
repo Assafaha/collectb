@@ -677,3 +677,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-04 - A-08 Collector eligibility in the issuance transaction
 - ADC-side port `IssuanceRecipientPolicy.requireEligible` with `IssuanceRecipientAdapter` over `CollectorEligibilityPolicy`: unknown collector raises `RecipientNotFoundException`, existing but ineligible raises `RecipientIneligibleException` carrying the reason. The result is point-in-time, so A-12 must call it inside the issuing transaction.
 - Verified: `IssuanceRecipientIT` (eligible, unknown, suspended, ineligible). A-08 is not on the Taskbridge board.
+
+## 2026-12-04 - A-09 OwnershipRecord entity and ledger service
+- Changeset `008-06-ownership-record`: append-only intervals with a partial unique index (one open interval, `valid_to IS NULL`, per ADC) and CHECKs tying status to open/closed and `valid_to >= valid_from`. `wallet_id` has no FK yet because custody is not built. `OwnershipRecord` only allows a single `close`; `OwnershipLedgerService` provides `openInitial`, `transfer` (close as TRANSFERRED + append, locking the open row), `closeWithoutSuccessor`, `currentOwner` and `history`.
+- A transfer whose timestamp is earlier than the interval it closes is rejected, so callers pass the transaction's own time.
+- Verified: `OwnershipLedgerIT` (8: single open owner enforced by the database, transfer closes and appends, closed interval cannot be reclosed, close without successor, DB checks, 8 concurrent transfers leave exactly one open interval). A-09 is not on the Taskbridge board.
