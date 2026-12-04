@@ -156,6 +156,21 @@ Not covered by the owner's answer, recorded as the working default and open to c
 
 Implementation notes (for A-02, A-03): each field is a VARCHAR with a CHECK constraint (no native Postgres enums), the guard method rejects any transition not listed above, and A-03 carries a unit test for every allowed and forbidden transition. Mint progress is never inferred from `asset_status`.
 
+### Decision D-01 (2026-12-04): edition reservation and serial allocation
+
+**Decided by the owner ("recommended" on the D-01 board task):**
+
+| Question | Decision |
+|---|---|
+| Allocation | **Limited editions:** a pre-allocated serial pool. When a template is approved, one `edition_serial` row per edition is inserted as `FREE`; issuance claims one with `SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1` (`RESERVED`), and finalisation marks it `CONFIRMED`. **Open or unlimited editions:** an atomic per-template counter (`UPDATE ... SET next = next + 1 ... RETURNING`); these may leave gaps and never reuse a number. |
+| Reserve point | At `PENDING_ISSUANCE`, in the same transaction that creates the ADC. A serial is never assigned from the request thread's memory or after the fact. |
+| Gap and reuse | A `CANCELLED` issuance releases its serial back to `FREE`, so limited editions stay gapless and the serial is reused. A `CONFIRMED` serial is never released or reused. An `ISSUANCE_FAILED` issuance keeps its reservation so a retry gets the same serial; it is released only when the issuance is cancelled. |
+| Who may cancel | The issuer, a brand admin, or a platform operator, only while the issuance is `PENDING_ISSUANCE` and `mint_status` is `NOT_SUBMITTED` (per D-02). Never the collector. The exact permission keys belong to D-06. |
+| Retry | An `ISSUANCE_FAILED` issuance may be retried by an issuer or operator, only if no confirmed token exists for it; the retry keeps the idempotency key and serial. |
+| Edition size after approval | Immutable for everyone. A different size needs a new template. Before approval (`DRAFT`) it stays editable. |
+
+Backstops and proof: `unique(template_id, serial)` and the issuance idempotency key (A-05); A-04 proves exactly-once allocation with a Testcontainers concurrency IT. Capacity is exact: the pool size equals the edition size. Left to implementation (A-02): the edition-size threshold above which a limited edition uses the counter instead of the pool, so approval does not insert millions of rows.
+
 ## History and timeline visibility
 
 - History/Timeline is a read model assembled from ownership records, transactions, blockchain events, marketplace activity, passport versions, registry updates, and audit events. It is never the system of record.
@@ -364,7 +379,7 @@ The detailed transfer policy is not settled by the source document. The sequence
 
 ## Decisions to close before database/API implementation
 
-1. Define edition reservation and serial-number allocation under concurrent issuance, including cancellation/retry behavior.
+1. Define edition reservation and serial-number allocation under concurrent issuance, including cancellation/retry behavior. *Decided 2026-12-04 (D-01): see the decision table above.*
 2. Confirm ADC, ownership, passport, registry, token, custody, freeze, recovery, and transfer state transitions and their authoritative source. *Decided 2026-12-04 (D-02): see the transition table above.*
 3. Decide whether the initial MVP uses a real custody/blockchain provider or a sandbox adapter, and define reconciliation/finality requirements.
 4. Define what is anchored on-chain (at minimum a stable proof/reference or hash) and how passport/registry versions map to those anchors. *Source default:* immutable issuance proof (`issuanceHash`, `initialPassportVersionHash`) at mint; later passport versions anchored through registry checkpoints/root hashes (see "Blockchain anchoring and Digital Passport model").
