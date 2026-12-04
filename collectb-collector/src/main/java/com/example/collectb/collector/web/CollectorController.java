@@ -1,5 +1,6 @@
 package com.example.collectb.collector.web;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -9,11 +10,15 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.collectb.collector.service.CollectorActor;
 import com.example.collectb.collector.service.CollectorNotFoundException;
 import com.example.collectb.collector.service.CollectorService;
+import com.example.collectb.collector.service.CollectorStatusTransitionException;
+import com.example.collectb.collector.service.InvalidStatusChangeReasonException;
 
 @RestController
 public class CollectorController {
@@ -36,6 +41,48 @@ public class CollectorController {
 	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:READ_ANY')")
 	public CollectorProfileResponse getCollector(@PathVariable UUID collectorId) {
 		return CollectorProfileResponse.from(collectorService.getById(collectorId));
+	}
+
+	/** Status history of any collector (interim audit trail). */
+	@GetMapping("/api/v1/admin/collectors/{collectorId}/status-history")
+	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:READ_ANY')")
+	public List<CollectorStatusChangeResponse> statusHistory(@PathVariable UUID collectorId) {
+		return collectorService.getStatusHistory(collectorId).stream().map(CollectorStatusChangeResponse::from)
+				.toList();
+	}
+
+	@PostMapping("/api/v1/admin/collectors/{collectorId}/suspend")
+	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:SUSPEND_ANY')")
+	public CollectorProfileResponse suspend(@PathVariable UUID collectorId,
+			@RequestBody CollectorStatusChangeRequest request, Authentication authentication) {
+		return CollectorProfileResponse.from(
+				collectorService.suspend(collectorId, CollectorActor.userId(authentication), request.reason()));
+	}
+
+	@PostMapping("/api/v1/admin/collectors/{collectorId}/reinstate")
+	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:SUSPEND_ANY')")
+	public CollectorProfileResponse reinstate(@PathVariable UUID collectorId,
+			@RequestBody CollectorStatusChangeRequest request, Authentication authentication) {
+		return CollectorProfileResponse.from(
+				collectorService.reinstate(collectorId, CollectorActor.userId(authentication), request.reason()));
+	}
+
+	@PostMapping("/api/v1/admin/collectors/{collectorId}/close")
+	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:CLOSE_ANY')")
+	public CollectorProfileResponse close(@PathVariable UUID collectorId,
+			@RequestBody CollectorStatusChangeRequest request, Authentication authentication) {
+		return CollectorProfileResponse.from(
+				collectorService.close(collectorId, CollectorActor.userId(authentication), request.reason()));
+	}
+
+	@ExceptionHandler(CollectorStatusTransitionException.class)
+	public ResponseEntity<String> handleTransition(CollectorStatusTransitionException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
+	}
+
+	@ExceptionHandler(InvalidStatusChangeReasonException.class)
+	public ResponseEntity<String> handleInvalidReason(InvalidStatusChangeReasonException ex) {
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
 	}
 
 	@ExceptionHandler(CollectorNotFoundException.class)

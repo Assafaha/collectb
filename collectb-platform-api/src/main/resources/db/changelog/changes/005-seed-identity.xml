@@ -106,6 +106,20 @@
 			<column name="description" value="View any collector's profile and account status (platform administration)."/>
 		</insert>
 		<insert tableName="permission">
+			<column name="permission_id" value="c3a9e5b2-7d14-4f60-8b2a-1e6d9f0a4c71"/>
+			<column name="permission_key" value="COLLECTOR_PROFILE:SUSPEND_ANY"/>
+			<column name="resource_type" value="COLLECTOR_PROFILE"/>
+			<column name="action" value="SUSPEND_ANY"/>
+			<column name="description" value="Suspend or reinstate any collector with a recorded reason (platform administration)."/>
+		</insert>
+		<insert tableName="permission">
+			<column name="permission_id" value="e8b27f64-0a5c-4d93-b1f8-5c2a7d3e9046"/>
+			<column name="permission_key" value="COLLECTOR_PROFILE:CLOSE_ANY"/>
+			<column name="resource_type" value="COLLECTOR_PROFILE"/>
+			<column name="action" value="CLOSE_ANY"/>
+			<column name="description" value="Permanently close any collector with a recorded reason (platform administration)."/>
+		</insert>
+		<insert tableName="permission">
 			<column name="permission_id" value="94101027-31c2-4348-a895-3e7221f0b766"/>
 			<column name="permission_key" value="COLLECTION:READ"/>
 			<column name="resource_type" value="COLLECTION"/>
@@ -309,6 +323,14 @@
 		<insert tableName="role_permission">
 			<column name="role_id" value="d4dec3b5-f0b2-4a1d-87ef-298491732bdf"/>
 			<column name="permission_id" value="5b0f6c1e-8a3d-4e57-9c21-7d4a2e9b6f03"/>
+		</insert>
+		<insert tableName="role_permission">
+			<column name="role_id" value="d4dec3b5-f0b2-4a1d-87ef-298491732bdf"/>
+			<column name="permission_id" value="c3a9e5b2-7d14-4f60-8b2a-1e6d9f0a4c71"/>
+		</insert>
+		<insert tableName="role_permission">
+			<column name="role_id" value="d4dec3b5-f0b2-4a1d-87ef-298491732bdf"/>
+			<column name="permission_id" value="e8b27f64-0a5c-4d93-b1f8-5c2a7d3e9046"/>
 		</insert>
 		<!-- SUPPORT_AGENT -->
 		<insert tableName="role_permission">

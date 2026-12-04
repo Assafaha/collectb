@@ -88,3 +88,10 @@ npm run e2e        # Playwright browser tests against the running stack (scripts
 3. Run the **test-runner** subagent for the relevant suites.
 4. Review the diff with the **code-reviewer** subagent (or `/code-review`), and the **security** subagent for anything touching auth, scope, roles, Catalog approval, or issuance.
 5. Append an entry to the bottom of `description.md`: `## YYYY-MM-DD - <short title>` followed by 2–4 concise bullets (what changed and why, decisions made, how it was verified). Update `docs/design/mvp-architecture-validation.md` when design/boundaries change.
+6. **Keep the Taskbridge board in step with the work** (`taskbridge` MCP; see the `kanban` skill). For every task you perform, in the same session, not afterwards:
+   - Starting: move the task to `in_progress` with `tasks_update` (tasks are pre-assigned, so do not use `tasks_claim`; pass `expect` on the current status). A task still in `backlog` goes to `todo` first.
+   - Done and pushed or committed: set `status` to `review`, record `branch_name`, and tick each acceptance criterion you actually verified (`verified`, `verified_by`, `evidence`).
+   - After the PR is merged: set `done` and `merge_commit_sha`.
+   - Blocked or waiting on an answer: set `blocked` (or the matching `questions_*` status) and say why with `tasks_append_message`.
+   - Work not tracked on the board (docs, chores): say so instead of inventing a task. Never mark a task `done` for work that is not merged, and never tick a criterion you did not verify.
+   - Mention the board change in the final summary to the user.
