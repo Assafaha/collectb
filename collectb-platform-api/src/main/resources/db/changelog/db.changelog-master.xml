@@ -12,5 +12,6 @@
 	<include file="changes/005-seed-identity.xml" relativeToChangelogFile="true"/>
 	<include file="changes/006-catalog-workflows.xml" relativeToChangelogFile="true"/>
 	<include file="changes/007-seed-catalog-demo.xml" relativeToChangelogFile="true"/>
+	<include file="changes/008-adc.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>
