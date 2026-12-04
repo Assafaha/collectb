@@ -673,3 +673,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-04 - A-06 Adapter: validate template is issuable
 - ADC-side port `IssuableTemplatePort` (+ `TemplateNotIssuableException` NOT_FOUND/NOT_PUBLISHED) with `IssuableTemplateAdapter` in platform-api over Catalog's `IssuabilityPolicy`; returns template id, brand id and edition size. It passes `alreadyIssued=0` on purpose: capacity is enforced exactly by `EditionAllocationService`, not by a count.
 - Verified: `IssuableTemplateIT` (3: published ok; DRAFT, READY_FOR_REVIEW, APPROVED, RETIRED template and a draft collection rejected; unknown template). A-06 is not on the Taskbridge board.
+
+## 2026-12-04 - A-08 Collector eligibility in the issuance transaction
+- ADC-side port `IssuanceRecipientPolicy.requireEligible` with `IssuanceRecipientAdapter` over `CollectorEligibilityPolicy`: unknown collector raises `RecipientNotFoundException`, existing but ineligible raises `RecipientIneligibleException` carrying the reason. The result is point-in-time, so A-12 must call it inside the issuing transaction.
+- Verified: `IssuanceRecipientIT` (eligible, unknown, suspended, ineligible). A-08 is not on the Taskbridge board.
