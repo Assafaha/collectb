@@ -24,7 +24,7 @@ All four users share the same password.
 
 | Email | Password | Display name | Actor type | Role (scope) | Notes |
 |---|---|---|---|---|---|
-| `admin@example.com` | `abc123` | Assaf Aharoni | `PLATFORM_ADMIN` | `PLATFORM_ADMIN` (platform-wide) | Root seed user. Can manage brands and identity, and read any collector (`COLLECTOR_PROFILE:READ_ANY`). |
+| `admin@example.com` | `abc123` | Assaf Aharoni | `PLATFORM_ADMIN` | `PLATFORM_ADMIN` (platform-wide) | Root seed user. Can manage brands and identity, read any collector (`COLLECTOR_PROFILE:READ_ANY`), and suspend, reinstate or close collectors (`COLLECTOR_PROFILE:SUSPEND_ANY`, `COLLECTOR_PROFILE:CLOSE_ANY`). |
 | `Satoshi@example.com` | `abc123` | Satoshi | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. Email has a capital `S`. |
 | `reviewer@example.com` | `abc123` | Brand Reviewer | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Second brand admin, so content created or last edited by Satoshi can be reviewed by someone else (the creator/last editor can never approve their own work). |
 | `omri@example.com` | `abc123` | Omri Harari | `COLLECTOR` | `COLLECTOR` (own account) | Has a collector profile: account `ACTIVE`, eligibility `ELIGIBLE`, KYC and onboarding `NOT_STARTED`. |

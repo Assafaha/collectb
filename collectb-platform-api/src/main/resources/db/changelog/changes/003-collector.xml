@@ -31,6 +31,7 @@
 			<column name="onboarding_status" type="VARCHAR(30)" defaultValue="NOT_STARTED">
 				<constraints nullable="false"/>
 			</column>
+			<column name="suspension_source" type="VARCHAR(20)"/>
 			<column name="preferences" type="JSONB"/>
 			<column name="created_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
 				<constraints nullable="false"/>
@@ -63,6 +64,50 @@
 				CHECK (kyc_status IN ('NOT_STARTED', 'PENDING', 'VERIFIED', 'REJECTED'));
 			ALTER TABLE collector ADD CONSTRAINT ck_collector_onboarding_status
 				CHECK (onboarding_status IN ('NOT_STARTED', 'IN_PROGRESS', 'COMPLETED'));
+			ALTER TABLE collector ADD CONSTRAINT ck_collector_suspension_source
+				CHECK (suspension_source IS NULL OR suspension_source IN ('IDENTITY', 'ADMIN'));
+		</sql>
+	</changeSet>
+
+	<!-- Interim, append-only record of every collector account-status change (who, when, why). Owned by
+	     the collector module; to be folded into the Audit module once decision D-11 is made. The actor has no
+	     FK so the row survives deletion of the actor. -->
+	<changeSet id="003-03-collector-status-change" author="claude">
+		<createTable tableName="collector_status_change">
+			<column name="change_id" type="UUID" defaultValueComputed="gen_random_uuid()">
+				<constraints primaryKey="true" nullable="false"/>
+			</column>
+			<column name="collector_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="from_status" type="VARCHAR(30)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="to_status" type="VARCHAR(30)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="source" type="VARCHAR(20)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="actor_user_id" type="UUID"/>
+			<column name="reason" type="VARCHAR(1000)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="changed_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
+				<constraints nullable="false"/>
+			</column>
+		</createTable>
+		<addForeignKeyConstraint baseTableName="collector_status_change" baseColumnNames="collector_id"
+			constraintName="fk_collector_status_change_collector" referencedTableName="collector"
+			referencedColumnNames="collector_id" onDelete="CASCADE"/>
+		<sql>
+			ALTER TABLE collector_status_change ADD CONSTRAINT ck_collector_status_change_from
+				CHECK (from_status IN ('ACTIVE', 'SUSPENDED', 'CLOSED', 'UNDER_REVIEW'));
+			ALTER TABLE collector_status_change ADD CONSTRAINT ck_collector_status_change_to
+				CHECK (to_status IN ('ACTIVE', 'SUSPENDED', 'CLOSED', 'UNDER_REVIEW'));
+			ALTER TABLE collector_status_change ADD CONSTRAINT ck_collector_status_change_source
+				CHECK (source IN ('ADMIN', 'IDENTITY_SYNC'));
+			CREATE INDEX ix_collector_status_change_collector ON collector_status_change (collector_id, changed_at);
 		</sql>
 	</changeSet>
 

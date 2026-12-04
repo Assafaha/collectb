@@ -7,6 +7,7 @@ import com.example.collectb.collector.model.CollectorAccountStatus;
 import com.example.collectb.collector.model.CollectorEligibilityStatus;
 import com.example.collectb.collector.model.CollectorKycStatus;
 import com.example.collectb.collector.model.CollectorOnboardingStatus;
+import com.example.collectb.collector.model.CollectorSuspensionSource;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -39,6 +40,11 @@ public class Collector {
 	@Enumerated(EnumType.STRING)
 	@Column(name = "account_status", nullable = false)
 	private CollectorAccountStatus accountStatus;
+
+	/** Who suspended the collector; set only while SUSPENDED. Null on a legacy row is treated as IDENTITY. */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "suspension_source")
+	private CollectorSuspensionSource suspensionSource;
 
 	@Enumerated(EnumType.STRING)
 	@Column(name = "kyc_status", nullable = false)
@@ -98,8 +104,14 @@ public class Collector {
 		return accountStatus;
 	}
 
-	public void changeAccountStatus(CollectorAccountStatus accountStatus) {
+	/** Moves to {@code accountStatus}; {@code source} is recorded only when the new status is SUSPENDED. */
+	public void changeAccountStatus(CollectorAccountStatus accountStatus, CollectorSuspensionSource source) {
 		this.accountStatus = accountStatus;
+		this.suspensionSource = accountStatus == CollectorAccountStatus.SUSPENDED ? source : null;
+	}
+
+	public CollectorSuspensionSource getSuspensionSource() {
+		return suspensionSource;
 	}
 
 	public CollectorKycStatus getKycStatus() {
