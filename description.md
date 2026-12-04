@@ -669,3 +669,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-04 - A-05 Issuance request table with idempotency key
 - New changeset `008-05-issuance-request`, entity `IssuanceRequest`, `IssuanceRequestService.register` (atomic insert-if-absent on `(brand, actor, key)`, fingerprint check) and `IdempotencyKeyConflictException`. Status is only RECEIVED/ACCEPTED/REJECTED; the ADC owns issuance progress so the two cannot drift.
 - Verified: `IssuanceRequestIT` (6 tests: same key and payload returns the same request, changed payload rejected without effect, key scoped to the actor, 20 concurrent retries create one row, key validation, outcome recording and CHECKs). A-05 is not on the Taskbridge board.
+
+## 2026-12-04 - A-06 Adapter: validate template is issuable
+- ADC-side port `IssuableTemplatePort` (+ `TemplateNotIssuableException` NOT_FOUND/NOT_PUBLISHED) with `IssuableTemplateAdapter` in platform-api over Catalog's `IssuabilityPolicy`; returns template id, brand id and edition size. It passes `alreadyIssued=0` on purpose: capacity is enforced exactly by `EditionAllocationService`, not by a count.
+- Verified: `IssuableTemplateIT` (3: published ok; DRAFT, READY_FOR_REVIEW, APPROVED, RETIRED template and a draft collection rejected; unknown template). A-06 is not on the Taskbridge board.
