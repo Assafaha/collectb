@@ -113,7 +113,7 @@ The source proposes these state progressions (input to decision 2). Template sta
 |---|---|---|
 | Collectible template | `DRAFT → READY_FOR_REVIEW → APPROVED → PUBLISHED → RETIRED` | Implemented, plus `CHANGES_REQUESTED`. |
 | Collection | `DRAFT, REVIEW, PUBLISHED, PAUSED, RETIRED` (field reference) | Implemented as `DRAFT, READY_FOR_REVIEW, CHANGES_REQUESTED, …`; `PAUSED` not implemented. |
-| ADC | `CREATED → PENDING_MINT → MINTED → ASSIGNED → FROZEN → RECOVERED / BURNED` | Conflicts with the issuance flow (`PENDING_ISSUANCE`, `ISSUANCE_FAILED`). Choose one ADC machine; keep `mintStatus` (`NOT_REQUESTED, PENDING_MINT, MINTED, FAILED`) separate from `assetStatus`. |
+| ADC | `CREATED → PENDING_MINT → MINTED → ASSIGNED → FROZEN → RECOVERED / BURNED` | Superseded by the D-02 decision below: three orthogonal fields (`issuance_status`, `mint_status`, `asset_status`) using the `PENDING_ISSUANCE` / `ISSUANCE_FAILED` vocabulary. |
 | Blockchain token | `PENDING → MINTED → TRANSFER_PENDING → TRANSFERRED → FROZEN → RECOVERED` | Blockchain context owns it. |
 | Ownership record | `ACTIVE → TRANSFER_PENDING → TRANSFERRED → REVOKED / RECOVERED` | Active owner has `validTo = null`; never overwritten on transfer. |
 | Custodial wallet | `CREATED → ACTIVE → SUSPENDED → RECOVERY_PENDING → CLOSED` | Custody context owns it. |
@@ -122,6 +122,39 @@ The source proposes these state progressions (input to decision 2). Template sta
 | Marketplace listing (deferred) | `DRAFT → ACTIVE → RESERVED → SOLD / CANCELLED / EXPIRED` | Listings never become the ownership source of truth. |
 
 Source cardinalities worth carrying into schema design: Collection `1→1..*` templates (a collection needs at least one template before issuance, consistent with "collection publication requires a published template"); ADC `1→1` passport, `1→1` registry entry, `1→0..1` token (optional while pending), `1→1..*` ownership records; passport `1→1..*` versions; collector `1→1..*` custodial wallets (see decision 5).
+
+### Decision D-02 (2026-12-04): ADC state machine and naming
+
+**Decided by the owner:** Option B, separate orthogonal state fields, each with its own allowed-transition table, a plain Java enum with one `transition()` guard method per aggregate, and a PostgreSQL CHECK constraint (no state-machine library, no workflow engine). The issuance-flow vocabulary (`PENDING_ISSUANCE`, `ISSUANCE_FAILED`) is used; `CREATED`, `PENDING_MINT`, `MINTED` and `ASSIGNED` are dropped from the ADC lifecycle, and chain progress lives in `mint_status`. This closes decisions 2 and 11 for the ADC; the other objects keep the source-proposed states below until their own decisions (D-03, D-04, D-05) refine them.
+
+Not covered by the owner's answer, recorded as the working default and open to change: the Collection keeps the implemented set (`DRAFT, READY_FOR_REVIEW, CHANGES_REQUESTED, APPROVED, PUBLISHED, RETIRED`, matching the template lifecycle) and `PAUSED` is not in the MVP. Who may cancel an issuance, whether a failed issuance can be retried, and serial reuse belong to D-01.
+
+| Object / field | Allowed transition | Triggered by |
+|---|---|---|
+| ADC `issuance_status` | (new) → `PENDING_ISSUANCE` | Authorized issuer, via the idempotent issuance command (ADC module) |
+| | `PENDING_ISSUANCE` → `ISSUED` | System, only when `mint_status` is `CONFIRMED` (verified confirmation, never the request thread) |
+| | `PENDING_ISSUANCE` → `ISSUANCE_FAILED` | System or reconciliation job, on a definitive custody or mint failure |
+| | `PENDING_ISSUANCE` → `CANCELLED` | Issuer or platform operator, only while `mint_status` is `NOT_SUBMITTED` (who may cancel: D-01) |
+| | `ISSUED`, `CANCELLED` | Terminal. Retry out of `ISSUANCE_FAILED` is decided in D-01 |
+| ADC `mint_status` | `NOT_SUBMITTED` → `SUBMITTED` | System (blockchain adapter), after the mint intent is persisted |
+| | `SUBMITTED` → `CONFIRMED` | Reconciliation job on verified confirmation (`txHash` + `blockNumber`/`logIndex`) |
+| | `SUBMITTED` → `FAILED` | Reconciliation job on a definitive failure or revert |
+| | `FAILED` → `SUBMITTED` | System, on an authorized retry |
+| ADC `asset_status` | `ACTIVE` → `FROZEN` and back | Platform operator or compliance (custody freeze/recovery hooks) |
+| | `ACTIVE` / `FROZEN` → `REVOKED` | Platform administrator |
+| | `ACTIVE` / `FROZEN` → `BURNED` | Platform administrator, terminal. Moves only apply once `issuance_status` is `ISSUED` |
+| Ownership record | `ACTIVE` → `TRANSFER_PENDING` | ADC module, on a validated transfer command |
+| | `TRANSFER_PENDING` → `TRANSFERRED` | System, on confirmation: the record is closed (`validTo` set) and a new `ACTIVE` record is created, never overwritten |
+| | `TRANSFER_PENDING` → `ACTIVE` | System, when the transfer fails or is cancelled |
+| | `ACTIVE` → `REVOKED` / `RECOVERED` | Platform administrator or the recovery workflow |
+| Blockchain token | `PENDING` → `MINTED` | Blockchain context, on confirmation |
+| | `MINTED` → `TRANSFER_PENDING` → `TRANSFERRED` | Blockchain context, following the transfer submission and its confirmation |
+| | `MINTED` → `FROZEN` → `RECOVERED` | Blockchain context, on a custody freeze and recovery |
+| Custodial wallet | `CREATED` → `ACTIVE` → `SUSPENDED` → `RECOVERY_PENDING` → `CLOSED` | Custody context (provider callbacks, platform operator for suspend and recovery) |
+| Registry entry | `REGISTERED` → `DISPUTED` / `REVOKED` / `SUPERSEDED` | Registry context: dispute and revoke by platform operator or compliance, superseded by a newer entry |
+| Digital passport | authenticity `VERIFIED` → `SUSPICIOUS` → `DISPUTED` → `REVOKED` / `RECOVERED`; status `ACTIVE` ↔ `LOCKED` / `UNDER_REVIEW`, `ARCHIVED` | ADC module, on compliance or operator action; each change writes a new immutable passport version |
+
+Implementation notes (for A-02, A-03): each field is a VARCHAR with a CHECK constraint (no native Postgres enums), the guard method rejects any transition not listed above, and A-03 carries a unit test for every allowed and forbidden transition. Mint progress is never inferred from `asset_status`.
 
 ## History and timeline visibility
 
@@ -332,7 +365,7 @@ The detailed transfer policy is not settled by the source document. The sequence
 ## Decisions to close before database/API implementation
 
 1. Define edition reservation and serial-number allocation under concurrent issuance, including cancellation/retry behavior.
-2. Confirm ADC, ownership, passport, registry, token, custody, freeze, recovery, and transfer state transitions and their authoritative source.
+2. Confirm ADC, ownership, passport, registry, token, custody, freeze, recovery, and transfer state transitions and their authoritative source. *Decided 2026-12-04 (D-02): see the transition table above.*
 3. Decide whether the initial MVP uses a real custody/blockchain provider or a sandbox adapter, and define reconciliation/finality requirements.
 4. Define what is anchored on-chain (at minimum a stable proof/reference or hash) and how passport/registry versions map to those anchors. *Source default:* immutable issuance proof (`issuanceHash`, `initialPassportVersionHash`) at mint; later passport versions anchored through registry checkpoints/root hashes (see "Blockchain anchoring and Digital Passport model").
 5. Decide the initial custody-account-to-wallet cardinality and whether transfers are restricted to platform custodial wallets. *Source default:* a collector has at least one platform-managed wallet (`1→1..*`), possibly several later by chain, provider, or custody model.
@@ -341,7 +374,7 @@ The detailed transfer policy is not settled by the source document. The sequence
 8. Define the module approach for Collector and future contexts, keeping module ownership explicit while sharing the MVP database.
 9. Define who may issue ADCs: the source's `BRAND_EDITOR` and `PLATFORM_ADMIN` both exclude issuance and no `BRAND_ADMIN`/issuer permission set is specified. Decide the role, its `adc:*` permissions, step-up requirement, and whether issuance needs a second approver.
 10. Decide whether the Brand Application workflow (`BrandApplication` entity, review states, evidence, decision history) is in the MVP or whether Platform Admins keep creating Brands directly, and how `licenseStatus` ties to Brand lifecycle states.
-11. Settle one ADC state machine (source lifecycle vs. issuance-flow states) and align collection review/pause states with the template lifecycle.
+11. Settle one ADC state machine (source lifecycle vs. issuance-flow states) and align collection review/pause states with the template lifecycle. *Decided 2026-12-04 (D-02): three orthogonal fields with the `PENDING_ISSUANCE` / `ISSUANCE_FAILED` vocabulary; Collection keeps the implemented set without `PAUSED` (working default).*
 12. Decide which continuity commitments become MVP engineering work (export formats, read-only verification mode) versus contractual/operational items (escrow, step-in rights, successor operator), and resolve TBD-CP-01..06.
 13. Decide the audit event set and persistence for identity milestone acceptance (login, failed login, token issuance, role/permission changes, privileged access, access denial) before the Audit module is built.
 
