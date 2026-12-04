@@ -669,3 +669,20 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-04 - A-05 Issuance request table with idempotency key
 - New changeset `008-05-issuance-request`, entity `IssuanceRequest`, `IssuanceRequestService.register` (atomic insert-if-absent on `(brand, actor, key)`, fingerprint check) and `IdempotencyKeyConflictException`. Status is only RECEIVED/ACCEPTED/REJECTED; the ADC owns issuance progress so the two cannot drift.
 - Verified: `IssuanceRequestIT` (6 tests: same key and payload returns the same request, changed payload rejected without effect, key scoped to the actor, 20 concurrent retries create one row, key validation, outcome recording and CHECKs). A-05 is not on the Taskbridge board.
+
+## 2026-12-04 - A-06 Adapter: validate template is issuable
+- ADC-side port `IssuableTemplatePort` (+ `TemplateNotIssuableException` NOT_FOUND/NOT_PUBLISHED) with `IssuableTemplateAdapter` in platform-api over Catalog's `IssuabilityPolicy`; returns template id, brand id and edition size. It passes `alreadyIssued=0` on purpose: capacity is enforced exactly by `EditionAllocationService`, not by a count.
+- Verified: `IssuableTemplateIT` (3: published ok; DRAFT, READY_FOR_REVIEW, APPROVED, RETIRED template and a draft collection rejected; unknown template). A-06 is not on the Taskbridge board.
+
+## 2026-12-04 - A-08 Collector eligibility in the issuance transaction
+- ADC-side port `IssuanceRecipientPolicy.requireEligible` with `IssuanceRecipientAdapter` over `CollectorEligibilityPolicy`: unknown collector raises `RecipientNotFoundException`, existing but ineligible raises `RecipientIneligibleException` carrying the reason. The result is point-in-time, so A-12 must call it inside the issuing transaction.
+- Verified: `IssuanceRecipientIT` (eligible, unknown, suspended, ineligible). A-08 is not on the Taskbridge board.
+
+## 2026-12-04 - A-09 OwnershipRecord entity and ledger service
+- Changeset `008-06-ownership-record`: append-only intervals with a partial unique index (one open interval, `valid_to IS NULL`, per ADC) and CHECKs tying status to open/closed and `valid_to >= valid_from`. `wallet_id` has no FK yet because custody is not built. `OwnershipRecord` only allows a single `close`; `OwnershipLedgerService` provides `openInitial`, `transfer` (close as TRANSFERRED + append, locking the open row), `closeWithoutSuccessor`, `currentOwner` and `history`.
+- A transfer whose timestamp is earlier than the interval it closes is rejected, so callers pass the transaction's own time.
+- Verified: `OwnershipLedgerIT` (8: single open owner enforced by the database, transfer closes and appends, closed interval cannot be reclosed, close without successor, DB checks, 8 concurrent transfers leave exactly one open interval). A-09 is not on the Taskbridge board.
+
+## 2026-12-04 - A-11 RegistryEntry creation at issuance
+- Changeset `008-07-registry-entry`: one entry per ADC (`uq_registry_entry_adc`), status REGISTERED/DISPUTED/REVOKED/SUPERSEDED, `authenticity_hash` constrained to 64 lowercase hex characters (SHA-256; the hash input and canonical form wait for D-04 and A-10). Entity `RegistryEntry` (factory `register`) and `RegistryEntryRepository`; status transitions are left to the flows that need them.
+- Verified: `RegistryEntryIT` (4: one entry per ADC, duplicate rejected, hash format enforced in entity and database, every status accepted). A-11 is not on the Taskbridge board.
