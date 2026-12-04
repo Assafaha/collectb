@@ -40,14 +40,16 @@ public class CollectibleTemplateService {
 	private final CollectionRepository collectionRepository;
 	private final MediaAssetService mediaAssetService;
 	private final BrandCatalogPolicy brandCatalogPolicy;
+	private final TemplateApprovalHook templateApprovalHook;
 
 	public CollectibleTemplateService(CollectibleTemplateRepository templateRepository,
 			CollectionRepository collectionRepository, MediaAssetService mediaAssetService,
-			BrandCatalogPolicy brandCatalogPolicy) {
+			BrandCatalogPolicy brandCatalogPolicy, TemplateApprovalHook templateApprovalHook) {
 		this.templateRepository = templateRepository;
 		this.collectionRepository = collectionRepository;
 		this.mediaAssetService = mediaAssetService;
 		this.brandCatalogPolicy = brandCatalogPolicy;
+		this.templateApprovalHook = templateApprovalHook;
 	}
 
 	@PreAuthorize(BRAND_READ)
@@ -173,7 +175,12 @@ public class CollectibleTemplateService {
 		TemplateStatus next = parseReviewDecision(decision, comment);
 		template.transition(next, actorId, Instant.now(), normalizeComment(comment));
 		log.info("Reviewed template templateId={} decision={} reviewer={}", templateId, next, actorId);
-		return templateRepository.save(template);
+		CollectibleTemplate saved = templateRepository.save(template);
+		if (next == TemplateStatus.APPROVED) {
+			// Edition size is immutable from here on (D-01); prepare serials in the same transaction.
+			templateApprovalHook.onTemplateApproved(saved.getTemplateId(), saved.getEditionSize());
+		}
+		return saved;
 	}
 
 	@PreAuthorize("hasAuthority('TEMPLATE:PUBLISH') and " + BRAND_ADMIN + " and " + STEP_UP)

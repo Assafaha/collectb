@@ -1,0 +1,142 @@
+package com.example.collectb.adc.service;
+
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
+/**
+ * Serial allocation for issuance (decision D-01). Limited editions up to {@code collectb.adc.edition.pool-max-size}
+ * use a pre-allocated pool in {@code edition_serial}; larger and open editions use the atomic counter in
+ * {@code edition_counter} (never reused, so they may have gaps).
+ *
+ * <p>The issuing transaction does: {@link #claim} the serial, insert the {@code Adc} with it, then {@link #attach}.
+ * All of that is local database work; no external call (custody, chain) may happen inside that transaction, because
+ * the claimed row stays locked until it ends. Afterwards, once the outcome is known: {@link #confirm} when the ADC
+ * is issued (the serial is never reused), {@link #release} when it is cancelled (the serial returns to the pool).
+ * A failed issuance that is retried simply keeps its serial.
+ *
+ * <p>Concurrency: pool rows are claimed with {@code FOR UPDATE SKIP LOCKED}, so claimers never wait for each other;
+ * a claimer may briefly report sold-out while the last free serials are held by transactions that may still roll
+ * back, and a retry then succeeds. The counter is a single atomic {@code UPDATE ... RETURNING}.
+ */
+@Service
+public class EditionAllocationService {
+
+	@PersistenceContext
+	private EntityManager em;
+
+	private final int poolMaxSize;
+
+	public EditionAllocationService(
+			@Value("${collectb.adc.edition.pool-max-size:100000}") int poolMaxSize) {
+		this.poolMaxSize = poolMaxSize;
+	}
+
+	/**
+	 * Prepares serials for a template whose edition size is now fixed (called when it is approved). Idempotent:
+	 * does nothing if the template already has a pool or a counter, so it never resets reserved serials.
+	 */
+	@Transactional
+	public void provisionEdition(UUID templateId, long editionSize) {
+		if (editionSize <= 0) {
+			throw new IllegalArgumentException("editionSize must be positive");
+		}
+		if (isProvisioned(templateId)) {
+			return;
+		}
+		if (editionSize <= poolMaxSize) {
+			em.createNativeQuery("""
+					INSERT INTO edition_serial (template_id, serial)
+					SELECT :t, g FROM generate_series(1, :n) AS g
+					ON CONFLICT DO NOTHING
+					""").setParameter("t", templateId).setParameter("n", editionSize).executeUpdate();
+		}
+		else {
+			provisionCounter(templateId, editionSize);
+		}
+	}
+
+	/** Creates the counter for a template; {@code maxSerial} null means an open (unlimited) edition. Idempotent. */
+	@Transactional
+	public void provisionCounter(UUID templateId, Long maxSerial) {
+		em.createNativeQuery("""
+				INSERT INTO edition_counter (template_id, max_serial) VALUES (:t, :m)
+				ON CONFLICT DO NOTHING
+				""").setParameter("t", templateId).setParameter("m", maxSerial).executeUpdate();
+	}
+
+	/**
+	 * Takes the next serial for a template. For a pool the row stays locked (still FREE) until the caller attaches
+	 * it to an ADC in the same transaction; for a counter the serial is consumed immediately.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public long claim(UUID templateId) {
+		List<?> free = em.createNativeQuery("""
+				SELECT serial FROM edition_serial
+				WHERE template_id = :t AND status = 'FREE'
+				ORDER BY serial LIMIT 1 FOR UPDATE SKIP LOCKED
+				""").setParameter("t", templateId).getResultList();
+		if (!free.isEmpty()) {
+			return ((Number) free.get(0)).longValue();
+		}
+		List<?> counted = em.createNativeQuery("""
+				UPDATE edition_counter SET next_serial = next_serial + 1, updated_at = now()
+				WHERE template_id = :t AND (max_serial IS NULL OR next_serial <= max_serial)
+				RETURNING next_serial - 1
+				""").setParameter("t", templateId).getResultList();
+		if (!counted.isEmpty()) {
+			return ((Number) counted.get(0)).longValue();
+		}
+		if (isProvisioned(templateId)) {
+			throw new EditionSoldOutException(templateId);
+		}
+		throw new EditionNotProvisionedException(templateId);
+	}
+
+	/** Reserves a claimed pool serial for the ADC (the ADC row must already be flushed). No-op for counter editions. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void attach(UUID templateId, long serial, UUID adcId) {
+		int updated = em.createNativeQuery("""
+				UPDATE edition_serial SET status = 'RESERVED', adc_id = :a, updated_at = now()
+				WHERE template_id = :t AND serial = :s AND status = 'FREE'
+				""").setParameter("a", adcId).setParameter("t", templateId).setParameter("s", serial).executeUpdate();
+		if (updated == 0 && !counterExists(templateId)) {
+			throw new IllegalStateException("Serial " + serial + " of template " + templateId + " is not free");
+		}
+	}
+
+	/** The ADC was issued: its pool serial is permanently taken and never reused. No-op for counter editions. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void confirm(UUID adcId) {
+		em.createNativeQuery("""
+				UPDATE edition_serial SET status = 'CONFIRMED', updated_at = now()
+				WHERE adc_id = :a AND status = 'RESERVED'
+				""").setParameter("a", adcId).executeUpdate();
+	}
+
+	/** The ADC was cancelled: its pool serial goes back to the pool. Confirmed serials are untouched. No-op for counter editions. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void release(UUID adcId) {
+		em.createNativeQuery("""
+				UPDATE edition_serial SET status = 'FREE', adc_id = NULL, updated_at = now()
+				WHERE adc_id = :a AND status = 'RESERVED'
+				""").setParameter("a", adcId).executeUpdate();
+	}
+
+	private boolean isProvisioned(UUID templateId) {
+		return counterExists(templateId) || !em.createNativeQuery("SELECT 1 FROM edition_serial WHERE template_id = :t LIMIT 1")
+				.setParameter("t", templateId).getResultList().isEmpty();
+	}
+
+	private boolean counterExists(UUID templateId) {
+		return !em.createNativeQuery("SELECT 1 FROM edition_counter WHERE template_id = :t")
+				.setParameter("t", templateId).getResultList().isEmpty();
+	}
+}

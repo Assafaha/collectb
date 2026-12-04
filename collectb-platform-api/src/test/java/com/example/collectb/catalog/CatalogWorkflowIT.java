@@ -37,6 +37,9 @@ class CatalogWorkflowIT {
 	private MockMvc mockMvc;
 
 	@Autowired
+	private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+	@Autowired
 	private CatalogStepUpAuthorizationService stepUpAuthorization;
 
 	@Autowired
@@ -141,6 +144,10 @@ class CatalogWorkflowIT {
 						.content("{\"decision\":\"APPROVE\",\"comment\":null}"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.publishStatus").value("APPROVED"));
+		// approval fixed the edition size, so its 1000 serials were provisioned in the same transaction (D-01)
+		org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+				"SELECT count(*) FROM edition_serial WHERE template_id = ? AND status = 'FREE'", Integer.class,
+				java.util.UUID.fromString(templateId))).isEqualTo(1000);
 
 		mockMvc.perform(post("/api/v1/brands/" + brandId + "/collections/" + collectionId + "/templates/"
 						+ templateId + "/publish")
