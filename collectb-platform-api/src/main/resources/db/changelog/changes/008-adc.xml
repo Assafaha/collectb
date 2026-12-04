@@ -155,4 +155,65 @@
 		</sql>
 	</changeSet>
 
+	<!-- Idempotent issuance requests (A-05): the same key from the same actor for the same brand returns the same
+	     request; the fingerprint detects a retry that changes the payload. The ADC carries the issuance progress;
+	     this row only records how the request itself was handled. -->
+	<changeSet id="008-05-issuance-request" author="claude">
+		<createTable tableName="issuance_request">
+			<column name="request_id" type="UUID" defaultValueComputed="gen_random_uuid()">
+				<constraints primaryKey="true" nullable="false"/>
+			</column>
+			<column name="brand_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="requested_by_user_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="idempotency_key" type="VARCHAR(100)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="template_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="collector_id" type="UUID">
+				<constraints nullable="false"/>
+			</column>
+			<column name="fingerprint" type="VARCHAR(64)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="status" type="VARCHAR(20)" defaultValue="RECEIVED">
+				<constraints nullable="false"/>
+			</column>
+			<column name="adc_id" type="UUID"/>
+			<column name="failure_reason" type="VARCHAR(1000)"/>
+			<column name="created_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
+				<constraints nullable="false"/>
+			</column>
+			<column name="updated_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
+				<constraints nullable="false"/>
+			</column>
+		</createTable>
+		<addForeignKeyConstraint baseTableName="issuance_request" baseColumnNames="brand_id" constraintName="fk_issuance_request_brand"
+			referencedTableName="brand" referencedColumnNames="brand_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="issuance_request" baseColumnNames="requested_by_user_id" constraintName="fk_issuance_request_user"
+			referencedTableName="platform_user" referencedColumnNames="user_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="issuance_request" baseColumnNames="template_id" constraintName="fk_issuance_request_template"
+			referencedTableName="collectible_template" referencedColumnNames="template_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="issuance_request" baseColumnNames="collector_id" constraintName="fk_issuance_request_collector"
+			referencedTableName="collector" referencedColumnNames="collector_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="issuance_request" baseColumnNames="adc_id" constraintName="fk_issuance_request_adc"
+			referencedTableName="adc" referencedColumnNames="adc_id" onDelete="RESTRICT"/>
+		<addUniqueConstraint tableName="issuance_request" columnNames="brand_id, requested_by_user_id, idempotency_key"
+			constraintName="uq_issuance_request_key"/>
+		<sql>
+			ALTER TABLE issuance_request ADD CONSTRAINT ck_issuance_request_status
+				CHECK (status IN ('RECEIVED', 'ACCEPTED', 'REJECTED'));
+			ALTER TABLE issuance_request ADD CONSTRAINT ck_issuance_request_key_not_blank CHECK (length(btrim(idempotency_key)) > 0);
+			ALTER TABLE issuance_request ADD CONSTRAINT ck_issuance_request_accepted_adc
+				CHECK ((status = 'ACCEPTED') = (adc_id IS NOT NULL));
+			ALTER TABLE issuance_request ADD CONSTRAINT ck_issuance_request_rejected_reason
+				CHECK ((status = 'REJECTED') = (failure_reason IS NOT NULL));
+		</sql>
+	</changeSet>
+
 </databaseChangeLog>
