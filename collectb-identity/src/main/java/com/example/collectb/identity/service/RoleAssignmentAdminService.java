@@ -53,6 +53,7 @@ public class RoleAssignmentAdminService {
 	private static final String REVOKED_STATUS = "REVOKED";
 
 	private static final SecureRandom TEMP_PASSWORD_RANDOM = new SecureRandom();
+	private static final String COLLECTOR_ROLE = "COLLECTOR";
 
 	private final PlatformUserRepository platformUserRepository;
 	private final RoleRepository roleRepository;
@@ -61,11 +62,12 @@ public class RoleAssignmentAdminService {
 	private final IdentityCredentialRepository identityCredentialRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final CollectorAccountStatusPort collectorAccountStatusPort;
+	private final CollectorRegistrationPort collectorRegistrationPort;
 
 	public RoleAssignmentAdminService(PlatformUserRepository platformUserRepository, RoleRepository roleRepository,
 			RoleAssignmentRepository roleAssignmentRepository, PermissionRepository permissionRepository,
 			IdentityCredentialRepository identityCredentialRepository, PasswordEncoder passwordEncoder,
-			CollectorAccountStatusPort collectorAccountStatusPort) {
+			CollectorAccountStatusPort collectorAccountStatusPort, CollectorRegistrationPort collectorRegistrationPort) {
 		this.platformUserRepository = platformUserRepository;
 		this.roleRepository = roleRepository;
 		this.roleAssignmentRepository = roleAssignmentRepository;
@@ -73,6 +75,7 @@ public class RoleAssignmentAdminService {
 		this.identityCredentialRepository = identityCredentialRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.collectorAccountStatusPort = collectorAccountStatusPort;
+		this.collectorRegistrationPort = collectorRegistrationPort;
 	}
 
 	/** Role names available for a given scope type (e.g. {@code "BRAND"} -&gt;
@@ -478,6 +481,12 @@ public class RoleAssignmentAdminService {
 		RoleAssignment assignment = new RoleAssignment(user.getUserId(), role.getRoleId(), scopeType, scopeId,
 				ACTIVE_STATUS, assignedBy);
 		RoleAssignment saved = roleAssignmentRepository.save(assignment);
+		if (COLLECTOR_ROLE.equals(roleName)) {
+			// Same transaction: a failure here rolls the grant back. A new profile starts ACTIVE, so re-apply the
+			// user's current account status (a suspended user must not get an active profile).
+			collectorRegistrationPort.onCollectorRoleGranted(user.getUserId(), user.getDisplayName());
+			collectorAccountStatusPort.onAccountStatusChanged(user.getUserId(), user.getAccountStatus());
+		}
 		log.info("Granted role={} to userEmail={} scopeType={} scopeId={} assignedBy={}", roleName, user.getEmail(),
 				scopeType, scopeId, assignedBy);
 		return saved;

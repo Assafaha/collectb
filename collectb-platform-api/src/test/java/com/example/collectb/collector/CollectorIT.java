@@ -312,6 +312,75 @@ class CollectorIT {
 		}
 	}
 
+	// --- Profile creation when COLLECTOR is granted later (COL-03) --------------------------------
+
+	/** A user who holds no COLLECTOR role and has no profile, as if registered through another path. */
+	private UUID userWithoutCollectorRoleOrProfile() throws Exception {
+		Registered c = registerCollector();
+		jdbc.update("DELETE FROM collector WHERE collector_id = ?", c.collectorId());
+		jdbc.update("DELETE FROM role_assignment WHERE user_id = ? AND scope_type = 'COLLECTOR'", c.userId());
+		return c.userId();
+	}
+
+	private void grantCollectorRole(String adminToken, UUID userId) throws Exception {
+		mockMvc.perform(post("/api/v1/users/" + userId + "/roles").header("Authorization", "Bearer " + adminToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"roleName": "COLLECTOR", "scopeType": "COLLECTOR"}
+						"""))
+				.andExpect(status().isCreated());
+	}
+
+	private int collectorCount(UUID userId) {
+		return jdbc.queryForObject("SELECT count(*) FROM collector WHERE user_id = ?", Integer.class, userId);
+	}
+
+	@Test
+	void grantingCollectorRoleLaterCreatesTheProfileFromTheUsersDisplayName() throws Exception {
+		UUID userId = userWithoutCollectorRoleOrProfile();
+		String adminToken = login("admin@example.com", "abc123");
+		assertThat(collectorCount(userId)).isZero();
+
+		grantCollectorRole(adminToken, userId);
+
+		Map<String, Object> row = jdbc.queryForMap("SELECT * FROM collector WHERE user_id = ?", userId);
+		assertThat(row.get("display_name")).isEqualTo("Collector Test");
+		assertThat(row.get("account_status")).isEqualTo("ACTIVE");
+		assertThat(row.get("kyc_status")).isEqualTo("NOT_STARTED");
+		assertThat(row.get("eligibility_status")).isEqualTo("ELIGIBLE");
+		assertThat(row.get("onboarding_status")).isEqualTo("NOT_STARTED");
+	}
+
+	@Test
+	void grantingCollectorRoleToAUserWhoAlreadyHasAProfileKeepsTheExistingProfile() throws Exception {
+		Registered c = registerCollector();
+		String adminToken = login("admin@example.com", "abc123");
+		setStatus(c.collectorId(), "kyc_status", "VERIFIED");
+		jdbc.update("DELETE FROM role_assignment WHERE user_id = ? AND scope_type = 'COLLECTOR'", c.userId());
+
+		grantCollectorRole(adminToken, c.userId());
+
+		assertThat(collectorCount(c.userId())).isEqualTo(1);
+		assertThat(jdbc.queryForObject("SELECT kyc_status FROM collector WHERE collector_id = ?", String.class,
+				c.collectorId())).isEqualTo("VERIFIED");
+	}
+
+	@Test
+	void grantingCollectorRoleToASuspendedUserCreatesASuspendedProfile() throws Exception {
+		UUID userId = userWithoutCollectorRoleOrProfile();
+		String adminToken = login("admin@example.com", "abc123");
+		String actorType = jdbc.queryForObject("SELECT actor_type FROM platform_user WHERE user_id = ?", String.class,
+				userId);
+		setUserStatus(adminToken, userId, actorType, "SUSPENDED");
+
+		grantCollectorRole(adminToken, userId);
+
+		UUID collectorId = collectorIdOf(userId);
+		assertThat(collectorStatus(collectorId)).isEqualTo("SUSPENDED");
+		assertThat(eligibilityPolicy.evaluate(collectorId)).isEqualTo(
+				new Ineligible(collectorId, IneligibilityReason.ACCOUNT_SUSPENDED));
+	}
+
 	// --- Admin read -----------------------------------------------------------------------
 
 	@Test

@@ -21,4 +21,9 @@ public class CollectorRegistrationAdapter implements CollectorRegistrationPort {
 	public void onCollectorRegistered(UUID userId, String displayName) {
 		collectorService.createForUser(userId, displayName);
 	}
+
+	@Override
+	public void onCollectorRoleGranted(UUID userId, String displayName) {
+		collectorService.createForUser(userId, displayName);
+	}
 }
