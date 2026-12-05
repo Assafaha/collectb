@@ -241,6 +241,23 @@ Consequences for other tasks: the contract interface (B-06) needs a one-time rev
 
 Open: whether consumer-law withdrawal rights (PK-06) require refunds that the sealed-only rule would deny, and the chargeback process of the chosen provider (PK-60). Feeds PK-35 (refund safeguard) and PK-41 (payout reversal). The ADC status used for a voided ADC must be added to the D-02 state machine when PK-35 is built.
 
+### Decision PK-06 (2026-12-05): legal and compliance scope for pack sales
+
+**Business decisions by the owner in chat:** launch market **United States**; the **platform is the seller of record** (merchant-of-record style: receipt and tax duties with the platform, brands paid out separately, the seller recorded on every transaction); collectors confirm their **age** and a configurable **country/state block list** is checked at checkout (PK-63); the owner **will consult a lawyer before real money is accepted**. Mock payments stay unrestricted; **PK-61 (production payment adapter) must not go live until counsel signs off this list.**
+
+**Questions for counsel** (drawn from general knowledge, not verified, not legal advice):
+
+| Area | What to ask |
+|---|---|
+| Chance and prize law | Paid packs with random contents of tradable items can be treated as gambling, a lottery or an illegal sweepstakes in some US states when there is payment, chance and a prize of value. Which states need blocking or design changes (guaranteed minimum content, no cash-out, odds disclosure)? Does the deferred resale feature change the answer? |
+| Sales tax | Digital goods are taxed differently by state; as seller of record the platform collects and remits. Which states, and does the payment provider or a tax service handle it? |
+| Money handling | If the platform holds money on behalf of brands, state money-transmitter rules may apply; a provider with built-in split payouts may avoid this (PK-60). Brand onboarding checks (KYC/KYB) and sanctions screening. |
+| Digital assets | Whether tradable ADCs on a public chain raise securities or other regulatory questions, and what custodial wallets imply. |
+| Consumers | State consumer-protection and refund-disclosure rules, advertising of odds, terms of service, privacy, and children's data rules for under-13 or under-18 users. |
+| Disputes | Chargeback handling and record-retention periods (PK-05, PK-60). |
+
+Design consequences already taken: the seller is stored on every transaction (PK-30), age and country/state restrictions are enforced at checkout (PK-63), the pack makeup is shown before purchase (PK-01), and production payments are gated on counsel's sign-off (PK-61). Counsel's answers belong in this section when they exist.
+
 ### Decision PK-03 (2026-12-05): module placement for pack purchase
 
 **Decided by the owner in chat after an architect review** (epic E13). Primary pack sales only; marketplace, resale and trading stay deferred. Money is a Commerce responsibility, not Brand's.

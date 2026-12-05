@@ -709,3 +709,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-05 - PK-05 refunds and chargebacks
 - Owner decided (recommended options): refunded serials are retired (gap, per D-01), tokens burned with registry entries REVOKED and ADCs voided, platform bears chargeback losses for the MVP with the disputed ADCs frozen, refund order is ledger void then payment refund then asynchronous chain burn, provider fees on refunds borne by the platform. Recorded as "Decision PK-05" in `docs/design/mvp-architecture-validation.md`.
 - Open: consumer-law withdrawal rights (PK-06) and the provider's chargeback process (PK-60); a voided-ADC status must be added to the D-02 state machine when PK-35 is built. No code changed.
+
+## 2026-12-05 - PK-06 legal and compliance scope for pack sales
+- Owner decided: launch market United States, the platform is the seller of record, collectors confirm age and a configurable country/state block list applies at checkout (new board task PK-63), and a lawyer is consulted before production payments (PK-61 stays gated on that sign-off). Recorded as "Decision PK-06" in `docs/design/mvp-architecture-validation.md`, including a table of questions for counsel (chance/sweepstakes law, sales tax, money transmission, digital-asset regulation, consumer rules, disputes) from general knowledge, not legal advice.
+- PK-06 stays open (blocked) until counsel answers. Seller recorded on every transaction (PK-30). No code changed.
