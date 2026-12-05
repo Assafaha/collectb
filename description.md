@@ -701,3 +701,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-05 - PK-02 brand commercial terms
 - Owner decided (recommended options): hold duration default 10 minutes (range 5-30), platform fee as a percentage of gross with the platform paying provider fees, monthly payouts with a minimum threshold and 14-day reserve, platform-admin-only edits, versioned with effective dates, per brand only. Recorded as "Decision PK-02" in `docs/design/mvp-architecture-validation.md`.
 - Fee percentage, threshold amount and payout currency stay to be set from the brand contract; to revisit with PK-60 and PK-06. No code changed.
+
+## 2026-12-05 - PK-04 sealed pack representation
+- Owner decided (recommended options): ADCs, ownership and tokens exist from payment while a pack record gates visibility; tokens minted with placeholder metadata and a salted issuance hash, revealed once on open and then frozen; sealed pack transfer is one atomic ownership change with the chain batch pending; nobody sees sealed contents except the audited break-glass role. Recorded as "Decision PK-04" in `docs/design/mvp-architecture-validation.md`.
+- Impacts B-06 (one-time reveal in the contract interface) and D-04/A-10 (per-ADC salt in the hash format); D-04 and D-05 are still open and must stay consistent. No code changed.

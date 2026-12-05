@@ -214,6 +214,19 @@ Decisions taken with the recommended option under the owner's standing permissio
 
 To revisit with PK-60 (real provider fees, payout capabilities) and PK-06 (legal constraints). Payouts stay accrual-only with a mock execution until the production provider (PK-61).
 
+### Decision PK-04 (2026-12-05): sealed pack representation
+
+**Decided by the owner in chat (all four recommended options).** Must stay consistent with D-04 (what is anchored on-chain) and D-05 (custodial wallets, platform-only transfers), both still open.
+
+| Question | Decision |
+|---|---|
+| What exists while sealed | The ADCs, their ownership records and their tokens all exist from payment: owned by the buyer and minted in one batch per pack. A pack record (`pack_status` SEALED/OPENED, in `collectb-adc`) gates visibility until the owner opens it. |
+| On-chain privacy | Tokens are minted with a generic placeholder metadata URI and a **salted** issuance hash (per-ADC secret salt, so the hash cannot be matched against known templates). On open the platform reveals the real metadata and the salt once, then the metadata is frozen. Token ids are global and sequential and do not reveal the template. |
+| Transfer of a sealed pack | The ownership ledger moves all ADCs of the pack to the new owner in one atomic transaction; the on-chain transfers go as one batch, pending until confirmed. Platform custodial wallets only (D-05 recommendation). |
+| Who may see contents | Nobody while sealed: not the owner, brand or operators. Only the audited break-glass role may read the draw record, for disputes. Brands see sales counts only. |
+
+Consequences for other tasks: the contract interface (B-06) needs a one-time reveal that freezes metadata, and the hash format (D-04, A-10) needs a per-ADC salt kept off-chain and out of every sealed-pack API, event, log and export. PK-32 (sealed state and open flow), PK-33 (transfer) and PK-34 (mint batch) build on this.
+
 ### Decision PK-03 (2026-12-05): module placement for pack purchase
 
 **Decided by the owner in chat after an architect review** (epic E13). Primary pack sales only; marketplace, resale and trading stay deferred. Money is a Commerce responsibility, not Brand's.
