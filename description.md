@@ -686,3 +686,14 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-04 - A-11 RegistryEntry creation at issuance
 - Changeset `008-07-registry-entry`: one entry per ADC (`uq_registry_entry_adc`), status REGISTERED/DISPUTED/REVOKED/SUPERSEDED, `authenticity_hash` constrained to 64 lowercase hex characters (SHA-256; the hash input and canonical form wait for D-04 and A-10). Entity `RegistryEntry` (factory `register`) and `RegistryEntryRepository`; status transitions are left to the flows that need them.
 - Verified: `RegistryEntryIT` (4: one entry per ADC, duplicate rejected, hash format enforced in entity and database, every status accepted). A-11 is not on the Taskbridge board.
+
+## 2026-12-05 - Pack purchase epic (E13) and PK-01 slot model
+- Design discussion with the owner defined the primary pack purchase flow: pack definitions with slot rules, checkout hold with expiry (configurable per brand), fill on confirmed payment, sealed and transferable packs, one mint batch per pack, mock payment provider first, refund only for sealed packs still owned by the buyer. Created Taskbridge epic E13 (PK-00 to PK-62, 29 tasks; PK-00 holds the full summary) and saved the decisions to memory.
+- PK-01 decided by the owner: fixed counts per slot for the first version, no duplicates in a pack, makeup shown to collectors before purchase; recorded as "Decision PK-01" in `docs/design/mvp-architecture-validation.md`. No code changed; PK-07 will write the full flow into the design docs.
+
+## 2026-12-05 - PK-03 module placement for pack purchase
+- Architect review, then owner decision: two new modules, `collectb-pack` (pack definitions, review lifecycle, offerability) and `collectb-commerce` (hold, payments, settlement, payout ledger, orchestration, `PaymentPort` with the mock adapter); `collectb-adc` gains pack instances and bulk serial reservation; `collectb-brand` gains versioned commercial terms; batch-mint port may sit in adc until B-01. Recorded as "Decision PK-03" in `docs/design/mvp-architecture-validation.md`.
+- Not done: CLAUDE.md module table and scope note still to be updated once the owner agrees. No code changed.
+
+## 2026-12-05 - CLAUDE.md updated for pack purchase scope
+- Added `collectb-pack` and `collectb-commerce` (both marked planned, E13) to the module table, noted brand's planned commercial terms, and recorded the scope exception: primary pack sales are in scope, resale/listings/trading stay deferred. Done at the owner's go-ahead per PK-03.
