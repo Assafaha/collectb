@@ -227,6 +227,20 @@ To revisit with PK-60 (real provider fees, payout capabilities) and PK-06 (legal
 
 Consequences for other tasks: the contract interface (B-06) needs a one-time reveal that freezes metadata, and the hash format (D-04, A-10) needs a per-ADC salt kept off-chain and out of every sealed-pack API, event, log and export. PK-32 (sealed state and open flow), PK-33 (transfer) and PK-34 (mint batch) build on this.
 
+### Decision PK-05 (2026-12-05): refunds and chargebacks
+
+**Decided by the owner in chat.** Base rule from the pack flow discussion: a refund is allowed only for a **sealed** pack still owned by the **original buyer**; it is a safeguard, never a normal path. After opening or transfer it is not offered.
+
+| Question | Decision |
+|---|---|
+| Serials | **Retired**, leaving a gap in the numbering. Consistent with D-01: a confirmed serial is never reused. |
+| Tokens and ADCs | ADCs voided, registry entries marked `REVOKED`, tokens **burned** on-chain (pending until confirmed). History stays visible on-chain and in the audit log. |
+| Refund order | (1) lock the pack and void the ADCs in the ownership ledger in one atomic transaction (authoritative); (2) refund the payment through `PaymentPort`; (3) burn the tokens asynchronously with reconciliation. The collector never waits for the chain. Every step is idempotent and persisted before the external call. |
+| Provider fees | Borne by the platform (follows PK-02). |
+| Chargebacks | **The platform bears the loss** for the MVP. The ADCs of the disputed sale are frozen; brand payouts are not affected. The draw record and audit trail are kept as dispute evidence. |
+
+Open: whether consumer-law withdrawal rights (PK-06) require refunds that the sealed-only rule would deny, and the chargeback process of the chosen provider (PK-60). Feeds PK-35 (refund safeguard) and PK-41 (payout reversal). The ADC status used for a voided ADC must be added to the D-02 state machine when PK-35 is built.
+
 ### Decision PK-03 (2026-12-05): module placement for pack purchase
 
 **Decided by the owner in chat after an architect review** (epic E13). Primary pack sales only; marketplace, resale and trading stay deferred. Money is a Commerce responsibility, not Brand's.

@@ -705,3 +705,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-05 - PK-04 sealed pack representation
 - Owner decided (recommended options): ADCs, ownership and tokens exist from payment while a pack record gates visibility; tokens minted with placeholder metadata and a salted issuance hash, revealed once on open and then frozen; sealed pack transfer is one atomic ownership change with the chain batch pending; nobody sees sealed contents except the audited break-glass role. Recorded as "Decision PK-04" in `docs/design/mvp-architecture-validation.md`.
 - Impacts B-06 (one-time reveal in the contract interface) and D-04/A-10 (per-ADC salt in the hash format); D-04 and D-05 are still open and must stay consistent. No code changed.
+
+## 2026-12-05 - PK-05 refunds and chargebacks
+- Owner decided (recommended options): refunded serials are retired (gap, per D-01), tokens burned with registry entries REVOKED and ADCs voided, platform bears chargeback losses for the MVP with the disputed ADCs frozen, refund order is ledger void then payment refund then asynchronous chain burn, provider fees on refunds borne by the platform. Recorded as "Decision PK-05" in `docs/design/mvp-architecture-validation.md`.
+- Open: consumer-law withdrawal rights (PK-06) and the provider's chargeback process (PK-60); a voided-ADC status must be added to the D-02 state machine when PK-35 is built. No code changed.
