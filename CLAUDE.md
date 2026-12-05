@@ -18,10 +18,12 @@ Maven multi-module modular monolith (`pom.xml` is the reactor; Spring Boot 4.1, 
 | Module | Owns |
 |---|---|
 | `collectb-identity` | Users, credentials, roles, permissions, scoped role assignments, embedded Spring Authorization Server (OAuth2/OIDC, JWT) |
-| `collectb-brand` | Brands, brand licensing |
+| `collectb-brand` | Brands, brand licensing; (planned, E13) versioned brand commercial terms (hold duration, platform fee, payout schedule) exposed through a port |
 | `collectb-catalog` | Collections, collectible templates, media references, template lifecycle, `BrandCatalogPolicy` port |
 | `collectb-collector` | Collector profiles, account status, eligibility (`CollectorEligibilityPolicy` port), admin suspend/reinstate/close with a status history |
 | `collectb-adc` | ADC and ownership context: owns the `adc`, `edition_serial` and `edition_counter` tables, the `Adc` entity and its status guard; serial allocation, issuance, ownership, passport and registry entries are still to come |
+| `collectb-pack` (planned, E13) | Pack definitions, slot rules, template pools, the review/MFA lifecycle and the "can every slot be filled" offerability port. Owns no pack instances or serials |
+| `collectb-commerce` (planned, E13) | Checkout holds (purchase orders), payments, transactions, settlement and the brand payout ledger, purchase orchestration, `PaymentPort` with the mock adapter. Money lives here, not in Brand |
 | `collectb-platform-api` | The Spring Boot app: composes modules, cross-context endpoints (`users`, `brandportal`, `admin`), adapters (e.g. `catalog/BrandCatalogPolicyAdapter`), **all Liquibase changelogs**, config, and **all integration tests** |
 | `collectb-admin-portal` | Angular 22 SPA (PrimeNG, AG Grid, angular-oauth2-oidc, Vitest). Separate deployment; talks only to Platform API |
 
@@ -72,7 +74,7 @@ npm run e2e        # Playwright browser tests against the running stack (scripts
 - **Template lifecycle** `DRAFT → APPROVED → PUBLISHED` (+ retire) with independent review (author can't approve own work) and published content immutable.
 - **MFA:** Catalog review/publish/retire require MFA except under the `development` profile bypass (`collectb.catalog.allow-development-mfa-bypass`). Startup must fail if the bypass is enabled with `prod`/`production`. Never weaken this for production.
 - **Future issuance / pack / transfer flows** must be idempotent (idempotency key), concurrency-safe on edition/serial allocation, and treat provider/chain submission as pending until confirmed (persisted intent, reconciliation, outbox).
-- Marketplace/trading and other non-MVP features are deferred unless the user changes scope.
+- Marketplace/trading and other non-MVP features are deferred unless the user changes scope. Exception (decided 2026-12-05, epic E13): **primary pack sales** (a collector buys a sealed pack from a brand; ADCs are created and minted only after confirmed payment, one mint batch per pack; sealed packs are transferable) are in scope. Resale, listings and trading stay deferred. See "Decision PK-01/PK-03" in `docs/design/mvp-architecture-validation.md` and the PK-00 board card.
 - Open product decisions (e.g. pack composition/randomness, unopened-pack transferability) must be asked, not assumed.
 
 ## Conventions

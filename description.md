@@ -686,3 +686,30 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-04 - A-11 RegistryEntry creation at issuance
 - Changeset `008-07-registry-entry`: one entry per ADC (`uq_registry_entry_adc`), status REGISTERED/DISPUTED/REVOKED/SUPERSEDED, `authenticity_hash` constrained to 64 lowercase hex characters (SHA-256; the hash input and canonical form wait for D-04 and A-10). Entity `RegistryEntry` (factory `register`) and `RegistryEntryRepository`; status transitions are left to the flows that need them.
 - Verified: `RegistryEntryIT` (4: one entry per ADC, duplicate rejected, hash format enforced in entity and database, every status accepted). A-11 is not on the Taskbridge board.
+
+## 2026-12-05 - Pack purchase epic (E13) and PK-01 slot model
+- Design discussion with the owner defined the primary pack purchase flow: pack definitions with slot rules, checkout hold with expiry (configurable per brand), fill on confirmed payment, sealed and transferable packs, one mint batch per pack, mock payment provider first, refund only for sealed packs still owned by the buyer. Created Taskbridge epic E13 (PK-00 to PK-62, 29 tasks; PK-00 holds the full summary) and saved the decisions to memory.
+- PK-01 decided by the owner: fixed counts per slot for the first version, no duplicates in a pack, makeup shown to collectors before purchase; recorded as "Decision PK-01" in `docs/design/mvp-architecture-validation.md`. No code changed; PK-07 will write the full flow into the design docs.
+
+## 2026-12-05 - PK-03 module placement for pack purchase
+- Architect review, then owner decision: two new modules, `collectb-pack` (pack definitions, review lifecycle, offerability) and `collectb-commerce` (hold, payments, settlement, payout ledger, orchestration, `PaymentPort` with the mock adapter); `collectb-adc` gains pack instances and bulk serial reservation; `collectb-brand` gains versioned commercial terms; batch-mint port may sit in adc until B-01. Recorded as "Decision PK-03" in `docs/design/mvp-architecture-validation.md`.
+- Not done: CLAUDE.md module table and scope note still to be updated once the owner agrees. No code changed.
+
+## 2026-12-05 - CLAUDE.md updated for pack purchase scope
+- Added `collectb-pack` and `collectb-commerce` (both marked planned, E13) to the module table, noted brand's planned commercial terms, and recorded the scope exception: primary pack sales are in scope, resale/listings/trading stay deferred. Done at the owner's go-ahead per PK-03.
+
+## 2026-12-05 - PK-02 brand commercial terms
+- Owner decided (recommended options): hold duration default 10 minutes (range 5-30), platform fee as a percentage of gross with the platform paying provider fees, monthly payouts with a minimum threshold and 14-day reserve, platform-admin-only edits, versioned with effective dates, per brand only. Recorded as "Decision PK-02" in `docs/design/mvp-architecture-validation.md`.
+- Fee percentage, threshold amount and payout currency stay to be set from the brand contract; to revisit with PK-60 and PK-06. No code changed.
+
+## 2026-12-05 - PK-04 sealed pack representation
+- Owner decided (recommended options): ADCs, ownership and tokens exist from payment while a pack record gates visibility; tokens minted with placeholder metadata and a salted issuance hash, revealed once on open and then frozen; sealed pack transfer is one atomic ownership change with the chain batch pending; nobody sees sealed contents except the audited break-glass role. Recorded as "Decision PK-04" in `docs/design/mvp-architecture-validation.md`.
+- Impacts B-06 (one-time reveal in the contract interface) and D-04/A-10 (per-ADC salt in the hash format); D-04 and D-05 are still open and must stay consistent. No code changed.
+
+## 2026-12-05 - PK-05 refunds and chargebacks
+- Owner decided (recommended options): refunded serials are retired (gap, per D-01), tokens burned with registry entries REVOKED and ADCs voided, platform bears chargeback losses for the MVP with the disputed ADCs frozen, refund order is ledger void then payment refund then asynchronous chain burn, provider fees on refunds borne by the platform. Recorded as "Decision PK-05" in `docs/design/mvp-architecture-validation.md`.
+- Open: consumer-law withdrawal rights (PK-06) and the provider's chargeback process (PK-60); a voided-ADC status must be added to the D-02 state machine when PK-35 is built. No code changed.
+
+## 2026-12-05 - PK-06 legal and compliance scope for pack sales
+- Owner decided: launch market United States, the platform is the seller of record, collectors confirm age and a configurable country/state block list applies at checkout (new board task PK-63), and a lawyer is consulted before production payments (PK-61 stays gated on that sign-off). Recorded as "Decision PK-06" in `docs/design/mvp-architecture-validation.md`, including a table of questions for counsel (chance/sweepstakes law, sales tax, money transmission, digital-asset regulation, consumer rules, disputes) from general knowledge, not legal advice.
+- PK-06 stays open (blocked) until counsel answers. Seller recorded on every transaction (PK-30). No code changed.

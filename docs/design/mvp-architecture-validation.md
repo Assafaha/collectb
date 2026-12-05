@@ -189,6 +189,95 @@ Decisions taken with the recommended option under the owner's standing permissio
 - **Issuance requests (A-05):** `issuance_request` is unique on `(brand_id, requested_by_user_id, idempotency_key)` and stores a SHA-256 fingerprint of template and collector. `IssuanceRequestService.register` inserts with `ON CONFLICT DO NOTHING` then reads, so concurrent retries create one row; the same key with a different payload raises `IdempotencyKeyConflictException`. Its `status` (`RECEIVED`, `ACCEPTED` with an `adc_id`, `REJECTED` with a reason) records how the request was handled; issuance progress stays on the ADC.
 - **Open editions:** `collectible_template.edition_size` stays a positive integer for now; supporting a truly unlimited template is a Catalog change deferred until it is needed. The counter table already allows it.
 
+### Decision PK-01 (2026-12-05): pack slot rule model
+
+**Decided by the owner in chat** (epic E13, packs and primary purchase):
+
+| Question | Decision |
+|---|---|
+| Slot model | **Fixed counts** for the first version: every pack of a definition has the same makeup (e.g. 6 common + 3 uncommon + 1 rare), each slot count drawing from a pool of published templates. The availability check is therefore exact. |
+| Extensibility | The slot rule is an extensible type, so probability slots (e.g. a last slot drawn 85% rare / 12% epic / 3% legendary) can be added later without changing hold, fill or mint. With the no-fallback rule, a probability slot would then need a worst-case availability check. |
+| Duplicates | No duplicate template inside one pack. |
+| Disclosure | The pack makeup (and odds, if probability slots are added later) is shown to collectors before purchase. Whether it is legally required per country is checked in PK-06. |
+
+### Decision PK-02 (2026-12-05): brand commercial terms
+
+**Decided by the owner in chat (all four recommended options).** Terms are part of the brand's contract with the platform, owned by `collectb-brand` (see PK-03) and read by commerce through `BrandCommercialTermsPort.termsAt(brandId, instant)`.
+
+| Field | Decision |
+|---|---|
+| Checkout hold duration | Default **10 minutes**, allowed range 5 to 30 minutes, per brand. Must be longer than the payment flow including 3-D Secure redirects. |
+| Platform fee | **Percentage of gross** per brand. The platform pays the payment provider's fees out of its share. The percentage value comes from the brand contract; no platform-wide number is fixed yet. |
+| Payout | Default **monthly**, with a **minimum payout threshold** and a **14-day reserve** against refunds and chargebacks; all three configurable per brand. Payout currency and threshold amount come from the contract. |
+| Who edits | **Platform admin only.** Brand admins read their own brand's terms and never another brand's. |
+| Versioning | Versioned with effective dates; a sale keeps the terms in force when it was made. **Per brand only**; no per-pack overrides. |
+
+To revisit with PK-60 (real provider fees, payout capabilities) and PK-06 (legal constraints). Payouts stay accrual-only with a mock execution until the production provider (PK-61).
+
+### Decision PK-04 (2026-12-05): sealed pack representation
+
+**Decided by the owner in chat (all four recommended options).** Must stay consistent with D-04 (what is anchored on-chain) and D-05 (custodial wallets, platform-only transfers), both still open.
+
+| Question | Decision |
+|---|---|
+| What exists while sealed | The ADCs, their ownership records and their tokens all exist from payment: owned by the buyer and minted in one batch per pack. A pack record (`pack_status` SEALED/OPENED, in `collectb-adc`) gates visibility until the owner opens it. |
+| On-chain privacy | Tokens are minted with a generic placeholder metadata URI and a **salted** issuance hash (per-ADC secret salt, so the hash cannot be matched against known templates). On open the platform reveals the real metadata and the salt once, then the metadata is frozen. Token ids are global and sequential and do not reveal the template. |
+| Transfer of a sealed pack | The ownership ledger moves all ADCs of the pack to the new owner in one atomic transaction; the on-chain transfers go as one batch, pending until confirmed. Platform custodial wallets only (D-05 recommendation). |
+| Who may see contents | Nobody while sealed: not the owner, brand or operators. Only the audited break-glass role may read the draw record, for disputes. Brands see sales counts only. |
+
+Consequences for other tasks: the contract interface (B-06) needs a one-time reveal that freezes metadata, and the hash format (D-04, A-10) needs a per-ADC salt kept off-chain and out of every sealed-pack API, event, log and export. PK-32 (sealed state and open flow), PK-33 (transfer) and PK-34 (mint batch) build on this.
+
+### Decision PK-05 (2026-12-05): refunds and chargebacks
+
+**Decided by the owner in chat.** Base rule from the pack flow discussion: a refund is allowed only for a **sealed** pack still owned by the **original buyer**; it is a safeguard, never a normal path. After opening or transfer it is not offered.
+
+| Question | Decision |
+|---|---|
+| Serials | **Retired**, leaving a gap in the numbering. Consistent with D-01: a confirmed serial is never reused. |
+| Tokens and ADCs | ADCs voided, registry entries marked `REVOKED`, tokens **burned** on-chain (pending until confirmed). History stays visible on-chain and in the audit log. |
+| Refund order | (1) lock the pack and void the ADCs in the ownership ledger in one atomic transaction (authoritative); (2) refund the payment through `PaymentPort`; (3) burn the tokens asynchronously with reconciliation. The collector never waits for the chain. Every step is idempotent and persisted before the external call. |
+| Provider fees | Borne by the platform (follows PK-02). |
+| Chargebacks | **The platform bears the loss** for the MVP. The ADCs of the disputed sale are frozen; brand payouts are not affected. The draw record and audit trail are kept as dispute evidence. |
+
+Open: whether consumer-law withdrawal rights (PK-06) require refunds that the sealed-only rule would deny, and the chargeback process of the chosen provider (PK-60). Feeds PK-35 (refund safeguard) and PK-41 (payout reversal). The ADC status used for a voided ADC must be added to the D-02 state machine when PK-35 is built.
+
+### Decision PK-06 (2026-12-05): legal and compliance scope for pack sales
+
+**Business decisions by the owner in chat:** launch market **United States**; the **platform is the seller of record** (merchant-of-record style: receipt and tax duties with the platform, brands paid out separately, the seller recorded on every transaction); collectors confirm their **age** and a configurable **country/state block list** is checked at checkout (PK-63); the owner **will consult a lawyer before real money is accepted**. Mock payments stay unrestricted; **PK-61 (production payment adapter) must not go live until counsel signs off this list.**
+
+**Questions for counsel** (drawn from general knowledge, not verified, not legal advice):
+
+| Area | What to ask |
+|---|---|
+| Chance and prize law | Paid packs with random contents of tradable items can be treated as gambling, a lottery or an illegal sweepstakes in some US states when there is payment, chance and a prize of value. Which states need blocking or design changes (guaranteed minimum content, no cash-out, odds disclosure)? Does the deferred resale feature change the answer? |
+| Sales tax | Digital goods are taxed differently by state; as seller of record the platform collects and remits. Which states, and does the payment provider or a tax service handle it? |
+| Money handling | If the platform holds money on behalf of brands, state money-transmitter rules may apply; a provider with built-in split payouts may avoid this (PK-60). Brand onboarding checks (KYC/KYB) and sanctions screening. |
+| Digital assets | Whether tradable ADCs on a public chain raise securities or other regulatory questions, and what custodial wallets imply. |
+| Consumers | State consumer-protection and refund-disclosure rules, advertising of odds, terms of service, privacy, and children's data rules for under-13 or under-18 users. |
+| Disputes | Chargeback handling and record-retention periods (PK-05, PK-60). |
+
+Design consequences already taken: the seller is stored on every transaction (PK-30), age and country/state restrictions are enforced at checkout (PK-63), the pack makeup is shown before purchase (PK-01), and production payments are gated on counsel's sign-off (PK-61). Counsel's answers belong in this section when they exist.
+
+### Decision PK-03 (2026-12-05): module placement for pack purchase
+
+**Decided by the owner in chat after an architect review** (epic E13). Primary pack sales only; marketplace, resale and trading stay deferred. Money is a Commerce responsibility, not Brand's.
+
+| Module | Owns |
+|---|---|
+| `collectb-pack` (new) | `pack_definition`, `pack_slot_rule`, `pack_slot_pool_template`; the same independent-review and MFA lifecycle as templates; the offerability check ("can every slot be filled?") behind a port. Owns no pack instances or serials. |
+| `collectb-commerce` (new) | `purchase_order` (hold with expiry, idempotency key, state), `payment_attempt`, `payment_webhook_event` (dedupe on provider event id), `transaction`, `settlement_record`, append-only `brand_payout_accrual`; the purchase orchestration; `PaymentPort` with the **mock adapter in this module** (the production PSP adapter later in platform-api). |
+| `collectb-adc` (extended) | `pack` and `pack_slot_item` (the hidden contents), pack status HELD/SEALED/OPENED; bulk "reserve N serials across templates" on the D-01 pool; "create ADCs from held reservations". Pool ownership stays with ADC. |
+| `collectb-brand` (extended) | Versioned `brand_commercial_terms` (effective-from, hold duration, fee, payout schedule), exposed through `BrandCommercialTermsPort.termsAt(brandId, instant)`. |
+| `collectb-catalog` | Unchanged. |
+
+Ports: `PackDefinitionPort` and `PackSlotTemplatePolicy` (pack), `PackInventoryPort` hold/release/finalize (commerce, implemented by an ADC-side adapter in platform-api), `PaymentPort` (commerce), `BrandCommercialTermsPort` (brand), `PackSealedOwnershipPolicy` (refund check). **The batch-mint port may live in `collectb-adc` until the blockchain module (B-01) exists, then moves.** Dependencies: commerce uses the others only through ports; adapters in platform-api; no cycles.
+
+Flow: checkout runs in one transaction (idempotency key, offerability, terms, hold that reserves exact serials and draws the hidden contents), then `PaymentPort.authorize`. A confirmed payment (deduplicated by provider event id) finalizes the pack, captures, writes transaction, settlement and accrual and an outbox row requesting one mint batch. Expiry or failure releases the serials and voids the payment. Pack finalization uses the ADC module's internal create-ADC-from-reserved-serial routine, not the A-12 issuance request.
+
+Defaults recommended by the architect and applied unless the owner objects: "no duplicate template per pack" is enforced at definition time and at draw time; cross-module references are foreign keys on UUID columns only, never JPA joins (as in D-02).
+
+Risks to handle in the build tasks: holds tying up scarce serials (expiry sweeper, cap on holds per buyer); webhook versus finalize race (order-row lock and state guards); partial batch-mint failure (rule for the pack's mint status); the order of void, refund and burn after capture is not yet specified (PK-05).
+
 ## History and timeline visibility
 
 - History/Timeline is a read model assembled from ownership records, transactions, blockchain events, marketplace activity, passport versions, registry updates, and audit events. It is never the system of record.
