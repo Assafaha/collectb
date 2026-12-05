@@ -697,3 +697,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 ## 2026-12-05 - CLAUDE.md updated for pack purchase scope
 - Added `collectb-pack` and `collectb-commerce` (both marked planned, E13) to the module table, noted brand's planned commercial terms, and recorded the scope exception: primary pack sales are in scope, resale/listings/trading stay deferred. Done at the owner's go-ahead per PK-03.
+
+## 2026-12-05 - PK-02 brand commercial terms
+- Owner decided (recommended options): hold duration default 10 minutes (range 5-30), platform fee as a percentage of gross with the platform paying provider fees, monthly payouts with a minimum threshold and 14-day reserve, platform-admin-only edits, versioned with effective dates, per brand only. Recorded as "Decision PK-02" in `docs/design/mvp-architecture-validation.md`.
+- Fee percentage, threshold amount and payout currency stay to be set from the brand contract; to revisit with PK-60 and PK-06. No code changed.

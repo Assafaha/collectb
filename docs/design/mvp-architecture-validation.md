@@ -200,6 +200,20 @@ Decisions taken with the recommended option under the owner's standing permissio
 | Duplicates | No duplicate template inside one pack. |
 | Disclosure | The pack makeup (and odds, if probability slots are added later) is shown to collectors before purchase. Whether it is legally required per country is checked in PK-06. |
 
+### Decision PK-02 (2026-12-05): brand commercial terms
+
+**Decided by the owner in chat (all four recommended options).** Terms are part of the brand's contract with the platform, owned by `collectb-brand` (see PK-03) and read by commerce through `BrandCommercialTermsPort.termsAt(brandId, instant)`.
+
+| Field | Decision |
+|---|---|
+| Checkout hold duration | Default **10 minutes**, allowed range 5 to 30 minutes, per brand. Must be longer than the payment flow including 3-D Secure redirects. |
+| Platform fee | **Percentage of gross** per brand. The platform pays the payment provider's fees out of its share. The percentage value comes from the brand contract; no platform-wide number is fixed yet. |
+| Payout | Default **monthly**, with a **minimum payout threshold** and a **14-day reserve** against refunds and chargebacks; all three configurable per brand. Payout currency and threshold amount come from the contract. |
+| Who edits | **Platform admin only.** Brand admins read their own brand's terms and never another brand's. |
+| Versioning | Versioned with effective dates; a sale keeps the terms in force when it was made. **Per brand only**; no per-pack overrides. |
+
+To revisit with PK-60 (real provider fees, payout capabilities) and PK-06 (legal constraints). Payouts stay accrual-only with a mock execution until the production provider (PK-61).
+
 ### Decision PK-03 (2026-12-05): module placement for pack purchase
 
 **Decided by the owner in chat after an architect review** (epic E13). Primary pack sales only; marketplace, resale and trading stay deferred. Money is a Commerce responsibility, not Brand's.
