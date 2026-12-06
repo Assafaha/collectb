@@ -12,7 +12,7 @@
 1. [Design constraints](#design-constraints-from-the-source) · [High-level domain model](#high-level-domain-model) · [Domain terminology](#domain-terminology)
 2. [Brand onboarding](#brand-onboarding-and-approval) · [Blockchain anchoring and passport](#blockchain-anchoring-and-digital-passport-model) · [Lifecycle states](#lifecycle-state-reference) · [History visibility](#history-and-timeline-visibility)
 3. [Authorization requirements](#authorization-requirements-carried-from-the-source) · [Continuity](#platform-continuity-requirements) · [Technology alignment](#technology-stack-alignment)
-4. [Module boundaries](#module-boundaries-and-deployment) · [Sequence flows](#main-sequence-flows)
+4. [Module boundaries](#module-boundaries-and-deployment) · [Sequence flows](#main-sequence-flows) · [Pack purchase (E13)](#pack-purchase-epic-e13)
 5. [Decisions](#decisions-to-close-before-databaseapi-implementation) · [Backlog](#prioritized-mvp-implementation-backlog) · [MVP capability traceability](#mvp-capability-traceability)
 6. [Current implementation gaps](#current-implementation-gaps) · [Implemented behavior notes](#implemented-behavior-notes-identity-and-users)
 
@@ -120,6 +120,7 @@ The source proposes these state progressions (input to decision 2). Template sta
 | Registry entry | `REGISTERED, DISPUTED, REVOKED, SUPERSEDED` | |
 | Digital passport | authenticity `VERIFIED, SUSPICIOUS, DISPUTED, REVOKED, RECOVERED`; status `ACTIVE, LOCKED, ARCHIVED, UNDER_REVIEW` | |
 | Marketplace listing (deferred) | `DRAFT → ACTIVE → RESERVED → SOLD / CANCELLED / EXPIRED` | Listings never become the ownership source of truth. |
+| Pack definition, purchase order, pack instance, mint batch, payout accrual (epic E13, planned) | See "Pack purchase (epic E13)" under the sequence flows | Designed 2026-12-05; not built. |
 
 Source cardinalities worth carrying into schema design: Collection `1→1..*` templates (a collection needs at least one template before issuance, consistent with "collection publication requires a published template"); ADC `1→1` passport, `1→1` registry entry, `1→0..1` token (optional while pending), `1→1..*` ownership records; passport `1→1..*` versions; collector `1→1..*` custodial wallets (see decision 5).
 
@@ -483,6 +484,83 @@ sequenceDiagram
 ```
 
 The detailed transfer policy is not settled by the source document. The sequence therefore assumes a platform-authorized custodial transfer and leaves self-custody, marketplace settlement, reversals, and legal transfer restrictions for explicit policy design. Never change current ownership before authoritative transfer confirmation; make retries idempotent and reconcile ambiguous provider outcomes.
+
+### Pack purchase (epic E13)
+
+Primary sale of sealed packs, designed 2026-12-05. It is **not built yet**; the decisions behind it are the PK-01 to PK-06 sections above, and the board epic E13 (cards PK-00 to PK-63) carries the work. It differs from the source design, where primary issuance is brand-initiated and free (`paymentStatus: NOT_REQUIRED`): here a collector pays, and ADCs are created and minted only after the payment is confirmed. Manual single-ADC issuance (the flow above, A-12) stays as it is.
+
+#### Sell a sealed pack
+
+```mermaid
+sequenceDiagram
+    actor Collector
+    participant API as Platform API
+    participant Commerce as Commerce (orchestration)
+    participant Pack as Pack definitions
+    participant Brand as Brand terms
+    participant ADC as ADC / serial pool
+    participant Pay as PaymentPort (mock first)
+    participant Chain as Blockchain adapter
+    participant DB as PostgreSQL
+    Collector->>API: Checkout pack + idempotency key
+    API->>Commerce: Start purchase (collector, pack definition)
+    Commerce->>Commerce: Check collector eligibility, age and blocked places (PK-63)
+    Commerce->>Pack: Is every slot fillable now? (published, issuable, stock net of holds)
+    Commerce->>Brand: Terms at now (hold duration, fee)
+    Commerce->>ADC: Hold: reserve exact serials (SKIP LOCKED) and draw hidden contents
+    Commerce->>DB: purchase_order HELD with expiry + price snapshot + draw record
+    Commerce->>Pay: Authorize (or create payment)
+    Pay-->>Commerce: Confirmation (webhook or poll), deduplicated by provider event id
+    Commerce->>DB: Order lock, then PAID
+    Commerce->>ADC: Fill: create ADCs on the held serials, ownership to buyer, pack SEALED
+    Commerce->>Pay: Capture (if authorize/capture is supported)
+    Commerce->>DB: transaction, settlement record, payout accrual, outbox row "mint batch requested"
+    Commerce-->>API: Purchase status (confirming)
+    Note over Commerce,Chain: later, from the outbox
+    Commerce->>Chain: One mint batch for the whole pack (placeholder metadata, salted hashes)
+    Chain-->>Commerce: Pending, then confirmed per token (txHash, logIndex)
+    Commerce->>ADC: ADCs ISSUED when their mint is CONFIRMED (D-02)
+```
+
+Rules that hold across the flow:
+
+- **Hold.** The hold reserves exact serials and fixes the hidden contents, so what was checked is what is delivered and a paid pack can always be filled. Expiry (brand terms, default 10 minutes) or a failed payment releases the serials and voids or cancels the payment. A confirmation arriving after expiry is refunded or flagged, never filled from released serials (PK-36).
+- **Idempotency and races.** Checkout is idempotent by key. Payment confirmation and expiry race on the order row: take a row lock and check the state before acting. One confirmed payment fills exactly one pack.
+- **Provider calls.** Persist the intent before every payment or chain call, treat the provider result as pending until confirmed, and drive retries and reconciliation from stored state and the outbox (PK-36, PK-34).
+- **Money.** Integer minor units with currency. The price is snapshotted on the order. The platform is the seller of record and stored on the transaction (PK-06); gross, fee and net follow the brand terms in force at the sale (PK-02).
+- **Sealed.** While `SEALED`, no API, event, log, export or audit view shows the contents; only the audited break-glass role may read the draw record (PK-04).
+
+#### Open, transfer and refund
+
+- **Open (owner only, idempotent).** Reveals the real metadata and the per-ADC salts once, then freezes the metadata (PK-04). Pack `SEALED` → `OPENED`. Recommended: opening requires the mint batch to be confirmed, because the reveal acts on minted tokens; until then the vault shows the pack as "confirming".
+- **Transfer a sealed pack.** An eligible collector, one atomic ownership change for all ADCs, the chain transfers as one batch (PK-04, PK-33). See the open point below about ownership and chain confirmation.
+- **Refund (safeguard).** Only a `SEALED` pack still owned by the original buyer. Order: lock and void in the ledger, refund the payment, burn the tokens asynchronously (PK-05, PK-35).
+
+#### State machines
+
+| Object | Allowed transitions | Triggered by |
+|---|---|---|
+| Pack definition | `DRAFT → READY_FOR_REVIEW → APPROVED → PUBLISHED → RETIRED` (+ `CHANGES_REQUESTED`) | Same independent-review and MFA rules as templates; published content immutable (PK-11) |
+| Purchase order (hold) | (new) → `HELD` | Checkout command |
+| | `HELD → PAYMENT_PENDING → PAID → FULFILLED` | Payment submission, confirmed payment, pack filled |
+| | `HELD` / `PAYMENT_PENDING → EXPIRED` | Hold timeout (serials released) |
+| | `HELD` / `PAYMENT_PENDING → FAILED` / `CANCELLED` | Payment failure, collector cancel (serials released) |
+| | `FULFILLED → REFUND_PENDING → REFUNDED` | Refund safeguard (PK-35) |
+| Payment attempt | `CREATED → AUTHORIZED → CAPTURED`; `→ VOIDED` / `FAILED` / `REFUNDED` | `PaymentPort` events; authorize/capture only if the provider supports it |
+| Pack instance (ADC module) | `HELD → SEALED → OPENED`; `HELD → RELEASED`; `SEALED → VOIDED` | Hold, fill, owner open, hold expiry, refund |
+| Edition serial | `FREE → RESERVED` (hold) `→ CONFIRMED` (ADC `ISSUED`); `RESERVED → FREE` (hold released) | D-01 pool; a refunded serial after the mint was submitted becomes `RETIRED` (PK-05) |
+| Mint batch | `PENDING → SUBMITTED → CONFIRMED` / `FAILED`; `FAILED → SUBMITTED` (retry the whole batch) | Outbox, then blockchain reconciliation; each ADC's own `mint_status` follows (D-02) |
+| Brand payout accrual | `ACCRUED → AVAILABLE` (after the reserve period) `→ PAID`; `→ REVERSED` on refund | Commerce, payout run (mock until PK-61) |
+
+#### Points to settle (found while writing this section)
+
+1. **Ownership versus chain confirmation on a sealed-pack transfer. Settled by the owner (2026-12-06).** PK-04 chose one atomic ledger change with the chain transfers pending, which conflicts with the transfer flow above ("never change current ownership before authoritative confirmation"). Decision: **ledger first, chain follows.** With platform custodial wallets the ledger is the authority and the chain only proof (D-05 option A), so ownership of a sealed pack moves at once and the platform shows the pack as "confirming" until the batch transfer is confirmed. A failed or ambiguous chain transfer is retried and reconciled; it never rolls ownership back silently. A sealed pack **may be transferred while its mint batch is still pending**: the chain transfer is queued behind the mint and reconciliation handles the order. This applies to sealed-pack transfer (PK-33); the single-ADC transfer flow above keeps its confirm-first rule until its own policy is set, and D-05 should state the exception.
+2. **Hold reserves serials before the ADC rows exist.** D-01 reserves a serial in the transaction that creates the ADC. A hold reserves it earlier, so `edition_serial` needs a reference to the holder (hold or pack) and the ADC rows are created on the held serials at fill. Schema impact on the ADC module (A-02 changelog, A-04 service).
+3. **`RETIRED` serial status. Settled by the owner (2026-12-06).** PK-05 retires refunded serials, so the `edition_serial` status CHECK needs `RETIRED`. Decision: a serial is **retired once its mint was submitted** (a token may exist on-chain); a refund **before** submission is an ordinary D-01 cancellation and returns the serial to the pool. Schema change for the ADC module (A-02 changelog, A-04 service).
+4. **ADC states during the sale.** Until the mint batch is confirmed the ADCs stay `PENDING_ISSUANCE` (D-02: `ISSUED` only on a confirmed mint), though the buyer already owns the sealed pack. A refund while the mint is `SUBMITTED` must wait for confirmation or failure, because D-02 allows cancelling only when the mint is `NOT_SUBMITTED` or `FAILED`; after `ISSUED` the voided ADC uses `asset_status` `BURNED` (PK-05).
+5. **Mint batch versus per-ADC records.** One batch row, with each ADC keeping its own `mint_status` (D-02); the batch status is derived. PK-34 must also generalize B-04's per-ADC mint intent.
+
+Source design (platform-design-and-tech-stack.md) mismatches to record in Appendix C style: its `Transaction` type `PRIMARY_ISSUANCE` and `SettlementRecord` `NOT_REQUIRED` example describe a free brand-initiated issuance; the Trading Service that coordinates purchase and settlement is here the primary-sale part of `collectb-commerce` (PK-03); packs, holds, sealed packs and brand commercial terms do not appear in the source at all.
 
 ## Decisions to close before database/API implementation
 
