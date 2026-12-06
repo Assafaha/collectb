@@ -26,6 +26,7 @@ Maven multi-module modular monolith (`pom.xml` is the reactor; Spring Boot 4.1, 
 | `collectb-commerce` (planned, E13) | Checkout holds (purchase orders), payments, transactions, settlement and the brand payout ledger, purchase orchestration, `PaymentPort` with the mock adapter. Money lives here, not in Brand |
 | `collectb-platform-api` | The Spring Boot app: composes modules, cross-context endpoints (`users`, `brandportal`, `admin`), adapters (e.g. `catalog/BrandCatalogPolicyAdapter`), **all Liquibase changelogs**, config, and **all integration tests** |
 | `collectb-admin-portal` | Angular 22 SPA (PrimeNG, AG Grid, angular-oauth2-oidc, Vitest). Separate deployment; talks only to Platform API |
+| `collectb-collector-portal` | Next.js 16 app (React 19, oidc-client-ts, Vitest), the public landing and collector surface (D-12, R-05). Own OAuth client `collectb-collector`; separate deployment; talks only to Platform API. Not a Maven module; read its `AGENTS.md` before changing it |
 
 Module package convention: `com.example.collectb.<context>.{entity,model,repository,service,web,security,config}`.
 
@@ -63,6 +64,16 @@ npm start          # ng serve on http://127.0.0.1:3000 (port fixed in angular.js
 npx ng test --watch=false
 npm run build      # production build — run it to verify frontend changes
 npm run e2e        # Playwright browser tests against the running stack (scripts/dev.ps1); see e2e/README.md; needs E2E_PASSWORD in the gitignored e2e/.env.local
+```
+
+Collector portal (run inside `collectb-collector-portal/`; details and redirect URIs in its `README.md`):
+
+```bash
+npm install
+npm run dev        # next dev on http://127.0.0.1:3001 (must match the collectb-collector redirect URIs in Oauth2ClientSeeder)
+npm test           # Vitest
+npm run lint
+npm run build      # production build — run it to verify frontend changes
 ```
 
 ## Architectural invariants (do not break without an explicit user decision)

@@ -1,0 +1,38 @@
+# Collectb collector portal
+
+Next.js 16 (App Router) app: the public landing page and, behind login, the collector surface
+(D-12). Talks only to the Platform API.
+
+```bash
+npm install
+npm run dev      # http://127.0.0.1:3001 (port fixed; must match the redirect URIs below)
+npm test         # Vitest
+npm run lint
+npm run build
+```
+
+The whole stack starts with `powershell -File scripts/dev.ps1` (collector portal on :3001).
+
+## Sign-in
+
+Authorization Code + PKCE against the shared authorization server, as a public client with no
+secret. Every auth endpoint is a path on this app's own origin, proxied to the API by the
+rewrites in `next.config.ts` (`/api`, `/oauth2`, `/login`, `/logout`, `/.well-known`), so no CORS
+setup is needed. Because of that proxy this app must not define routes named `/login` or `/logout`;
+it uses `/sign-in`.
+
+OAuth client `collectb-collector` (seeded by `Oauth2ClientSeeder`):
+
+| Setting | Value |
+|---|---|
+| Redirect URIs | `http://127.0.0.1:3001/callback`, `http://localhost:3001/callback` |
+| Post-logout redirect URIs | `http://127.0.0.1:3001/`, `http://localhost:3001/` |
+| Scopes | `openid collectb.read collectb.write` |
+
+A new environment needs its own URIs added in the seeder. After sign-in, `/api/v1/me` roles decide
+the portal: brand-only users go to the brand portal (`NEXT_PUBLIC_BRAND_PORTAL_URL`), users with
+both kinds of role choose once and the choice is remembered.
+
+Environment (all optional in development): `NEXT_PUBLIC_ISSUER` (default `http://localhost:8080`),
+`NEXT_PUBLIC_BRAND_PORTAL_URL` (default `http://127.0.0.1:3000`), `PLATFORM_API_URL` (rewrite
+target, default `http://localhost:8080`).
