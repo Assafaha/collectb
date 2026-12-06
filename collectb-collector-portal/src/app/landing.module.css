@@ -1,0 +1,30 @@
+.header {
+  padding: var(--space-6) 0;
+}
+
+.logo {
+  font-weight: 800;
+  font-size: var(--text-lg);
+  letter-spacing: 0.02em;
+}
+
+.hero {
+  padding: var(--space-12) 0 var(--space-8);
+}
+
+.hero h1 {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-hero);
+  line-height: 1.1;
+}
+
+.paths {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  padding-bottom: var(--space-12);
+}
+
+.paths h2 {
+  margin-top: 0;
+}

@@ -1,0 +1,13 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import Landing from "./page";
+
+describe("Landing", () => {
+  it("renders without login and links to sign-in and the brand portal", () => {
+    render(<Landing />);
+
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /sign in to collect/i })).toHaveAttribute("href", "/sign-in");
+    expect(screen.getByRole("link", { name: /brand portal/i })).toHaveAttribute("href");
+  });
+});

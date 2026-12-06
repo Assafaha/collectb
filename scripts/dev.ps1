@@ -44,6 +44,8 @@ $PortalDir = Join-Path $Root 'collectb-admin-portal'
 $LogDir = Join-Path $Root 'collectb-platform-api\target\dev-logs'
 $ApiPort = 8080
 $PortalPort = 3000
+$CollectorDir = Join-Path $Root 'collectb-collector-portal'
+$CollectorPort = 3001
 $MinioContainer = 'collectb-minio'
 $Bucket = 'collectb-dev-media'
 
@@ -172,18 +174,19 @@ function Start-Api {
 }
 
 function Start-Portal {
-	if (Test-PortOpen '127.0.0.1' $PortalPort) { Write-Host "Portal already answers on :$PortalPort - leaving it running"; return }
-	if (-not (Test-Path (Join-Path $PortalDir 'node_modules'))) {
-		Write-Step 'Installing portal dependencies (npm install)'
-		Push-Location $PortalDir
+	param([string]$Dir = $PortalDir, [int]$Port = $PortalPort, [string]$Name = 'portal', [string]$NpmScript = 'start')
+	if (Test-PortOpen '127.0.0.1' $Port) { Write-Host "The $Name already answers on :$Port - leaving it running"; return }
+	if (-not (Test-Path (Join-Path $Dir 'node_modules'))) {
+		Write-Step "Installing $Name dependencies (npm install)"
+		Push-Location $Dir
 		try { npm install; if ($LASTEXITCODE -ne 0) { throw 'npm install failed' } } finally { Pop-Location }
 	}
 	New-Item -ItemType Directory -Force $LogDir | Out-Null
-	$log = Join-Path $LogDir 'portal.log'
-	Write-Step "Starting the portal on :$PortalPort"
-	Start-Process -FilePath 'cmd.exe' -WorkingDirectory $PortalDir -WindowStyle Hidden `
-		-ArgumentList '/c', "npm start > `"$log`" 2>&1" | Out-Null
-	Wait-Until { Test-PortOpen '127.0.0.1' $PortalPort } 180 'the portal'
+	$log = Join-Path $LogDir ($Name -replace ' ', '-') + '.log'
+	Write-Step "Starting the $Name on :$Port"
+	Start-Process -FilePath 'cmd.exe' -WorkingDirectory $Dir -WindowStyle Hidden `
+		-ArgumentList '/c', "npm run $NpmScript > `"$log`" 2>&1" | Out-Null
+	Wait-Until { Test-PortOpen '127.0.0.1' $Port } 180 "the $Name"
 }
 
 switch ($Action) {
@@ -193,14 +196,17 @@ switch ($Action) {
 		Initialize-Build
 		Start-Api
 		Start-Portal
+		Start-Portal -Dir $CollectorDir -Port $CollectorPort -Name 'collector portal' -NpmScript 'dev'
 		Write-Host ''
-		Write-Host "Portal  http://127.0.0.1:$PortalPort" -ForegroundColor Green
+		Write-Host "Portal     http://127.0.0.1:$PortalPort" -ForegroundColor Green
+		Write-Host "Collector  http://127.0.0.1:$CollectorPort" -ForegroundColor Green
 		Write-Host "API     http://localhost:$ApiPort"
 		Write-Host "Logs    $LogDir"
 		Write-Host 'Dev users: docs/dev-seed-data.md. Stop with: .\scripts\dev.ps1 -Action stop'
 		if (-not $NoBrowser) { Start-Process "http://127.0.0.1:$PortalPort" }
 	}
 	'stop' {
+		Stop-Port $CollectorPort 'collector portal'
 		Stop-Port $PortalPort 'portal'
 		Stop-Port $ApiPort 'API'
 		if ($WithContainers) {
@@ -210,7 +216,7 @@ switch ($Action) {
 	}
 	'status' {
 		docker ps -a --filter 'name=collectb' --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
-		foreach ($entry in @(@('API', $ApiPort), @('Portal', $PortalPort))) {
+		foreach ($entry in @(@('API', $ApiPort), @('Portal', $PortalPort), @('Collector', $CollectorPort))) {
 			$owner = Get-ListenerPid $entry[1]
 			if ($owner) { Write-Host "$($entry[0]): listening on :$($entry[1]) (pid $owner)" } else { Write-Host "$($entry[0]): not running" }
 		}
