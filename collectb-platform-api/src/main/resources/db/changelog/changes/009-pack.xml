@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- Pack context (collectb-pack), decisions PK-01 and PK-03. A slot draws a fixed number of cards from its own
+	     explicit pool of templates; rarity is an optional label on the slot. References to other contexts' tables are
+	     foreign keys on UUID columns; Java code never joins across modules. Money is integer minor units plus an ISO
+	     4217 code. VARCHAR + CHECK; keep in sync with com.example.collectb.pack.model. -->
+
+	<changeSet id="009-01-pack" author="claude">
+		<sql>
+			CREATE TABLE pack_definition (
+				pack_definition_id UUID NOT NULL DEFAULT gen_random_uuid() CONSTRAINT pk_pack_definition PRIMARY KEY,
+				brand_id UUID NOT NULL CONSTRAINT fk_pack_definition_brand REFERENCES brand (brand_id) ON DELETE RESTRICT,
+				name VARCHAR(200) NOT NULL,
+				price_minor BIGINT NOT NULL,
+				currency VARCHAR(3) NOT NULL,
+				sale_starts_at TIMESTAMPTZ,
+				sale_ends_at TIMESTAMPTZ,
+				status VARCHAR(30) NOT NULL DEFAULT 'DRAFT',
+				created_by_user_id UUID NOT NULL CONSTRAINT fk_pack_definition_created_by REFERENCES platform_user (user_id) ON DELETE RESTRICT,
+				updated_by_user_id UUID NOT NULL CONSTRAINT fk_pack_definition_updated_by REFERENCES platform_user (user_id) ON DELETE RESTRICT,
+				approved_by_user_id UUID CONSTRAINT fk_pack_definition_approved_by REFERENCES platform_user (user_id) ON DELETE RESTRICT,
+				approved_at TIMESTAMPTZ,
+				published_by_user_id UUID CONSTRAINT fk_pack_definition_published_by REFERENCES platform_user (user_id) ON DELETE RESTRICT,
+				published_at TIMESTAMPTZ,
+				review_comment TEXT,
+				version BIGINT NOT NULL DEFAULT 0,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT ck_pack_definition_status CHECK (status IN
+					('DRAFT', 'READY_FOR_REVIEW', 'CHANGES_REQUESTED', 'APPROVED', 'PUBLISHED', 'RETIRED')),
+				CONSTRAINT ck_pack_definition_name CHECK (length(btrim(name)) > 0),
+				CONSTRAINT ck_pack_definition_price CHECK (price_minor > 0),
+				CONSTRAINT ck_pack_definition_currency CHECK (currency ~ '^[A-Z]{3}$'),
+				CONSTRAINT ck_pack_definition_sale_window CHECK (sale_starts_at IS NULL OR sale_ends_at IS NULL
+					OR sale_ends_at > sale_starts_at),
+				CONSTRAINT ck_pack_definition_approval_pair CHECK ((approved_by_user_id IS NULL) = (approved_at IS NULL)),
+				CONSTRAINT ck_pack_definition_publish_pair CHECK ((published_by_user_id IS NULL) = (published_at IS NULL)),
+				CONSTRAINT ck_pack_definition_approved CHECK
+					((status IN ('APPROVED', 'PUBLISHED', 'RETIRED')) = (approved_by_user_id IS NOT NULL)),
+				CONSTRAINT ck_pack_definition_published CHECK
+					((status IN ('PUBLISHED', 'RETIRED')) = (published_by_user_id IS NOT NULL)),
+				-- Backstop for independent review; the "last editor may not approve" half belongs to the service.
+				CONSTRAINT ck_pack_definition_independent_approval CHECK
+					(approved_by_user_id IS NULL OR approved_by_user_id &lt;&gt; created_by_user_id)
+			);
+			CREATE INDEX ix_pack_definition_brand_status ON pack_definition (brand_id, status);
+
+			CREATE TABLE pack_slot (
+				pack_slot_id UUID NOT NULL DEFAULT gen_random_uuid() CONSTRAINT pk_pack_slot PRIMARY KEY,
+				pack_definition_id UUID NOT NULL CONSTRAINT fk_pack_slot_definition
+					REFERENCES pack_definition (pack_definition_id) ON DELETE CASCADE,
+				slot_type VARCHAR(20) NOT NULL DEFAULT 'FIXED_COUNT',
+				rarity VARCHAR(50),
+				item_count INTEGER NOT NULL,
+				slot_order INTEGER NOT NULL,
+				CONSTRAINT uq_pack_slot_order UNIQUE (pack_definition_id, slot_order),
+				-- Target of the composite foreign key below.
+				CONSTRAINT uq_pack_slot_definition UNIQUE (pack_slot_id, pack_definition_id),
+				CONSTRAINT ck_pack_slot_type CHECK (slot_type IN ('FIXED_COUNT')),
+				CONSTRAINT ck_pack_slot_item_count CHECK (item_count > 0),
+				CONSTRAINT ck_pack_slot_order CHECK (slot_order > 0),
+				CONSTRAINT ck_pack_slot_rarity CHECK (rarity IS NULL OR length(btrim(rarity)) > 0)
+			);
+
+			CREATE TABLE pack_slot_template (
+				pack_slot_template_id UUID NOT NULL DEFAULT gen_random_uuid() CONSTRAINT pk_pack_slot_template PRIMARY KEY,
+				-- Repeated from the slot so one template can be unique across the whole pack.
+				pack_definition_id UUID NOT NULL,
+				pack_slot_id UUID NOT NULL,
+				template_id UUID NOT NULL CONSTRAINT fk_pack_slot_template_template
+					REFERENCES collectible_template (template_id) ON DELETE RESTRICT,
+				CONSTRAINT uq_pack_slot_template_per_pack UNIQUE (pack_definition_id, template_id),
+				CONSTRAINT fk_pack_slot_template_slot FOREIGN KEY (pack_slot_id, pack_definition_id)
+					REFERENCES pack_slot (pack_slot_id, pack_definition_id) ON DELETE CASCADE
+			);
+			CREATE INDEX ix_pack_slot_template_slot ON pack_slot_template (pack_slot_id);
+			CREATE INDEX ix_pack_slot_template_template ON pack_slot_template (template_id);
+		</sql>
+		<rollback>
+			DROP TABLE pack_slot_template;
+			DROP TABLE pack_slot;
+			DROP TABLE pack_definition;
+		</rollback>
+	</changeSet>
+
+</databaseChangeLog>
