@@ -747,6 +747,12 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - After the login form the API redirected to the saved `/oauth2/authorize` request with the host it had seen (`localhost:8080`), which behind the collector portal on `127.0.0.1:3001` has no session cookie. `SameOriginRedirectStrategy` now sends path and query only; chosen over trusting `X-Forwarded-*` headers, which would need a trusted-proxy setup. `jakarta.servlet-api` added to Identity as `provided`.
 - Verified: full backend suite (241 tests; one earlier run died in a JDK 27 VM crash), and in the browser one password entry on both portals. Security review: no open redirect or session issue. Follow-up suggested: a unique index on `lower(email)` to back the R-07 lookup.
 
+## 2026-12-08 - Q-02 design-doc inconsistencies settled
+
+- All 12 items in Appendix C of the design doc are now marked: 11 resolved from the code and recorded decisions (D-02 among them), and "who may issue" deferred to D-06.
+- The body of the design doc and of the `.docx` was updated to match (ADC state fields, collection states, upper-case permission keys, eligibility checked before ADC creation, Java 27, post-MVP store uses). No code changed.
+- Verified: every scripted edit matched in both files and the `.docx` XML parses; the `.docx` was not opened in Word.
+
 ## 2026-12-08 - PK-10 pack definition schema and entities
 
 - New module `collectb-pack` with `pack_definition`, `pack_slot` and `pack_slot_template` (`009-pack.xml`), entities and repositories. Money is integer minor units plus an ISO currency; templates and brands are referenced by id only. No services or API yet (PK-11, PK-12).
