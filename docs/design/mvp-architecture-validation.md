@@ -657,3 +657,9 @@ Behavior of the already-built user-administration screens and APIs, kept here so
 - The Users detail API allows authenticated self-view and platform identity administrator access to all of that user's active assignments and derived permissions. When a Brand Admin views another user, the user must have an active assignment in a managed Brand, and both assignments and derived permissions are limited to managed Brand scopes. Identity editing and the global role catalog remain restricted to `PLATFORM_IDENTITY:MANAGE`; Brand Admin grant/revoke controls use the existing Brand-scoped endpoints and assignable-role catalog.
 - The Users list returns one row per visible user for both platform identity administrators and Brand Admins, regardless of the number of roles or Brands. The Roles column summarizes visible assignments with their Brand names; individual assignments and revocation controls are available in Details. Brand Admin summaries never include assignments outside their managed Brands.
 - Both Brand detail screens also group the Users with access grid by user ID, summarizing roles while retaining per-role revoke actions. Their underlying Brand-scoped APIs continue returning individual assignments so mutations retain precise scope and assignment identity.
+
+## Implemented behavior notes (public catalog, R-13)
+
+- Anonymous reads live under `/api/v1/catalog/**` and are composed in Platform API: Catalog (`PublishedCatalogService`) returns only published, released content; Brand (`ActiveBrandDirectory`) returns only active brands. Do not add non-public reads under this prefix: every GET there is open.
+- Artwork is reachable only through a visible template; no route accepts a media asset id or object key.
+- Before public launch: signed CloudFront URLs (delivery URLs are currently permanent there), a rate limit at the edge, and a decision on whether uploaded file names may appear in delivery URLs.
