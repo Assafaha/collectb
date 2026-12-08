@@ -2,7 +2,7 @@
 
 > **Main design document.** This restructured edition replaces the earlier flat version, which is kept unchanged as [platform-design-and-tech-stack-old.md](platform-design-and-tech-stack-old.md) and `Collectable Platform Design & Tech Stack (old).docx`. All technical content is preserved; it is regrouped so a reader can go from *what and why* → *domain* → *services* → *flows* → *access control* → *technology* → *continuity* → *delivery*. Conversational leftovers were removed, the field-level domain tables that the earlier Markdown conversion dropped were restored, and inconsistencies found while reorganizing are listed in [Appendix C](#appendix-c-editorial-notes-and-open-inconsistencies) rather than silently resolved.
 >
-> **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree (for example Java 21 here vs. Java 27 in the build), the code reflects later decisions.
+> **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 
 ## Contents
 
@@ -208,12 +208,12 @@ The recommended model is to keep the current Digital Passport as the collector-f
 
 ### 2.8 Lifecycle state reference
 
-The source proposes these state progressions. They are a starting vocabulary, not a closed contract; see [Appendix C](#appendix-c-editorial-notes-and-open-inconsistencies) for naming conflicts that must be settled before schemas are written.
+The source proposes these state progressions. They are a starting vocabulary, not a closed contract; see [Appendix C](#appendix-c-editorial-notes-and-open-inconsistencies) for how the naming conflicts were settled.
 
 | Object | Proposed states |
 |---|---|
 | Collectible Template | `DRAFT` → `READY_FOR_REVIEW` → `APPROVED` → `PUBLISHED` → `RETIRED` |
-| ADC | `CREATED` → `PENDING_MINT` → `MINTED` → `ASSIGNED` → `FROZEN` → `RECOVERED` / `BURNED` |
+| ADC | Three separate fields. `issuance_status`: `PENDING_ISSUANCE` → `ISSUED`, `ISSUANCE_FAILED` or `CANCELLED`. `mint_status`: `NOT_SUBMITTED` → `SUBMITTED` → `CONFIRMED` or `FAILED`. `asset_status`: `ACTIVE` ↔ `FROZEN` → `REVOKED` / `BURNED` |
 | Blockchain Token | `PENDING` → `MINTED` → `TRANSFER_PENDING` → `TRANSFERRED` → `FROZEN` → `RECOVERED` |
 | Marketplace Listing (deferred) | `DRAFT` → `ACTIVE` → `RESERVED` → `SOLD` / `CANCELLED` / `EXPIRED` |
 | Ownership Record | `ACTIVE` → `TRANSFER_PENDING` → `TRANSFERRED` → `REVOKED` / `RECOVERED` |
@@ -303,7 +303,7 @@ The platform intentionally separates BrandApplication from Brand. The BrandAppli
 | collectionId | Unique identifier for the brand release, set, season, campaign, or product drop. |
 | brandId | Reference to the owning brand or publisher. |
 | name | Collector-facing collection name displayed in catalog and Vault experiences. |
-| releaseStatus | Lifecycle state such as DRAFT, REVIEW, PUBLISHED, PAUSED, or RETIRED. |
+| releaseStatus | Lifecycle state: DRAFT, READY_FOR_REVIEW, CHANGES_REQUESTED, APPROVED, PUBLISHED, or RETIRED (the same states as templates). |
 | releaseWindow | Start and end dates that define when the collection can be issued, sold, or promoted. |
 
 #### Collectible Template
@@ -336,8 +336,8 @@ Design note: media checksums should prove the integrity of files only. Metadata,
 | adcId | Stable internal identifier for the issued authenticated digital collectible. |
 | templateId | Template from which the ADC was issued. |
 | serialNumber | Unique edition number within the template supply. |
-| assetStatus | Business lifecycle state such as CREATED, ASSIGNED, FROZEN, RECOVERED, or BURNED. |
-| mintStatus | Blockchain registration state such as NOT_REQUESTED, PENDING_MINT, MINTED, or FAILED. |
+| assetStatus | Two separate fields: issuance_status (PENDING_ISSUANCE, ISSUED, ISSUANCE_FAILED, CANCELLED) and asset_status (ACTIVE, FROZEN, REVOKED, BURNED). |
+| mintStatus | Blockchain registration state: NOT_SUBMITTED, SUBMITTED, CONFIRMED, or FAILED. |
 | passportId / registryEntryId / tokenRefId | References connecting the ADC to its passport, official registry record, and optional blockchain proof. |
 
 #### Collector
@@ -597,8 +597,8 @@ This sequence describes how a licensed brand issues an Authenticated Digital Col
 | 1 | Brand Portal → API Gateway | The brand submits an ADC issuance request for a specific collectible template, target collector, and optional edition parameters. |
 | 2 | API Gateway → Brand Service | The platform authenticates the brand user and validates that the brand is authorized to mint collectibles for the selected collection. |
 | 3 | Brand Service → Catalog Service | The platform validates the collectible template, edition supply rules, metadata completeness, and publishing status. |
-| 4 | Catalog Service → ADC Service | The platform requests creation of a new ADC in a pending issuance state. |
-| 5 | ADC Service → Collector Service | The platform validates that the target collector exists, is active, and is eligible to receive the collectible. |
+| 4 | Catalog Service → Collector Service | The platform validates that the target collector exists, is active, and is eligible to receive the collectible. |
+| 5 | Collector Service → ADC Service | The platform creates a new ADC in a pending issuance state, re-checking eligibility inside the same transaction. |
 | 6 | ADC Service → Custody Service | The platform resolves the target collector’s custodial wallet or creates one if the collector does not yet have an active wallet. |
 | 7 | ADC Service → Blockchain Service | The platform sends a blockchain proof registration command containing the ADC ID, initial passport snapshot URI, initial passport snapshot hash, destination custodial wallet, and idempotency key. |
 | 8 | Blockchain Service → Smart Contract | The blockchain service submits the ERC-721 registration transaction to the configured blockchain network, such as Polygon. |
@@ -616,9 +616,9 @@ API Gateway → Brand Service: authenticate and authorize brand
 
 Brand Service → Catalog Service: validate template, edition, metadata, and publishing rules
 
-Catalog Service → ADC Service: create ADC as PENDING_ISSUANCE
+Catalog Service → Collector Service: validate target collector eligibility
 
-ADC Service → Collector Service: validate target collector eligibility
+Collector Service → ADC Service: create ADC as PENDING_ISSUANCE, re-checking eligibility in the same transaction
 
 ADC Service → Custody Service: resolve collector custodial wallet
 
@@ -775,50 +775,50 @@ The BRAND_EDITOR role prepares and maintains collections, collectible templates,
 
 | Permission Key | Allowed Operation |
 |---|---|
-| collection:read | View collections belonging to the assigned Brand. |
-| collection:create | Create a collection in DRAFT state. |
-| collection:update | Edit collection details while the collection is in DRAFT or CHANGES_REQUESTED. |
-| collection:delete | Delete a draft collection only when it has no issued ADCs and has not been submitted for review. |
-| collection:submit_for_review | Submit a completed collection for approval. |
-| collection:withdraw_from_review | Return a submitted collection to DRAFT before review is completed. |
-| collectible_template:read | View collectible templates within the assigned Brand. |
-| collectible_template:create | Create a template under a Brand-owned collection. |
-| collectible_template:update | Edit a template in DRAFT or CHANGES_REQUESTED state. |
-| collectible_template:delete | Delete a draft template that has not produced any ADCs. |
-| collectible_template:clone | Create a new draft template from an existing Brand template. |
-| collectible_template:submit_for_review | Submit a completed template for approval. |
-| collectible_template:withdraw_from_review | Return a submitted template to DRAFT before approval. |
-| collectible_template:view_validation_results | View schema, metadata, supply, and media validation results. |
+| COLLECTION:READ | View collections belonging to the assigned Brand. |
+| COLLECTION:CREATE | Create a collection in DRAFT state. |
+| COLLECTION:UPDATE | Edit collection details while the collection is in DRAFT or CHANGES_REQUESTED. |
+| COLLECTION:DELETE | Delete a draft collection only when it has no issued ADCs and has not been submitted for review. |
+| COLLECTION:SUBMIT_FOR_REVIEW | Submit a completed collection for approval. |
+| COLLECTION:WITHDRAW_FROM_REVIEW | Return a submitted collection to DRAFT before review is completed. |
+| TEMPLATE:READ | View collectible templates within the assigned Brand. |
+| TEMPLATE:CREATE | Create a template under a Brand-owned collection. |
+| TEMPLATE:UPDATE | Edit a template in DRAFT or CHANGES_REQUESTED state. |
+| TEMPLATE:DELETE | Delete a draft template that has not produced any ADCs. |
+| TEMPLATE:CLONE | Create a new draft template from an existing Brand template. |
+| TEMPLATE:SUBMIT_FOR_REVIEW | Submit a completed template for approval. |
+| TEMPLATE:WITHDRAW_FROM_REVIEW | Return a submitted template to DRAFT before approval. |
+| TEMPLATE:VIEW_VALIDATION_RESULTS | View schema, metadata, supply, and media validation results. |
 
 **Brand Editor — Metadata, Media, Review, and Reporting Permissions**
 
 | Permission Key | Allowed Operation |
 |---|---|
-| collectible_metadata:read | View template metadata and metadata versions. |
-| collectible_metadata:create | Create metadata for a draft template. |
-| collectible_metadata:update | Modify metadata before template approval. |
-| collectible_metadata:validate | Run metadata-schema and business-rule validation. |
-| collectible_trait:manage | Add, edit, reorder, or remove traits on a draft template. |
+| COLLECTIBLE_METADATA:READ | View template metadata and metadata versions. |
+| COLLECTIBLE_METADATA:CREATE | Create metadata for a draft template. |
+| COLLECTIBLE_METADATA:UPDATE | Modify metadata before template approval. |
+| COLLECTIBLE_METADATA:VALIDATE | Run metadata-schema and business-rule validation. |
+| COLLECTIBLE_TRAIT:MANAGE | Add, edit, reorder, or remove traits on a draft template. |
 | rarity:assign | Assign an allowed rarity classification to a draft template. |
-| edition_size:propose | Define or change the proposed edition size before approval; this does not authorize approval or post-approval increases. |
-| media_asset:read | View Brand media assets. |
-| media_asset:upload | Upload artwork, images, video, animation, audio, thumbnails, or 3D assets. |
-| media_asset:update_metadata | Edit media title, description, type, usage, and accessibility metadata. |
-| media_asset:replace | Replace media attached to a DRAFT or CHANGES_REQUESTED template. |
-| media_asset:delete | Delete an unused asset not referenced by an approved or issued collectible. |
-| media_asset:attach / media_asset:detach | Add or remove media references on draft collections or templates. |
-| media_asset:view_validation_results | View file-integrity, format, size, malware-scan, and processing results. |
-| review_status:read | View submission, review, approval, and rejection status. |
-| review_comment:read / review_comment:create | View reviewer comments and add responses or clarifications. |
-| change_request:resolve | Update content and mark requested changes as addressed. |
-| content_preview:read | Preview how a collection or template will appear to collectors. |
-| catalog_report:read | View catalog completeness and validation reports for the assigned Brand. |
-| issuance_summary:read | View aggregate issuance counts for Brand templates. |
-| audit_event:read_own_actions | View audit events generated by the editor’s own actions. |
+| EDITION_SIZE:PROPOSE | Define or change the proposed edition size before approval; this does not authorize approval or post-approval increases. |
+| MEDIA_ASSET:READ | View Brand media assets. |
+| MEDIA_ASSET:UPLOAD | Upload artwork, images, video, animation, audio, thumbnails, or 3D assets. |
+| MEDIA_ASSET:UPDATE_METADATA | Edit media title, description, type, usage, and accessibility metadata. |
+| MEDIA_ASSET:REPLACE | Replace media attached to a DRAFT or CHANGES_REQUESTED template. |
+| MEDIA_ASSET:DELETE | Delete an unused asset not referenced by an approved or issued collectible. |
+| MEDIA_ASSET:ATTACH / MEDIA_ASSET:DETACH | Add or remove media references on draft collections or templates. |
+| MEDIA_ASSET:VIEW_VALIDATION_RESULTS | View file-integrity, format, size, malware-scan, and processing results. |
+| REVIEW_STATUS:READ | View submission, review, approval, and rejection status. |
+| REVIEW_COMMENT:READ / REVIEW_COMMENT:CREATE | View reviewer comments and add responses or clarifications. |
+| CHANGE_REQUEST:RESOLVE | Update content and mark requested changes as addressed. |
+| CONTENT_PREVIEW:READ | Preview how a collection or template will appear to collectors. |
+| CATALOG_REPORT:READ | View catalog completeness and validation reports for the assigned Brand. |
+| ISSUANCE_SUMMARY:READ | View aggregate issuance counts for Brand templates. |
+| AUDIT_EVENT:READ_OWN_ACTIONS | View audit events generated by the editor’s own actions. |
 
 #### Explicitly Excluded Permissions
 
-The BRAND_EDITOR role must not include: collection:approve, collection:publish, collection:retire, collectible_template:approve, collectible_template:publish, collectible_template:retire, edition_size:approve, edition_size:increase_after_approval, adc:create, adc:issue, adc:mint, adc:assign, adc:freeze, adc:recover, adc:burn, digital_passport:approve, registry_entry:create, blockchain_transaction:submit, custodial_wallet:manage, brand_user:create, brand_user:update, brand_user:disable, role:assign, permission:grant, brand_governance:update, brand:activate, brand:suspend, or brand:revoke.
+The BRAND_EDITOR role must not include: COLLECTION:APPROVE, COLLECTION:PUBLISH, COLLECTION:RETIRE, TEMPLATE:APPROVE, TEMPLATE:PUBLISH, TEMPLATE:RETIRE, EDITION_SIZE:APPROVE, EDITION_SIZE:INCREASE_AFTER_APPROVAL, ADC:CREATE, ADC:ISSUE, ADC:MINT, ADC:ASSIGN, ADC:FREEZE, ADC:RECOVER, ADC:BURN, DIGITAL_PASSPORT:APPROVE, REGISTRY_ENTRY:CREATE, BLOCKCHAIN_TRANSACTION:SUBMIT, CUSTODIAL_WALLET:MANAGE, BRAND_USER:CREATE, BRAND_USER:UPDATE, BRAND_USER:DISABLE, ROLE:ASSIGN, PERMISSION:GRANT, BRAND_GOVERNANCE:UPDATE, BRAND:ACTIVATE, BRAND:SUSPEND, or BRAND:REVOKE.
 
 #### Scope and Enforcement Rules
 
@@ -949,12 +949,12 @@ This milestone should be completed before implementing brand collection creation
 | Collector web | Next.js / React, TypeScript | Premium, animation-heavy consumer experience; SEO-friendly public pages. |
 | Brand and admin portals | Angular, TypeScript | Enterprise workflows, forms, RBAC-aware routing, OAuth2/OIDC. |
 | Mobile | Flutter (iOS + Android) | One codebase for Vault browsing, passport verification, push notifications. |
-| Backend | Java 21 (design target), Spring Boot 4.x, Spring Security, Spring Authorization Server | See Appendix C for the Java version in the current build. |
+| Backend | Java 27, Spring Boot 4.x, Spring Security, Spring Authorization Server | The versions the build uses. |
 | API edge | Spring Cloud Gateway, Amazon API Gateway, or ALB / Kubernetes ingress | Authentication, rate limiting, audit logging, brand API exposure. |
 | Transactional data | Amazon Aurora PostgreSQL / Amazon RDS | Strong consistency, JSONB, Spring support. |
-| Cache | Amazon ElastiCache for Redis | Sessions, caching, leaderboards, hot marketplace data. |
-| Search | Amazon OpenSearch Service (or Elasticsearch) | Collectible metadata, text search, rarity and marketplace filtering. |
-| Events | Kafka (Amazon MSK) | Minted, Transferred, Listed, Sold, Frozen, Recovered; auditability and event sourcing. |
+| Cache | Amazon ElastiCache for Redis | Sessions and caching. Post-MVP: leaderboards, hot marketplace data. |
+| Search | Amazon OpenSearch Service (or Elasticsearch) | Collectible metadata, text search, rarity filtering. Post-MVP: marketplace filtering. |
+| Events | Kafka (Amazon MSK) | Minted, Transferred, Listed, Sold, Frozen, Recovered; auditability and event sourcing. Later transport: the MVP starts with an in-process transactional outbox. |
 | Blockchain | Polygon + ERC-721 | Low fees, Ethereum compatible, mature NFT ecosystem. |
 | Custody | Fireblocks (alternative: BitGo) | HSM-backed, MPC, recovery support. |
 | Media | Amazon S3 + CloudFront (or Cloudflare) | Never store media on-chain. |
@@ -1017,7 +1017,7 @@ Rationale: Angular remains the right choice for structured enterprise portals wh
 
 **Gateway.** Spring Cloud Gateway, Amazon API Gateway, or an ALB with Kubernetes ingress. Responsibilities: authentication, rate limiting, audit logging, and brand API exposure.
 
-**Backend.** Java 21, Spring Boot 4.x, Spring Security, Spring Authorization Server. The logical services are those in §3.1 (Identity, Collector, Brand, Catalog, ADC, Marketplace, Trading, Blockchain, Custody/Wallet, Notification, Audit). They are modules of one Platform API in the MVP, not independent microservices (§1.3).
+**Backend.** Java 27, Spring Boot 4.x, Spring Security, Spring Authorization Server. The logical services are those in §3.1 (Identity, Collector, Brand, Catalog, ADC, Marketplace, Trading, Blockchain, Custody/Wallet, Notification, Audit). They are modules of one Platform API in the MVP, not independent microservices (§1.3).
 
 ### 6.4 Authentication technologies
 
@@ -1027,9 +1027,9 @@ Spring Authorization Server with OAuth2, OpenID Connect, MFA, and SSO. Supported
 
 | Store | Holds | Why |
 |---|---|---|
-| PostgreSQL | Users, catalogs, orders, marketplace listings, trading history, governance rules | Strong consistency, excellent Spring support, JSONB |
-| Redis | Sessions, caching, leaderboards, hot marketplace data | Low-latency reads |
-| OpenSearch / Elasticsearch | Collectible metadata, text search, rarity filtering, marketplace filtering | Faceted discovery, e.g. Pokémon → Charizard → First Edition → Holographic → Grade 10 |
+| PostgreSQL | Users, catalogs, orders, governance rules. Post-MVP: marketplace listings, trading history | Strong consistency, excellent Spring support, JSONB |
+| Redis | Sessions and caching. Post-MVP: leaderboards, hot marketplace data | Low-latency reads |
+| OpenSearch / Elasticsearch | Collectible metadata, text search, rarity filtering. Post-MVP: marketplace filtering | Faceted discovery, e.g. Pokémon → Charizard → First Edition → Holographic → Grade 10 |
 
 ### 6.6 Blockchain, custody, and storage
 
@@ -1040,7 +1040,7 @@ Spring Authorization Server with OAuth2, OpenID Connect, MFA, and SSO. Supported
 
 ### 6.7 Event streaming
 
-Kafka carries domain events such as *Minted, Transferred, Listed, Sold, Frozen, Recovered*. Benefits: scalability, auditability, event sourcing. (See Appendix C for how this relates to the outbox approach used in the MVP architecture review.)
+Kafka carries domain events such as *Minted, Transferred, Listed, Sold, Frozen, Recovered*. Benefits: scalability, auditability, event sourcing. The MVP starts with an in-process transactional outbox; Kafka is a later transport behind the same event contracts.
 
 ### 6.8 Blockchain Integration Service
 
@@ -1246,7 +1246,7 @@ The brand launches a digital release called Pokémon 151 Digital Genesis. Inside
 |---|---|
 | Brand | brandId: brand-pokemon<br>name: Pokémon<br>licenseStatus: ACTIVE<br>governancePolicyId: gov-pokemon-standard |
 | Collection | collectionId: col-pokemon-151-genesis<br>brandId: brand-pokemon<br>name: Pokémon 151 Digital Genesis<br>series: 151<br>releaseStatus: PUBLISHED<br>publishStartDate: 2026-10-01T10:00:00Z |
-| Collectible Template | templateId: tpl-charizard-holo-001<br>collectionId: col-pokemon-151-genesis<br>name: Charizard Holographic<br>rarity: LEGENDARY<br>editionSize: 10000<br>metadataUri: s3://adc-media/pokemon-151/charizard/metadata.json<br>mediaAssetId: media-charizard-holo-main<br>publishStatus: APPROVED |
+| Collectible Template | templateId: tpl-charizard-holo-001<br>collectionId: col-pokemon-151-genesis<br>name: Charizard Holographic<br>rarity: LEGENDARY<br>editionSize: 10000<br>metadataUri: s3://adc-media/pokemon-151/charizard/metadata.json<br>mediaAssetId: media-charizard-holo-main<br>publishStatus: PUBLISHED |
 | ADC | adcId: adc-charizard-0042<br>templateId: tpl-charizard-holo-001<br>serialNumber: 42<br>assetStatus: ASSIGNED<br>mintStatus: MINTED<br>freezeStatus: NOT_FROZEN<br>recoveryStatus: NONE<br>productName: Authenticated Digital Collectible |
 
 | Entity | Mocked Data |
@@ -1320,19 +1320,19 @@ Recommended wording: The platform will maintain a legally enforceable continuity
 - Replaced numbered-list-in-a-table artifacts with real lists, tables, and code blocks; replaced the lifecycle grid with one table; renumbered the identity subsections as §5.x; retitled the "Microservices" heading to reflect the modular-platform decision.
 - Collected the recurring principles into §1.4.
 
-### C.2 Inconsistencies found (not resolved here; need a decision)
+### C.2 Inconsistencies found and how they were settled
 
-| # | Topic | Conflict | Suggested resolution |
+| # | Topic | Conflict | Resolution (2026-12-08) |
 |---|---|---|---|
-| 1 | Backend version | Source says Java 21; the current build uses Java 27 and Spring Boot 4.1. | Treat the build as authoritative; update §6 when the platform is finalized. |
-| 2 | Service vs. module wording | The service catalog reads like separately deployed services; §1.3 says modular monolith. | Read the catalog as logical modules; extraction per §1.3. |
-| 3 | Events | Source selects Kafka with event sourcing; the MVP review starts with an in-process transactional outbox. | Outbox first; Kafka as a later transport behind the same event contracts. |
-| 4 | ADC state names | Lifecycle table uses `CREATED`/`PENDING_MINT`/`MINTED`; the issuance flow uses `PENDING_ISSUANCE`/`ISSUANCE_FAILED`. | Pick one ADC state machine and map blockchain `mintStatus` separately. |
-| 5 | Collection vs. template states | Collection `releaseStatus` lists `DRAFT, REVIEW, PUBLISHED, PAUSED, RETIRED`; template uses `READY_FOR_REVIEW`. | Align collection review state naming with the template lifecycle. |
-| 6 | Issuable template state | The worked example issues from a template with `publishStatus: APPROVED`; the issuance rule and the MVP review require a *published* template. | Correct the example to `PUBLISHED`. |
-| 7 | Collector status values | Source lists `ACTIVE, SUSPENDED, CLOSED, UNDER_REVIEW`; implemented values differ in detail. | Confirm the intended set when KYC/onboarding is built. |
-| 8 | Issuance step order | §4.1 creates the ADC before validating the collector; the MVP review validates the collector first. | Validate eligibility first, then re-check inside the issuance transaction. |
-| 9 | Service naming | "Wallet Service" in the original technology section vs. "Custody / Wallet Service" in §3.1. | Use Custody for the context, wallet for the object. |
-| 10 | Permission key style | Brand Editor keys are lower-case (`collection:read`); Platform Admin keys are upper-case (`BRAND:READ`). | Standardize on one `RESOURCE:ACTION` casing. |
-| 11 | Who may issue | Brand Editor and Platform Admin both exclude ADC issuance; no BRAND_ADMIN or issuer permission specification exists. | Define the issuing role and its permissions before building issuance. |
-| 12 | Deferred stores | PostgreSQL/Redis/OpenSearch descriptions already list marketplace, trading, and leaderboards. | Mark as post-MVP to avoid premature schema work. |
+| 1 | Backend version | Source says Java 21; the current build uses Java 27 and Spring Boot 4.1. | Resolved: the build is authoritative (Java 27, Spring Boot 4.2); the stack sections now say so. |
+| 2 | Service vs. module wording | The service catalog reads like separately deployed services; §1.3 says modular monolith. | Resolved: the catalog lists logical modules of one modular monolith; extraction per §1.3. |
+| 3 | Events | Source selects Kafka with event sourcing; the MVP review starts with an in-process transactional outbox. | Resolved: outbox first; Kafka is a later transport behind the same event contracts. |
+| 4 | ADC state names | Lifecycle table uses `CREATED`/`PENDING_MINT`/`MINTED`; the issuance flow uses `PENDING_ISSUANCE`/`ISSUANCE_FAILED`. | Resolved (D-02): issuance_status, mint_status and asset_status are separate fields. |
+| 5 | Collection vs. template states | Collection `releaseStatus` lists `DRAFT, REVIEW, PUBLISHED, PAUSED, RETIRED`; template uses `READY_FOR_REVIEW`. | Resolved: collections use the template states; PAUSED is not part of the set. |
+| 6 | Issuable template state | The worked example issues from a template with `publishStatus: APPROVED`; the issuance rule and the MVP review require a *published* template. | Resolved: the example now says PUBLISHED. |
+| 7 | Collector status values | Source lists `ACTIVE, SUSPENDED, CLOSED, UNDER_REVIEW`; implemented values differ in detail. | Resolved: the implemented set is ACTIVE, SUSPENDED, CLOSED, UNDER_REVIEW, as in the source. |
+| 8 | Issuance step order | §4.1 creates the ADC before validating the collector; the MVP review validates the collector first. | Resolved: eligibility is validated first and re-checked inside the issuance transaction; §4.1 now says so. |
+| 9 | Service naming | "Wallet Service" in the original technology section vs. "Custody / Wallet Service" in §3.1. | Resolved: Custody names the context, wallet names the object. |
+| 10 | Permission key style | Brand Editor keys are lower-case (`collection:read`); Platform Admin keys are upper-case (`BRAND:READ`). | Resolved: upper-case RESOURCE:ACTION, with TEMPLATE for collectible templates, as in the code. |
+| 11 | Who may issue | Brand Editor and Platform Admin both exclude ADC issuance; no BRAND_ADMIN or issuer permission specification exists. | Deferred to decision D-06, which must be taken before issuance is exposed. |
+| 12 | Deferred stores | PostgreSQL/Redis/OpenSearch descriptions already list marketplace, trading, and leaderboards. | Resolved: marketplace, trading and leaderboard uses are marked post-MVP. |
