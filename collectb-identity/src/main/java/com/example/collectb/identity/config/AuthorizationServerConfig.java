@@ -38,9 +38,11 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 
 import com.example.collectb.identity.security.PlatformUserDetailsService;
 import com.example.collectb.identity.security.PlatformUserPrincipal;
+import com.example.collectb.identity.security.SameOriginRedirectStrategy;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -146,7 +148,7 @@ public class AuthorizationServerConfig {
 		// .permitAll() opens up GET /login (the page itself) and POST /login (the processing
 		// URL) so an unauthenticated visitor can actually reach/submit it.
 		//
-		// defaultSuccessUrl("/", false) matters for the case where
+		// The "/" default target matters for the case where
 		// SavedRequestAwareAuthenticationSuccessHandler has no saved request to return to (e.g. a
 		// visitor opens /login directly, or the pre-login session/request cache was lost - which
 		// happens whenever this app runs as multiple instances without sticky sessions, since the
@@ -156,7 +158,11 @@ public class AuthorizationServerConfig {
 		// landing there after login is harmless rather than a 404 Whitelabel Error Page. This does
 		// NOT affect the normal OAuth2/PKCE browser flow (there, a saved /oauth2/authorize request
 		// is always present and takes priority over this default).
-		http.formLogin(form -> form.loginPage("/login").defaultSuccessUrl("/", false).permitAll());
+		SavedRequestAwareAuthenticationSuccessHandler afterLogin = new SavedRequestAwareAuthenticationSuccessHandler();
+		afterLogin.setDefaultTargetUrl("/");
+		// The saved request is replayed as a relative URL so it stays on the origin the browser used.
+		afterLogin.setRedirectStrategy(new SameOriginRedirectStrategy());
+		http.formLogin(form -> form.loginPage("/login").successHandler(afterLogin).permitAll());
 		// Allows a plain GET to end the session (used by the Angular Brand Portal SPA, which
 		// has no way to obtain/attach a CSRF token for a POST /logout - GET is a "safe" HTTP
 		// method so Spring Security's CsrfFilter does not require a token for it anyway).

@@ -741,3 +741,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - Sign-up stored emails lowercased while login, and role grants by email, matched them exactly, so `Ada@x.com` was rejected. `PlatformUserRepository.findByEmail` now compares `lower()` on both sides, which also stops a case variant of an existing account being created.
 - Done in the lookup rather than by lowercasing input because a dev seed user is stored with a capital letter. Verified: `AuthControllerIT` (login with capitals, case-variant register rejected).
+
+## 2026-12-08 - R-08 one password entry when signing in through a portal proxy
+
+- After the login form the API redirected to the saved `/oauth2/authorize` request with the host it had seen (`localhost:8080`), which behind the collector portal on `127.0.0.1:3001` has no session cookie. `SameOriginRedirectStrategy` now sends path and query only; chosen over trusting `X-Forwarded-*` headers, which would need a trusted-proxy setup. `jakarta.servlet-api` added to Identity as `provided`.
+- Verified: full backend suite (241 tests; one earlier run died in a JDK 27 VM crash), and in the browser one password entry on both portals. Security review: no open redirect or session issue. Follow-up suggested: a unique index on `lower(email)` to back the R-07 lookup.
