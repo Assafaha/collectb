@@ -140,6 +140,8 @@ public class AuthorizationServerConfig {
 				// collector account required to look, only to own); write operations still
 				// require authentication + the relevant permission via @PreAuthorize.
 				.requestMatchers(HttpMethod.GET, "/api/v1/brands/**").permitAll()
+				// the public catalog: published content only, by construction of PublishedCatalogService
+				.requestMatchers(HttpMethod.GET, "/api/v1/catalog/**").permitAll()
 				// Administrator JSON API (manage brands + brand user access), consumed by the
 				// Angular admin-portal's admin/brands routes: requires the browser session login
 				// (formLogin below, via the PKCE flow's /login step) and one of the privileged

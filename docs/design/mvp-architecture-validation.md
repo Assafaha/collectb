@@ -658,6 +658,12 @@ Behavior of the already-built user-administration screens and APIs, kept here so
 - The Users list returns one row per visible user for both platform identity administrators and Brand Admins, regardless of the number of roles or Brands. The Roles column summarizes visible assignments with their Brand names; individual assignments and revocation controls are available in Details. Brand Admin summaries never include assignments outside their managed Brands.
 - Both Brand detail screens also group the Users with access grid by user ID, summarizing roles while retaining per-role revoke actions. Their underlying Brand-scoped APIs continue returning individual assignments so mutations retain precise scope and assignment identity.
 
+## Implemented behavior notes (public catalog, R-13)
+
+- Anonymous reads live under `/api/v1/catalog/**` and are composed in Platform API: Catalog (`PublishedCatalogService`) returns only published, released content; Brand (`ActiveBrandDirectory`) returns only active brands. Do not add non-public reads under this prefix: every GET there is open.
+- Artwork is reachable only through a visible template; no route accepts a media asset id or object key.
+- Before public launch: signed CloudFront URLs (delivery URLs are currently permanent there), a rate limit at the edge, and a decision on whether uploaded file names may appear in delivery URLs.
+
 ## Implemented behavior notes (payments, PK-30)
 
 - One payment attempt per transaction, written before the provider is called. State changes only through verified provider events, deduplicated on (provider, event id) in the same database transaction as the change.
