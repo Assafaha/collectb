@@ -25,33 +25,44 @@ describe('MediaUploadDialog', () => {
     return { store, component: fixture.componentInstance, http: TestBed.inject(HttpTestingController) };
   }
 
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  /**
+   * Waits for the request to be sent. The dialog hashes the file before the first request, which takes an
+   * unpredictable time on a busy machine, so a fixed delay is not enough.
+   */
+  const nextRequest = async (http: HttpTestingController, url: string) => {
+    const requests = await vi.waitFor(() => {
+      const found = http.match(url);
+      if (found.length === 0) {
+        throw new Error(`No request to ${url} yet`);
+      }
+      return found;
+    }, { timeout: 4000, interval: 5 });
+    expect(requests).toHaveLength(1);
+    return requests[0];
+  };
 
   it('uploads straight to storage with the ticket headers and no bearer token, then registers the object', async () => {
     const { store, component, http } = setup();
     const file = new File(['hello'], 'card.png', { type: 'image/png' });
     component.uploadFile.set(file);
     component.uploadMedia();
-    await settle();
 
-    const ticketRequest = http.expectOne('/api/v1/brands/brand-1/media-assets/upload-url');
+    const ticketRequest = await nextRequest(http, '/api/v1/brands/brand-1/media-assets/upload-url');
     expect(ticketRequest.request.body).toEqual({
       fileName: 'card.png', contentType: 'image/png', sizeBytes: 5,
       checksum: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
     });
     ticketRequest.flush(ticket);
-    await settle();
 
-    const put = http.expectOne(ticket.uploadUrl);
+    const put = await nextRequest(http, ticket.uploadUrl);
     expect(put.request.method).toBe('PUT');
     expect(put.request.body).toBe(file);
     expect(put.request.headers.get('if-none-match')).toBe('*');
     expect(put.request.headers.get('x-amz-checksum-sha256')).toBe('Zm9v');
     expect(put.request.headers.has('Authorization')).toBe(false);
     put.flush('');
-    await settle();
 
-    const register = http.expectOne('/api/v1/brands/brand-1/media-assets');
+    const register = await nextRequest(http, '/api/v1/brands/brand-1/media-assets');
     expect(register.request.method).toBe('POST');
     expect(register.request.body).toMatchObject({
       assetType: 'ARTWORK', storageUri: ticket.storageUri, cdnUri: ticket.deliveryUri,
@@ -70,10 +81,8 @@ describe('MediaUploadDialog', () => {
     const { store, component, http } = setup();
     component.uploadFile.set(new File(['hello'], 'card.png', { type: 'image/png' }));
     component.uploadMedia();
-    await settle();
-    http.expectOne('/api/v1/brands/brand-1/media-assets/upload-url').flush(ticket);
-    await settle();
-    http.expectOne(ticket.uploadUrl).flush('<Error/>', { status: 403, statusText: 'Forbidden' });
+    (await nextRequest(http, '/api/v1/brands/brand-1/media-assets/upload-url')).flush(ticket);
+    (await nextRequest(http, ticket.uploadUrl)).flush('<Error/>', { status: 403, statusText: 'Forbidden' });
 
     expect(component.uploadError()).toContain('expired');
     expect(component.uploadStage()).toBe('idle');
@@ -86,8 +95,7 @@ describe('MediaUploadDialog', () => {
     const { component, http } = setup();
     component.uploadFile.set(new File(['hello'], 'card.png', { type: 'image/png' }));
     component.uploadMedia();
-    await settle();
-    http.expectOne('/api/v1/brands/brand-1/media-assets/upload-url')
+    (await nextRequest(http, '/api/v1/brands/brand-1/media-assets/upload-url'))
       .flush('Media storage is not configured', { status: 503, statusText: 'Service Unavailable' });
 
     expect(component.uploadError()).toBe('Media storage is not configured');
@@ -100,9 +108,9 @@ describe('MediaUploadDialog', () => {
     component.uploadFile.set(new File(['hello'], 'card.png', { type: 'image/png' }));
     component.uploadMedia();
     component.uploadMedia();
-    await settle();
 
-    http.expectOne('/api/v1/brands/brand-1/media-assets/upload-url');
+    await nextRequest(http, '/api/v1/brands/brand-1/media-assets/upload-url');
+    await new Promise((resolve) => setTimeout(resolve, 50));
     http.verify();
   });
 
@@ -121,12 +129,9 @@ describe('MediaUploadDialog', () => {
     const { component, http } = setup();
     component.uploadFile.set(new File(['hello'], 'card.png', { type: 'image/png' }));
     component.uploadMedia();
-    await settle();
-    http.expectOne('/api/v1/brands/brand-1/media-assets/upload-url').flush(ticket);
-    await settle();
-    http.expectOne(ticket.uploadUrl).flush('', { status: 200, statusText: 'OK' });
-    await settle();
-    http.expectOne('/api/v1/brands/brand-1/media-assets')
+    (await nextRequest(http, '/api/v1/brands/brand-1/media-assets/upload-url')).flush(ticket);
+    (await nextRequest(http, ticket.uploadUrl)).flush('', { status: 200, statusText: 'OK' });
+    (await nextRequest(http, '/api/v1/brands/brand-1/media-assets'))
       .flush('checksum does not match the object in media storage', { status: 400, statusText: 'Bad Request' });
 
     expect(component.uploadError()).toContain('uploaded but could not be registered');
@@ -140,8 +145,7 @@ describe('MediaUploadDialog', () => {
     const { component, http } = setup();
     component.uploadFile.set(new File(['hello'], 'card.png', { type: 'image/png' }));
     component.uploadMedia();
-    await settle();
-    http.expectOne('/api/v1/brands/brand-1/media-assets/upload-url')
+    (await nextRequest(http, '/api/v1/brands/brand-1/media-assets/upload-url'))
       .flush('The configured media storage does not support direct uploads', { status: 501, statusText: 'Not Implemented' });
 
     expect(component.uploadError()).toContain('not available');

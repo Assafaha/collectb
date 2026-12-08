@@ -789,6 +789,11 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Not changed: the public list still includes brands in every license state. Whether unlaunched brands should be listed is an open product question.
 - Verified: full backend suite (256 tests) and the portal's `catalog-smoke` browser tests against the restarted API. Security review: no remaining leak. It flagged, unverified and pre-existing, that revoked brand grants may survive a token refresh.
 
+## 2026-12-08 - QA-02 flaky media upload dialog test
+
+- `media-upload-dialog.spec.ts` waited a fixed 20 ms for the dialog to hash the file before expecting the upload request, which failed on a busy CI runner. It now waits for each request. Test-only change.
+- Verified: 64 admin portal tests pass, also with hashing slowed by 300 ms.
+
 ## 2026-12-08 - R-09 collector stays signed in past the 15-minute token
 
 - Reproduced: the authorization server issues no refresh token to a public client, so the collector portal's silent renewal had nothing to use. It now repeats the code flow with `prompt=none` in a hidden frame on the login session (back to `/callback`); PKCE-only sign-in is unchanged and no refresh token is stored in the browser.
