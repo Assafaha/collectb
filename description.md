@@ -257,7 +257,6 @@
 - `AdminBrandController`: each `@PostMapping` handler now detects the `HX-Request` header (added by htmx automatically) via `@RequestHeader(value = "HX-Request", required = false)`. When present, it re-populates the model and returns the Thymeleaf fragment view name (`"admin/brands :: content"` / `"admin/brand-detail :: content"`) directly instead of issuing a redirect with flash attributes; when absent (e.g. JS disabled, or a non-browser client), the original redirect+flash-attribute flow is preserved unchanged - the dashboard still fully works without JavaScript.
 - No new Maven dependencies were needed (htmx/Pico.css are loaded from CDN, not bundled).
 - Re-ran the full suite (`CollectbApplicationTests`, `AuthControllerIT` x2, `PlatformUserAuthenticationFlowIT`, `Oauth2PkceAuthorizationCodeFlowIT`, `BrandControllerIT` x3, `AdminBrandControllerIT`) - 9 tests total - all passed unchanged (MockMvc doesn't send `HX-Request`, so `AdminBrandControllerIT` continues to exercise the classic redirect flow; the htmx path is additive and not yet covered by an automated test - manual browser verification or a follow-up test with the header set is recommended before relying on it further).
-
 ## 2026-09-20 16:21 (+03:00) - Brand-scoped self-service authorization; new Brand Portal REST API
 - User asked to build "an administrator dashboard... accessible for PLATFORM_ADMIN" then, separately, to let a brand's own BRAND_ADMIN self-manage their brand and its users - surfacing a real gap: only PLATFORM_ADMIN (via PLATFORM_IDENTITY:MANAGE/PLATFORM_BRAND:MANAGE) could manage brands/users; a brand's own BRAND_ADMIN had no self-service path at all.
 - **New BrandScopeAuthorizationService** (collectb-identity, bean name randScopeAuthorizationService): hasBrandRole(Authentication, UUID brandId, String... roleNames) checks either the JWT scopes claim (Bearer-token callers) or the session PlatformUserPrincipal.getScopeGrants() (form-login callers) for a BRAND-scoped role match. Referenced via SpEL (@brandScopeAuthorizationService.hasBrandRole(...)) so @PreAuthorize expressions in other modules can use it without any compile-time dependency between modules - SpEL resolves bean names at runtime against the shared ApplicationContext.
@@ -348,7 +347,6 @@ g serve dev server with the fixes applied.
 - **Unified grid UX**: user wanted Permissions and Role permissions to look like the Roles screen (AG Grid, not plain HTML tables). Added core/description-cell-renderer.ts (shared AG Grid cell renderer: shows a small pi-info-circle icon with a PrimeNG pTooltip on hover instead of raw description text, keeping rows compact) and eatures/permissions/permission-actions-cell-renderer.ts (Edit/Delete buttons, same pattern as the existing RevokeCellRenderer/ViewDetailsCellRenderer). Rewrote permissions.ts/.html to use AgGridAngular with columns permissionKey/resourceType/action/description(icon)/actions. Role-permissions screen conversion to the same AG Grid pattern (checkbox-toggle cell renderer) was in progress when this entry was written - verify it was completed before relying on it.
 - Verified via mvnw -q -o compile -DskipTests and 
 g build after each backend/frontend change in this session; no live browser smoke test was performed for the newest AG Grid conversion yet.
-
 ## 2026-10-03 19:40 (+03:00) - Finished the Permissions / Role permissions AG Grid conversion (fixed NG8002 build error)
 
 - The previous entry's AG Grid conversion left permissions.html and ole-permissions.html still using the old plain <table> markup (including a [pTooltip] binding on a bare <i> with no TooltipModule imported in that component) while permissions.ts had already been switched to AG Grid columns - caused NG8002: Can't bind to 'pTooltip' since it isn't a known property of 'i'.
@@ -357,7 +355,6 @@ g build after each backend/frontend change in this session; no live browser smok
 - Both screens now reuse core/description-cell-renderer.ts (the shared info-icon + pTooltip AG Grid cell renderer added in the previous entry) for the description column, and the same defaultColDef/egisterAgGridDarkTheme() as every other grid in the portal (Roles, Users, My Brands, etc.) - so all three screens (Roles, Permissions, Role permissions) now look and behave identically (sortable/resizable/filterable columns, same row height/theme).
 - Verified via 
 g build - compiles cleanly, no NG8002 or other errors; new chunk sizes: permissions 7.38 kB, ole-permissions 4.37 kB. No live browser smoke test performed yet for either grid's interactive behavior (edit/delete buttons, checkbox toggle).
-
 ## 2026-10-03 20:30 (+03:00) - Renamed brand permission keys to drop the redundant BRAND_ prefix, split them into proper CRUD actions
 
 - User recommended dropping BRAND_ from the permission resource name since the brand context is already carried by ole_assignment.scope_type/scope_id (BRAND/<brandId>) - the permission key itself should only describe *what*, never *where*. Requested exact new set: COLLECTION:READ/CREATE/UPDATE/DELETE/SUBMIT_FOR_REVIEW and TEMPLATE:READ/CREATE/UPDATE/APPROVE.
@@ -366,7 +363,6 @@ g build - compiles cleanly, no NG8002 or other errors; new chunk sizes: permissi
 - Updated Javadoc examples referencing the old key format to the new one: Permission.java (also clarified the resource name deliberately omits brand/scope), PlatformUserPrincipal.java, BrandPortalController.java. Updated the Permissions screen's Add dialog placeholders (COLLECTION:UPDATE / COLLECTION) in permissions.html.
 - Verified via mvnw -q -o compile -DskipTests (all three backend modules) and 
 g build - both clean.
-
 ## 2026-10-03 20:40 (+03:00) - Seeded a default Pokemon brand
 
 - User asked to add a default brand named Pokemon to insert.sql.
@@ -374,7 +370,6 @@ g build - both clean.
 - Deliberately reused the exact placeholder UUID (11111111-1111-1111-1111-111111111111) that Satoshi@example.com's BRAND_ADMIN role_assignment in insert.sql already points at (that seed data's own comment flagged it as "replace with a real brand.brand_id once brands are seeded") - so this brand slots in as the real row behind that existing assignment with no other changes needed. Fields: rand_code='POKEMON', 
 ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's user id.
 - Verified via mvnw -q -o compile -DskipTests (clean) and a direct psql check against the live dev Postgres container (docker exec collectb psql ...) confirming changeset 007 had already auto-applied on a prior restart, but 008 (created after the app's last startup) is pending until the next restart - user chose to restart the IntelliJ-managed backend process themselves rather than have it restarted for them.
-
 ## 2026-10-03 20:45 (+03:00) - Standardized every insert.sql seed user on the same password "abc123"
 
 - User asked for all users created by insert.sql to share the same password bc123. Previously admin@example.com and Satoshi@example.com each had a PASSWORD credential for Abc123 (capital A, set in changesets 005/006), and omri@example.com (the COLLECTOR seed user) had no PASSWORD credential at all - no way to log in as them.
@@ -468,7 +463,6 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-11-01 - Clarified collectible-pack planning status
 - Checked the design DOCX and current architecture backlog for packs. The DOCX mentions Collector Portal pack-opening/reveal experiences and animation tooling, but does not define pack composition, allocation, ownership, or opening rules. The current backlog does not contain an explicit pack implementation slice.
 - Proposed a future pack slice: Catalog-owned pack definitions and composition, owned sealed-pack instances and atomic/idempotent opening, edition-safe allocation and collectible issuance, then Collector Portal reveal UX. These are recommendations, not implemented or approved requirements. Fixed versus randomized contents and whether unopened packs are transferable remain decisions to settle; reliable issuance and Collector eligibility are prerequisites.
-
 ## 2026-11-21 - Migrated project setup to Claude Code
 - Added `CLAUDE.md` with module ownership, build/test commands (including the required `-Dtest` pattern for `*IT` classes and the JDK 27 / Docker prerequisites), architectural invariants, conventions, and the plan → implement → test → review → log workflow.
 - Converted the design DOCX to `docs/design/platform-design-and-tech-stack.md` (text and tables, no images) so agents can search it; the DOCX remains the original.
@@ -777,12 +771,6 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Constraints for later work: ADCs of a sealed pack have open ownership from payment, so the pack tasks must hide them from this query until opened; cancelling an issuance must close its ownership interval.
 - Verified: full backend suite (247 tests, then `VaultIT` again with 7 after review fixes), run with `-XX:TieredStopAtLevel=1` after repeated JDK 27 VM crashes. Security review: no authorization or cross-collector leak. Noted, not changed: `CollectorActor` fails with a 500 for a session-cookie (non-token) caller.
 
-## 2026-12-08 - R-10 public brand endpoints no longer expose licensing details
-
-- `GET /api/v1/brands` now returns only `brandId`, `brandCode`, `name` and `description`. `GET /api/v1/brands/{id}` returns the same to everyone except that brand's members and `PLATFORM_BRAND:MANAGE` holders, who still get the full record (the brand portal needs `licenseStatus`). The check is a `BrandDetailsPolicy` port in Brand, implemented in `collectb-platform-api`.
-- Not changed: the public list still includes brands in every license state. Whether unlaunched brands should be listed is an open product question.
-- Verified: full backend suite (256 tests) and the portal's `catalog-smoke` browser tests against the restarted API. Security review: no remaining leak. It flagged, unverified and pre-existing, that revoked brand grants may survive a token refresh.
-
 ## 2026-12-08 - R-27 sixty demo Pokemon templates
 
 - `catalog-demo.sql` adds a `KANTO-DEMO` collection with 60 published templates over six rarity levels (no artwork; sample values) and provisions edition serials for both demo collections, since seeded templates skip approval.
@@ -794,3 +782,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Shared pieces in `collectb-collector-portal/src/components/`: `AppShell` (top bar; bottom tab bar on a phone), `CollectibleCard` and `CollectibleGrid`, and `Loading`, `EmptyState`, `ErrorState`. The existing pages use them; new rarity, waiting and danger tokens in `globals.css`.
 - Navigation lists only pages that exist (Collection, Profile). The card is not on a page yet (R-15), and the mock-ups' display font is not shipped, so headings use the system font.
 - Verified: 18 Vitest tests, lint, build, and browser screenshots at 375 px and desktop width with no horizontal overflow (card checked on a temporary page).
+
+## 2026-12-08 - R-10 public brand endpoints no longer expose licensing details
+
+- `GET /api/v1/brands` now returns only `brandId`, `brandCode`, `name` and `description`. `GET /api/v1/brands/{id}` returns the same to everyone except that brand's members and `PLATFORM_BRAND:MANAGE` holders, who still get the full record (the brand portal needs `licenseStatus`). The check is a `BrandDetailsPolicy` port in Brand, implemented in `collectb-platform-api`.
+- Not changed: the public list still includes brands in every license state. Whether unlaunched brands should be listed is an open product question.
+- Verified: full backend suite (256 tests) and the portal's `catalog-smoke` browser tests against the restarted API. Security review: no remaining leak. It flagged, unverified and pre-existing, that revoked brand grants may survive a token refresh.
