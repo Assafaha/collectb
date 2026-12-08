@@ -746,3 +746,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - After the login form the API redirected to the saved `/oauth2/authorize` request with the host it had seen (`localhost:8080`), which behind the collector portal on `127.0.0.1:3001` has no session cookie. `SameOriginRedirectStrategy` now sends path and query only; chosen over trusting `X-Forwarded-*` headers, which would need a trusted-proxy setup. `jakarta.servlet-api` added to Identity as `provided`.
 - Verified: full backend suite (241 tests; one earlier run died in a JDK 27 VM crash), and in the browser one password entry on both portals. Security review: no open redirect or session issue. Follow-up suggested: a unique index on `lower(email)` to back the R-07 lookup.
+
+## 2026-12-08 - R-01 collector Vault list API
+
+- `GET /api/v1/collectors/me/adcs?page&size` (size 1-100, default 20) lists the ADCs the signed-in collector holds now, newest first. It reads the ownership ledger on every call (no stored `VaultItem` table); `collectb-platform-api` composes the ADC query with template name and rarity from Catalog. No collector id is accepted, and a suspended collector can still see what they hold.
+- Constraints for later work: ADCs of a sealed pack have open ownership from payment, so the pack tasks must hide them from this query until opened; cancelling an issuance must close its ownership interval.
+- Verified: full backend suite (247 tests, then `VaultIT` again with 7 after review fixes), run with `-XX:TieredStopAtLevel=1` after repeated JDK 27 VM crashes. Security review: no authorization or cross-collector leak. Noted, not changed: `CollectorActor` fails with a 500 for a session-cookie (non-token) caller.
