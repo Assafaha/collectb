@@ -13,6 +13,10 @@ npm run build
 
 The whole stack starts with `powershell -File scripts/dev.ps1` (collector portal on :3001).
 
+## Pages
+
+`/` landing, `/register` public sign-up, `/home` and `/profile` (signed in; the profile is read only).
+
 ## Sign-in
 
 Authorization Code + PKCE against the shared authorization server, as a public client with no

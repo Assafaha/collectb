@@ -8,6 +8,7 @@ describe("Landing", () => {
 
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /sign in to collect/i })).toHaveAttribute("href", "/sign-in");
+    expect(screen.getByRole("link", { name: /create account/i })).toHaveAttribute("href", "/register");
     expect(screen.getByRole("link", { name: /brand portal/i })).toHaveAttribute("href");
   });
 });
