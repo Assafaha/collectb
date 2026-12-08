@@ -770,3 +770,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - `GET /api/v1/brands` now returns only `brandId`, `brandCode`, `name` and `description`. `GET /api/v1/brands/{id}` returns the same to everyone except that brand's members and `PLATFORM_BRAND:MANAGE` holders, who still get the full record (the brand portal needs `licenseStatus`). The check is a `BrandDetailsPolicy` port in Brand, implemented in `collectb-platform-api`.
 - Not changed: the public list still includes brands in every license state. Whether unlaunched brands should be listed is an open product question.
 - Verified: full backend suite (256 tests) and the portal's `catalog-smoke` browser tests against the restarted API. Security review: no remaining leak. It flagged, unverified and pre-existing, that revoked brand grants may survive a token refresh.
+
+## 2026-12-08 - R-11 collector portal UI foundation
+
+- Shared pieces in `collectb-collector-portal/src/components/`: `AppShell` (top bar; bottom tab bar on a phone), `CollectibleCard` and `CollectibleGrid`, and `Loading`, `EmptyState`, `ErrorState`. The existing pages use them; new rarity, waiting and danger tokens in `globals.css`.
+- Navigation lists only pages that exist (Collection, Profile). The card is not on a page yet (R-15), and the mock-ups' display font is not shipped, so headings use the system font.
+- Verified: 18 Vitest tests, lint, build, and browser screenshots at 375 px and desktop width with no horizontal overflow (card checked on a temporary page).

@@ -5,6 +5,7 @@ import Profile from "./page";
 
 const session = { accessToken: "test-token", me: { email: "ada@example.com" } };
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("@/lib/useSession", () => ({ useSession: () => session }));
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
@@ -45,5 +46,6 @@ describe("Profile", () => {
     render(<Profile />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not load/i);
+    expect(screen.getByRole("link", { name: "Retry" })).toHaveAttribute("href", "/profile");
   });
 });
