@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getCurrentUser } from "./auth";
+import { getCurrentUser, getUserManager } from "./auth";
 import { getMe, type Me } from "./api";
 import { BRAND_PORTAL_URL } from "./config";
 import { decidePortal, LAST_PORTAL_KEY } from "./portal";
@@ -35,6 +35,15 @@ export function useSession(): Session | null {
       setSession({ me, accessToken: user.access_token });
     })().catch(() => router.replace("/sign-in"));
   }, [router]);
+
+  // a renewed token replaces the one the page is holding
+  useEffect(
+    () =>
+      getUserManager().events.addUserLoaded((user) =>
+        setSession((current) => current && { ...current, accessToken: user.access_token }),
+      ),
+    [],
+  );
 
   return session;
 }

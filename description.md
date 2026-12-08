@@ -793,3 +793,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - `media-upload-dialog.spec.ts` waited a fixed 20 ms for the dialog to hash the file before expecting the upload request, which failed on a busy CI runner. It now waits for each request. Test-only change.
 - Verified: 64 admin portal tests pass, also with hashing slowed by 300 ms.
+
+## 2026-12-08 - R-09 collector stays signed in past the 15-minute token
+
+- Reproduced: the authorization server issues no refresh token to a public client, so the collector portal's silent renewal had nothing to use. It now repeats the code flow with `prompt=none` in a hidden frame on the login session (back to `/callback`); PKCE-only sign-in is unchanged and no refresh token is stored in the browser.
+- Because that session can renew indefinitely, token issue now re-reads the account: a suspended user gets `invalid_grant` and revoked grants are left out of new tokens (cookie-authenticated calls still use the sign-in-time principal, as before). `prompt=none` requests are no longer saved as the post-login target.
+- Verified: backend suite (259 tests), 17 portal tests, lint, build, and a browser run (renewal before and after expiry, back to sign-in when the session ends). Open: no absolute session lifetime; the admin portal has no refresh token either and reloads the page about every 11 minutes (seen in the browser, not changed).

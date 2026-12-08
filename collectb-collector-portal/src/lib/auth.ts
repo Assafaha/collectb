@@ -22,7 +22,10 @@ export function getUserManager(): UserManager {
       response_type: "code",
       scope: OAUTH_SCOPE,
       loadUserInfo: false,
-      automaticSilentRenew: true, // uses the refresh token, so an open tab keeps its session
+      // The server gives a public client no refresh token, so renewal repeats the code flow with prompt=none in a
+      // hidden frame (back to /callback), riding on the authorization server's login session.
+      automaticSilentRenew: true,
+      maxSilentRenewTimeoutRetries: 2, // a session that ended never answers the frame; stop asking
       userStore: new WebStorageStateStore({ store: window.sessionStorage }),
       // `metadata` (not `metadataSeed`) so the library never fetches the discovery document cross-origin.
       metadata: {
@@ -36,9 +39,19 @@ export function getUserManager(): UserManager {
   return manager;
 }
 
+/** The signed-in user. A token that ran out (the computer slept, say) is renewed first if the session still allows. */
 export async function getCurrentUser(): Promise<User | null> {
-  const user = await getUserManager().getUser();
-  return user && !user.expired ? user : null;
+  const manager = getUserManager();
+  const user = await manager.getUser();
+  if (!user || !user.expired) {
+    return user;
+  }
+  try {
+    return await manager.signinSilent();
+  } catch {
+    await manager.removeUser();
+    return null;
+  }
 }
 
 /** Starts the login by redirecting to the shared authorization server. */
