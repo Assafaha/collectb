@@ -752,3 +752,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - All 12 items in Appendix C of the design doc are now marked: 11 resolved from the code and recorded decisions (D-02 among them), and "who may issue" deferred to D-06.
 - The body of the design doc and of the `.docx` was updated to match (ADC state fields, collection states, upper-case permission keys, eligibility checked before ADC creation, Java 27, post-MVP store uses). No code changed.
 - Verified: every scripted edit matched in both files and the `.docx` XML parses; the `.docx` was not opened in Word.
+
+## 2026-12-08 - PK-10 pack definition schema and entities
+
+- New module `collectb-pack` with `pack_definition`, `pack_slot` and `pack_slot_template` (`009-pack.xml`), entities and repositories. Money is integer minor units plus an ISO currency; templates and brands are referenced by id only. No services or API yet (PK-11, PK-12).
+- Choices to confirm: a slot's explicit template pool is authoritative and `rarity` is only a label; one template may appear once per pack, not once per slot; price must be above zero; an empty sale bound means open.
+- Verified: full backend suite, 247 tests (6 new); one earlier run died in a JDK 27 VM crash. For PK-11: check pool templates are published and the pack's brand's, and bump the definition version on slot or pool edits.
