@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AppShell } from "@/components/AppShell";
+import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError, getMyCollectorProfile, type CollectorProfile } from "@/lib/api";
 import { useSession } from "@/lib/useSession";
 
@@ -34,18 +36,11 @@ export default function Profile() {
   }, [session]);
 
   return (
-    <main className="container page">
-      <p>
-        <a href="/home">← Home</a>
-      </p>
+    <AppShell current="profile">
       <h1>My profile</h1>
-      {state.kind === "loading" && <p className="muted">Loading…</p>}
-      {state.kind === "none" && <p>This account has no collector profile.</p>}
-      {state.kind === "error" && (
-        <p role="alert">
-          Could not load your profile. <a href="/profile">Retry</a>
-        </p>
-      )}
+      {state.kind === "loading" && <Loading />}
+      {state.kind === "none" && <EmptyState title="This account has no collector profile." />}
+      {state.kind === "error" && <ErrorState message="Could not load your profile." retryHref="/profile" />}
       {state.kind === "ready" && session && (
         <dl className="card details">
           <dt>Name</dt>
@@ -64,6 +59,6 @@ export default function Profile() {
           <dd>{new Date(state.profile.createdAt).toLocaleDateString()}</dd>
         </dl>
       )}
-    </main>
+    </AppShell>
   );
 }

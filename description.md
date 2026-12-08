@@ -770,3 +770,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - `catalog-demo.sql` adds a `KANTO-DEMO` collection with 60 published templates over six rarity levels (no artwork; sample values) and provisions edition serials for both demo collections, since seeded templates skip approval.
 - The demo changelog now runs after `009-pack.xml` because it writes `edition_serial`. Existing local databases need a reset (`scripts/dev.ps1 -ResetDb`).
 - Verified: full backend suite, 255 tests, 0 failures, 1 skipped, including the new check in `DevSeedCatalogIT`.
+
+## 2026-12-08 - R-11 collector portal UI foundation
+
+- Shared pieces in `collectb-collector-portal/src/components/`: `AppShell` (top bar; bottom tab bar on a phone), `CollectibleCard` and `CollectibleGrid`, and `Loading`, `EmptyState`, `ErrorState`. The existing pages use them; new rarity, waiting and danger tokens in `globals.css`.
+- Navigation lists only pages that exist (Collection, Profile). The card is not on a page yet (R-15), and the mock-ups' display font is not shipped, so headings use the system font.
+- Verified: 18 Vitest tests, lint, build, and browser screenshots at 375 px and desktop width with no horizontal overflow (card checked on a temporary page).
