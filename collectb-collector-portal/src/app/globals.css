@@ -12,8 +12,17 @@
   --color-accent: #f5b942;
   --color-accent-contrast: #1a1405;
   --color-focus: #7db4ff;
+  --color-wait: #f5b942;
+  --color-danger: #ff7a7a;
+
+  --rarity-common: #6b7385;
+  --rarity-rare: #5fb8ff;
+  --rarity-epic: #c18cff;
+  --rarity-legendary: #f5b942;
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* headings and item names; the mock-ups' display face is not shipped yet, so this falls back to the system one */
+  --font-display: "Chakra Petch", var(--font-sans);
   --text-sm: 0.875rem;
   --text-md: 1rem;
   --text-lg: 1.25rem;
@@ -37,6 +46,13 @@
   box-sizing: border-box;
 }
 
+/* on a phone, keep the focused control clear of the fixed bottom tab bar */
+@media (max-width: 39.99rem) {
+  html {
+    scroll-padding-bottom: 4rem;
+  }
+}
+
 html,
 body {
   margin: 0;
@@ -51,6 +67,12 @@ body {
 
 a {
   color: inherit;
+}
+
+h1 {
+  font-family: var(--font-display);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 :focus-visible {
