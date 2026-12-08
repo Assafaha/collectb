@@ -764,3 +764,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - `GET /api/v1/collectors/me/adcs?page&size` (size 1-100, default 20) lists the ADCs the signed-in collector holds now, newest first. It reads the ownership ledger on every call (no stored `VaultItem` table); `collectb-platform-api` composes the ADC query with template name and rarity from Catalog. No collector id is accepted, and a suspended collector can still see what they hold.
 - Constraints for later work: ADCs of a sealed pack have open ownership from payment, so the pack tasks must hide them from this query until opened; cancelling an issuance must close its ownership interval.
 - Verified: full backend suite (247 tests, then `VaultIT` again with 7 after review fixes), run with `-XX:TieredStopAtLevel=1` after repeated JDK 27 VM crashes. Security review: no authorization or cross-collector leak. Noted, not changed: `CollectorActor` fails with a 500 for a session-cookie (non-token) caller.
+
+## 2026-12-08 - R-27 sixty demo Pokemon templates
+
+- `catalog-demo.sql` adds a `KANTO-DEMO` collection with 60 published templates over six rarity levels (no artwork; sample values) and provisions edition serials for both demo collections, since seeded templates skip approval.
+- The demo changelog now runs after `009-pack.xml` because it writes `edition_serial`. Existing local databases need a reset (`scripts/dev.ps1 -ResetDb`).
+- Verified: full backend suite, 255 tests, 0 failures, 1 skipped, including the new check in `DevSeedCatalogIT`.
