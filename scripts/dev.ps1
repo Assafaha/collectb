@@ -3,8 +3,9 @@
   Starts, stops or shows the local Collectb development stack: Postgres (and MinIO), the API and the admin portal.
 
 .DESCRIPTION
-  start   Starts the containers, builds the modules if needed, starts the API on :8080 and the portal on :3000,
-          waits until both answer and opens the portal in the browser.
+  start   Starts the containers, builds the modules (every time, unless the API is already running), starts the API
+          on :8080 and the portal on :3000, waits until both answer and opens the portal in the browser.
+          -Rebuild is still accepted but no longer needed.
   stop    Stops the API and the portal (whatever listens on :8080 and :3000). Containers keep running; add
           -WithContainers to stop them too. Data is kept (named volumes).
   status  Shows the containers and what listens on :8080 and :3000.
@@ -129,18 +130,35 @@ function Reset-Database {
 	if ($LASTEXITCODE -ne 0) { throw 'Resetting the database failed' }
 }
 
+function Remove-JvmCrashLogs {
+	Get-ChildItem $Root -Filter 'hs_err_pid*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
+	Get-ChildItem $Root -Filter 'replay_pid*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
+}
+
+# The API runs the sibling modules from the local Maven repository, so they are installed before every start:
+# otherwise a new module is missing and a changed one runs stale. Needs JAVA_HOME to be a JDK 27.
 function Initialize-Build {
-	$installed = Test-Path (Join-Path $env:USERPROFILE '.m2\repository\com\example\collectb-catalog')
-	if ($Rebuild -or -not $installed) {
-		Write-Step 'Building the modules (mvnw install, tests skipped)'
+	for ($attempt = 1; $attempt -le 2; $attempt++) {
+		Write-Step "Building the modules (mvnw install, tests skipped, attempt $attempt)"
+		Remove-JvmCrashLogs
 		Push-Location $Root
-		try { & .\mvnw.cmd -q -DskipTests install; if ($LASTEXITCODE -ne 0) { throw 'mvnw install failed' } } finally { Pop-Location }
+		try { & .\mvnw.cmd -q -DskipTests install } finally { Pop-Location }
+		if ($LASTEXITCODE -eq 0) { return }
+		if ($attempt -eq 1 -and (Get-ChildItem $Root -Filter 'hs_err_pid*.log' -ErrorAction SilentlyContinue)) {
+			Write-Host 'The JVM crashed (known to happen occasionally on JDK 27); retrying once.' -ForegroundColor Yellow
+			continue
+		}
+		throw 'mvnw install failed'
 	}
 }
 
 function Start-Api {
-	if (Test-PortOpen 'localhost' $ApiPort) { Write-Host "API already answers on :$ApiPort - leaving it running"; return }
+	if (Test-PortOpen 'localhost' $ApiPort) {
+		Write-Host "API already answers on :$ApiPort - leaving it running (to pick up code changes, run -Action stop first)"
+		return
+	}
 	$env:JAVA_HOME = Find-Jdk27
+	Initialize-Build
 	if ($Storage -eq 'minio') {
 		# Same dev-only credentials as docker-compose.yml, read from the running container (not stored here).
 		$env:COLLECTB_MEDIA_STORAGE_TYPE = 's3'
@@ -154,8 +172,7 @@ function Start-Api {
 	$log = Join-Path $LogDir 'api.log'
 	for ($attempt = 1; $attempt -le 2; $attempt++) {
 		Write-Step "Starting the API on :$ApiPort (storage: $Storage, attempt $attempt)"
-		Get-ChildItem $Root -Filter 'hs_err_pid*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
-		Get-ChildItem $Root -Filter 'replay_pid*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
+		Remove-JvmCrashLogs
 		$process = Start-Process -FilePath 'cmd.exe' -WorkingDirectory $Root -WindowStyle Hidden -PassThru `
 			-ArgumentList '/c', "`"`"$Root\mvnw.cmd`" -pl collectb-platform-api spring-boot:run > `"$log`" 2>&1`""
 		$deadline = (Get-Date).AddSeconds(180)
@@ -164,8 +181,7 @@ function Start-Api {
 		$crashed = [bool](Get-ChildItem $Root -Filter 'hs_err_pid*.log' -ErrorAction SilentlyContinue)
 		if ($crashed -and $attempt -eq 1) {
 			Write-Host 'The JVM crashed (known to happen occasionally on JDK 27); retrying once.' -ForegroundColor Yellow
-			Get-ChildItem $Root -Filter 'hs_err_pid*.log' | Remove-Item -Force
-			Get-ChildItem $Root -Filter 'replay_pid*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
+			Remove-JvmCrashLogs
 			continue
 		}
 		Write-Host (Get-Content $log -Tail 25 | Out-String)
@@ -193,7 +209,6 @@ switch ($Action) {
 	'start' {
 		Start-Containers
 		if ($ResetDb) { Reset-Database }
-		Initialize-Build
 		Start-Api
 		Start-Portal
 		Start-Portal -Dir $CollectorDir -Port $CollectorPort -Name 'collector portal' -NpmScript 'dev'
