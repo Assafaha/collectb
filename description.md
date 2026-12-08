@@ -764,3 +764,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - `GET /api/v1/collectors/me/adcs?page&size` (size 1-100, default 20) lists the ADCs the signed-in collector holds now, newest first. It reads the ownership ledger on every call (no stored `VaultItem` table); `collectb-platform-api` composes the ADC query with template name and rarity from Catalog. No collector id is accepted, and a suspended collector can still see what they hold.
 - Constraints for later work: ADCs of a sealed pack have open ownership from payment, so the pack tasks must hide them from this query until opened; cancelling an issuance must close its ownership interval.
 - Verified: full backend suite (247 tests, then `VaultIT` again with 7 after review fixes), run with `-XX:TieredStopAtLevel=1` after repeated JDK 27 VM crashes. Security review: no authorization or cross-collector leak. Noted, not changed: `CollectorActor` fails with a 500 for a session-cookie (non-token) caller.
+
+## 2026-12-08 - R-11 collector portal UI foundation
+
+- Shared pieces in `collectb-collector-portal/src/components/`: `AppShell` (top bar; bottom tab bar on a phone), `CollectibleCard` and `CollectibleGrid`, and `Loading`, `EmptyState`, `ErrorState`. The existing pages use them; new rarity, waiting and danger tokens in `globals.css`.
+- Navigation lists only pages that exist (Collection, Profile). The card is not on a page yet (R-15), and the mock-ups' display font is not shipped, so headings use the system font.
+- Verified: 18 Vitest tests, lint, build, and browser screenshots at 375 px and desktop width with no horizontal overflow (card checked on a temporary page).

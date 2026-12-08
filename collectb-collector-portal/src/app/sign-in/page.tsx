@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ErrorState, Loading } from "@/components/states";
 import { login } from "@/lib/auth";
 
 /** Starts the login redirect. (Not /login: that path is proxied to the authorization server.) */
@@ -12,14 +13,8 @@ export default function SignIn() {
   }, []);
 
   return (
-    <main className="container" style={{ paddingTop: "var(--space-12)" }}>
-      {error ? (
-        <p role="alert">
-          {error} <a href="/sign-in">Retry</a>
-        </p>
-      ) : (
-        <p className="muted">Redirecting to sign in…</p>
-      )}
+    <main className="container page">
+      {error ? <ErrorState message={error} retryHref="/sign-in" /> : <Loading label="Redirecting to sign in…" />}
     </main>
   );
 }
