@@ -152,7 +152,7 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.8rem}
     </figure>
     <figure>
       <div class="phone"><div class="top">Sky Beasts pack</div><div class="screen"><div class="pack" aria-hidden="true">SKY<br>BEASTS</div>
-        <div class="box"><b>In every pack</b><br>3 Common, 1 Rare, 1 Epic or better slot. No duplicates.</div>
+        <div class="box"><b>In every pack</b><br>3 Common, 1 Rare, 1 Epic. No duplicates.</div>
         <div class="box"><b>Held for you: <span id="clock">10:00</span></b><br><span class="muted">Sample price $12.00. Test payment only.</span></div>
         <button class="primary wide">Pay $12.00</button></div><div class="tabs"><span>Collection</span><span class="on">Packs</span><span>Verify</span><span>Profile</span></div></div>
       <figcaption><b>Checkout</b>Contents shown as slot counts before buying, with a hold timer. The pack makeup here is an example.</figcaption>
@@ -310,7 +310,7 @@ function sealed(){
   var o=$("opening");o.innerHTML='<div class="pack" aria-hidden="true">SKY<br>BEASTS</div><button class="primary wide" id="openb">Open pack</button><button class="wide">Give to a collector</button>';
   $("openb").addEventListener("click",function(){
     o.innerHTML='<div class="reveal"></div><div class="box">Five new items are in your collection.</div><button class="wide" id="again">Seal it again (demo)</button>';
-    [5,7,2,6,0].forEach(function(i,j){var el=card(items[i],false);el.style.animationDelay=j*.18+"s";o.firstChild.appendChild(el)});
+    [5,7,6,2,1].forEach(function(i,j){var el=card(items[i],false);el.style.animationDelay=j*.18+"s";o.firstChild.appendChild(el)});
     $("again").addEventListener("click",sealed);
   });
 }
