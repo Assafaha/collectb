@@ -56,7 +56,7 @@ public class PlatformUserAuthenticationService {
 			throw ex;
 		}
 		PlatformUserPrincipal principal = (PlatformUserPrincipal) authentication.getPrincipal();
-		PlatformUser user = platformUserRepository.findByEmail(email)
+		PlatformUser user = platformUserRepository.findById(principal.getUserId())
 				.orElseThrow(() -> new IllegalStateException("No platform_user for email " + email));
 		user.setLastLoginAt(Instant.now());
 		platformUserRepository.save(user);

@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.Locale;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,32 @@ class AuthControllerIT {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.email").value(email))
 				.andExpect(jsonPath("$.accessToken", notNullValue()));
+	}
+
+	@Test
+	void login_ignoresTheCaseOfTheEmail_andRegisterRejectsACaseVariant() throws Exception {
+		String email = "case-" + UUID.randomUUID() + "@example.com";
+		String typedWithCapitals = email.toUpperCase(Locale.ROOT);
+		String registerBody = """
+				{"email": "%s", "displayName": "Case User", "password": "Abc12345!"}
+				""";
+		mockMvc.perform(post("/api/v1/auth/register")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(registerBody.formatted(email)))
+				.andExpect(status().isCreated());
+
+		mockMvc.perform(post("/api/v1/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"email": "%s", "password": "Abc12345!"}
+								""".formatted(typedWithCapitals)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.email").value(email));
+
+		mockMvc.perform(post("/api/v1/auth/register")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(registerBody.formatted(typedWithCapitals)))
+				.andExpect(status().isBadRequest());
 	}
 
 	@Test

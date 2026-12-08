@@ -736,3 +736,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Review fixes: "Sign in" after sign-up ends any earlier server session first, and the form cannot be submitted natively (before hydration) with the password in the URL.
 - Verified: lint, 13 Vitest tests, `npm run build`, and a browser run (sign-up, duplicate-email error, sign-in, profile, sign-up while signed in).
 - Pre-existing backend gaps to close before sign-up is public: no email verification while roles are granted by typed email, no rate limiting, no server-side password policy, email enumeration, and sign-in rejects an email typed with capitals. Also found: on `127.0.0.1:3001` a first sign-in asks for the password twice, because the post-login redirect goes to `localhost:8080`, which does not have the session cookie.
+
+## 2026-12-08 - R-07 sign-in ignores the case of the email
+
+- Sign-up stored emails lowercased while login, and role grants by email, matched them exactly, so `Ada@x.com` was rejected. `PlatformUserRepository.findByEmail` now compares `lower()` on both sides, which also stops a case variant of an existing account being created.
+- Done in the lookup rather than by lowercasing input because a dev seed user is stored with a capital letter. Verified: `AuthControllerIT` (login with capitals, case-variant register rejected).
