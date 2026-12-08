@@ -16,13 +16,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.collectb.brand.entity.Brand;
+import com.example.collectb.brand.service.BrandDetailsPolicy;
 import com.example.collectb.brand.service.BrandNotFoundException;
 import com.example.collectb.brand.service.BrandService;
 
 /**
  * Brand endpoints, per design doc "Brand and Catalog: the product-definition layer". Reading
  * the brand directory ({@code GET}) is public (see
- * {@code AuthorizationServerConfig#defaultSecurityFilterChain}); creating a brand
+ * {@code AuthorizationServerConfig#defaultSecurityFilterChain}) and returns {@link PublicBrandResponse}; a single
+ * brand is returned in full only to callers {@link BrandDetailsPolicy} allows. Creating a brand
  * ({@code POST}) requires an authenticated caller holding the {@code PLATFORM_BRAND:MANAGE}
  * permission (enforced by {@link BrandService#createBrand}'s {@code @PreAuthorize}).
  */
@@ -33,8 +35,11 @@ public class BrandController {
 
 	private final BrandService brandService;
 
-	public BrandController(BrandService brandService) {
+	private final BrandDetailsPolicy detailsPolicy;
+
+	public BrandController(BrandService brandService, BrandDetailsPolicy detailsPolicy) {
 		this.brandService = brandService;
+		this.detailsPolicy = detailsPolicy;
 	}
 
 	@PostMapping("/api/v1/brands")
@@ -45,13 +50,16 @@ public class BrandController {
 	}
 
 	@GetMapping("/api/v1/brands")
-	public List<BrandResponse> listBrands() {
-		return brandService.listBrands().stream().map(BrandResponse::from).toList();
+	public List<PublicBrandResponse> listBrands() {
+		return brandService.listBrands().stream().map(PublicBrandResponse::from).toList();
 	}
 
 	@GetMapping("/api/v1/brands/{brandId}")
-	public BrandResponse getBrand(@PathVariable UUID brandId) {
-		return BrandResponse.from(brandService.getBrand(brandId));
+	public ResponseEntity<?> getBrand(@PathVariable UUID brandId, Authentication authentication) {
+		Brand brand = brandService.getBrand(brandId);
+		return ResponseEntity.ok(detailsPolicy.maySeeDetails(authentication, brandId)
+				? BrandResponse.from(brand)
+				: PublicBrandResponse.from(brand));
 	}
 
 	@ExceptionHandler(BrandNotFoundException.class)
