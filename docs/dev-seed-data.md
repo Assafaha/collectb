@@ -37,6 +37,22 @@ Also development-only (context `dev-seed`, `007-seed-catalog-demo.xml` + `catalo
 It was authored by Satoshi and approved by `reviewer@example.com`, matching the independent-review rule.
 The fixed ids are in the SQL.
 
+A second `PUBLISHED` collection, `KANTO-DEMO`, holds 60 `PUBLISHED` templates for building packs. It is an
+invented demo set (sample HP and edition sizes, no artwork). Template ids are
+`55555555-0000-0000-0000-000000000NNN`, where `NNN` is the Pokedex number.
+
+| Rarity | Templates | Edition size each |
+|---|---|---|
+| Common | 22 | 1000 |
+| Uncommon | 16 | 500 |
+| Rare | 10 | 250 |
+| Holo Rare | 6 | 100 |
+| Ultra Rare | 4 | 50 |
+| Secret Rare | 2 | 10 |
+
+Both collections have their edition serials provisioned, as approval would do. The demo changelog runs after
+the ADC tables are created.
+
 The artwork row points at `s3://collectb-dev-media/brands/<brand>/media/<id>/cel25c-004.png`. Liquibase
 cannot upload files, so `DevSeedMediaUploader` puts the bundled image (`resources/dev-seed/cel25c-004.png`)
 there at startup, only in the development profile with `collectb.media.storage.type=s3` and that bucket (the
