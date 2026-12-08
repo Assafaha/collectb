@@ -805,3 +805,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Brand now owns versioned commercial terms (`brand_commercial_terms`): platform fee, payout schedule, currency, threshold, reserve and checkout hold. Commerce reads them through `BrandCommercialTermsPort.termsAt(brandId, instant)` and must keep a snapshot of what it used.
 - A brand without a contract version gets the PK-02 defaults (10-minute hold, monthly payout, 14-day reserve) with fee, currency and threshold left empty, so no caller can mistake them for zero. Platform admins add versions; a brand's own admins read them.
 - Choices made while building: fee stored in basis points; payout schedules are `WEEKLY` and `MONTHLY`; every contract version states fee, currency and threshold; versions cannot be backdated. The security review led to strict input (no unknown fields or fractions), rejecting codes without a minor unit, and a 409 on a duplicate race. Verified by the full backend suite (258 tests, `BrandCommercialTermsIT`).
+
+## 2026-12-08 - Payment port, mock provider and money records (PK-30)
+
+- New module `collectb-commerce`: `PaymentPort`, a mock provider (success, failure, delayed, duplicate, out-of-order) and the `transaction`, `payment_attempt`, `payment_webhook_event` and `settlement_record` tables. No endpoint yet; the webhook comes with the real adapter (PK-61).
+- Each provider event is applied once and judged by the state already reached, never by timestamps. Money reported for a closed sale is flagged `CONFLICT` and kept on the attempt so it can be refunded. The mock starts only under the development or test profile.
+- Defaults for the owner to confirm: seller `COLLECTB_PLATFORM`; price excludes tax (not computed yet); a brand without a contract cannot sell; the platform fee rounds down. Verified by the full backend suite (283 tests); the concurrency test and the security review each found a defect that is fixed.
