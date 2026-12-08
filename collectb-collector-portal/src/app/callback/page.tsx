@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ErrorState, Loading } from "@/components/states";
 import { getUserManager } from "@/lib/auth";
 import { getMe } from "@/lib/api";
 import { BRAND_PORTAL_URL } from "@/lib/config";
@@ -38,14 +39,8 @@ export default function Callback() {
   }, [router]);
 
   return (
-    <main className="container" style={{ paddingTop: "var(--space-12)" }}>
-      {error ? (
-        <p role="alert">
-          {error} <a href="/sign-in">Retry</a>
-        </p>
-      ) : (
-        <p className="muted">Signing you in…</p>
-      )}
+    <main className="container page">
+      {error ? <ErrorState message={error} retryHref="/sign-in" /> : <Loading label="Signing you in…" />}
     </main>
   );
 }

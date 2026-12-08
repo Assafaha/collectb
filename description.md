@@ -770,3 +770,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Reproduced: the authorization server issues no refresh token to a public client, so the collector portal's silent renewal had nothing to use. It now repeats the code flow with `prompt=none` in a hidden frame on the login session (back to `/callback`); PKCE-only sign-in is unchanged and no refresh token is stored in the browser.
 - Because that session can renew indefinitely, token issue now re-reads the account: a suspended user gets `invalid_grant` and revoked grants are left out of new tokens (cookie-authenticated calls still use the sign-in-time principal, as before). `prompt=none` requests are no longer saved as the post-login target.
 - Verified: backend suite (259 tests), 17 portal tests, lint, build, and a browser run (renewal before and after expiry, back to sign-in when the session ends). Open: no absolute session lifetime; the admin portal has no refresh token either and reloads the page about every 11 minutes (seen in the browser, not changed).
+
+## 2026-12-08 - R-11 collector portal UI foundation
+
+- Shared pieces in `collectb-collector-portal/src/components/`: `AppShell` (top bar; bottom tab bar on a phone), `CollectibleCard` and `CollectibleGrid`, and `Loading`, `EmptyState`, `ErrorState`. The existing pages use them; new rarity, waiting and danger tokens in `globals.css`.
+- Navigation lists only pages that exist (Collection, Profile). The card is not on a page yet (R-15), and the mock-ups' display font is not shipped, so headings use the system font.
+- Verified: 18 Vitest tests, lint, build, and browser screenshots at 375 px and desktop width with no horizontal overflow (card checked on a temporary page).
