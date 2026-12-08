@@ -11,8 +11,9 @@
 	<include file="changes/004-oauth2-authorization-server.xml" relativeToChangelogFile="true"/>
 	<include file="changes/005-seed-identity.xml" relativeToChangelogFile="true"/>
 	<include file="changes/006-catalog-workflows.xml" relativeToChangelogFile="true"/>
-	<include file="changes/007-seed-catalog-demo.xml" relativeToChangelogFile="true"/>
 	<include file="changes/008-adc.xml" relativeToChangelogFile="true"/>
 	<include file="changes/009-pack.xml" relativeToChangelogFile="true"/>
+	<!-- Demo data last: it provisions edition serials, so the 008 tables must exist. -->
+	<include file="changes/007-seed-catalog-demo.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

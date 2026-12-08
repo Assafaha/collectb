@@ -747,6 +747,12 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - After the login form the API redirected to the saved `/oauth2/authorize` request with the host it had seen (`localhost:8080`), which behind the collector portal on `127.0.0.1:3001` has no session cookie. `SameOriginRedirectStrategy` now sends path and query only; chosen over trusting `X-Forwarded-*` headers, which would need a trusted-proxy setup. `jakarta.servlet-api` added to Identity as `provided`.
 - Verified: full backend suite (241 tests; one earlier run died in a JDK 27 VM crash), and in the browser one password entry on both portals. Security review: no open redirect or session issue. Follow-up suggested: a unique index on `lower(email)` to back the R-07 lookup.
 
+## 2026-12-08 - Collector app delivery plan
+
+- Added `docs/design/collector-app-plan.md` and `collector-app-plan.html` (interactive web and mobile mock-ups, centred on a visual collection view; also published as a private page).
+- Owner approved moving public verification after pack purchase (changes the D-12 order) and asked for board cards for every topic: R-09 to R-26 created, R-04 narrowed to verification.
+- Docs and board only, no code. The 15-minute session concern comes from reading the config and was not tested.
+
 ## 2026-12-08 - Q-02 design-doc inconsistencies settled
 
 - All 12 items in Appendix C of the design doc are now marked: 11 resolved from the code and recorded decisions (D-02 among them), and "who may issue" deferred to D-06.
@@ -770,9 +776,20 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Reproduced: the authorization server issues no refresh token to a public client, so the collector portal's silent renewal had nothing to use. It now repeats the code flow with `prompt=none` in a hidden frame on the login session (back to `/callback`); PKCE-only sign-in is unchanged and no refresh token is stored in the browser.
 - Because that session can renew indefinitely, token issue now re-reads the account: a suspended user gets `invalid_grant` and revoked grants are left out of new tokens (cookie-authenticated calls still use the sign-in-time principal, as before). `prompt=none` requests are no longer saved as the post-login target.
 - Verified: backend suite (259 tests), 17 portal tests, lint, build, and a browser run (renewal before and after expiry, back to sign-in when the session ends). Open: no absolute session lifetime; the admin portal has no refresh token either and reloads the page about every 11 minutes (seen in the browser, not changed).
+## 2026-12-08 - R-27 sixty demo Pokemon templates
+
+- `catalog-demo.sql` adds a `KANTO-DEMO` collection with 60 published templates over six rarity levels (no artwork; sample values) and provisions edition serials for both demo collections, since seeded templates skip approval.
+- The demo changelog now runs after `009-pack.xml` because it writes `edition_serial`. Existing local databases need a reset (`scripts/dev.ps1 -ResetDb`).
+- Verified: full backend suite, 255 tests, 0 failures, 1 skipped, including the new check in `DevSeedCatalogIT`.
 
 ## 2026-12-08 - R-11 collector portal UI foundation
 
 - Shared pieces in `collectb-collector-portal/src/components/`: `AppShell` (top bar; bottom tab bar on a phone), `CollectibleCard` and `CollectibleGrid`, and `Loading`, `EmptyState`, `ErrorState`. The existing pages use them; new rarity, waiting and danger tokens in `globals.css`.
 - Navigation lists only pages that exist (Collection, Profile). The card is not on a page yet (R-15), and the mock-ups' display font is not shipped, so headings use the system font.
 - Verified: 18 Vitest tests, lint, build, and browser screenshots at 375 px and desktop width with no horizontal overflow (card checked on a temporary page).
+
+## 2026-12-08 - R-10 public brand endpoints no longer expose licensing details
+
+- `GET /api/v1/brands` now returns only `brandId`, `brandCode`, `name` and `description`. `GET /api/v1/brands/{id}` returns the same to everyone except that brand's members and `PLATFORM_BRAND:MANAGE` holders, who still get the full record (the brand portal needs `licenseStatus`). The check is a `BrandDetailsPolicy` port in Brand, implemented in `collectb-platform-api`.
+- Not changed: the public list still includes brands in every license state. Whether unlaunched brands should be listed is an open product question.
+- Verified: full backend suite (256 tests) and the portal's `catalog-smoke` browser tests against the restarted API. Security review: no remaining leak. It flagged, unverified and pre-existing, that revoked brand grants may survive a token refresh.
