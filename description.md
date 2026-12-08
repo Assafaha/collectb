@@ -771,11 +771,6 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Constraints for later work: ADCs of a sealed pack have open ownership from payment, so the pack tasks must hide them from this query until opened; cancelling an issuance must close its ownership interval.
 - Verified: full backend suite (247 tests, then `VaultIT` again with 7 after review fixes), run with `-XX:TieredStopAtLevel=1` after repeated JDK 27 VM crashes. Security review: no authorization or cross-collector leak. Noted, not changed: `CollectorActor` fails with a 500 for a session-cookie (non-token) caller.
 
-## 2026-12-08 - R-09 collector stays signed in past the 15-minute token
-
-- Reproduced: the authorization server issues no refresh token to a public client, so the collector portal's silent renewal had nothing to use. It now repeats the code flow with `prompt=none` in a hidden frame on the login session (back to `/callback`); PKCE-only sign-in is unchanged and no refresh token is stored in the browser.
-- Because that session can renew indefinitely, token issue now re-reads the account: a suspended user gets `invalid_grant` and revoked grants are left out of new tokens (cookie-authenticated calls still use the sign-in-time principal, as before). `prompt=none` requests are no longer saved as the post-login target.
-- Verified: backend suite (259 tests), 17 portal tests, lint, build, and a browser run (renewal before and after expiry, back to sign-in when the session ends). Open: no absolute session lifetime; the admin portal has no refresh token either and reloads the page about every 11 minutes (seen in the browser, not changed).
 ## 2026-12-08 - R-27 sixty demo Pokemon templates
 
 - `catalog-demo.sql` adds a `KANTO-DEMO` collection with 60 published templates over six rarity levels (no artwork; sample values) and provisions edition serials for both demo collections, since seeded templates skip approval.
@@ -793,3 +788,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - `GET /api/v1/brands` now returns only `brandId`, `brandCode`, `name` and `description`. `GET /api/v1/brands/{id}` returns the same to everyone except that brand's members and `PLATFORM_BRAND:MANAGE` holders, who still get the full record (the brand portal needs `licenseStatus`). The check is a `BrandDetailsPolicy` port in Brand, implemented in `collectb-platform-api`.
 - Not changed: the public list still includes brands in every license state. Whether unlaunched brands should be listed is an open product question.
 - Verified: full backend suite (256 tests) and the portal's `catalog-smoke` browser tests against the restarted API. Security review: no remaining leak. It flagged, unverified and pre-existing, that revoked brand grants may survive a token refresh.
+
+## 2026-12-08 - R-09 collector stays signed in past the 15-minute token
+
+- Reproduced: the authorization server issues no refresh token to a public client, so the collector portal's silent renewal had nothing to use. It now repeats the code flow with `prompt=none` in a hidden frame on the login session (back to `/callback`); PKCE-only sign-in is unchanged and no refresh token is stored in the browser.
+- Because that session can renew indefinitely, token issue now re-reads the account: a suspended user gets `invalid_grant` and revoked grants are left out of new tokens (cookie-authenticated calls still use the sign-in-time principal, as before). `prompt=none` requests are no longer saved as the post-login target.
+- Verified: backend suite (259 tests), 17 portal tests, lint, build, and a browser run (renewal before and after expiry, back to sign-in when the session ends). Open: no absolute session lifetime; the admin portal has no refresh token either and reloads the page about every 11 minutes (seen in the browser, not changed).
