@@ -87,7 +87,8 @@ class Oauth2PkceAuthorizationCodeFlowIT {
 						.param("password", password))
 				.andExpect(status().is3xxRedirection())
 				.andReturn();
-		assertThat(loginResult.getResponse().getRedirectedUrl()).isNotEqualTo("/login?error");
+		// Relative, so a browser behind a portal proxy stays on the origin that holds its session cookie.
+		assertThat(loginResult.getResponse().getRedirectedUrl()).startsWith("/oauth2/authorize?");
 
 		// 3. Re-issue the authorize request in the now-authenticated session; with consent
 		// disabled for this client, it redirects straight to the redirect_uri with a code.

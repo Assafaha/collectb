@@ -25,9 +25,14 @@ export default function Landing() {
         <article className="card">
           <h2>Collect</h2>
           <p className="muted">Open your collection, check the authenticity of what you own.</p>
-          <a className="button button--primary" href="/sign-in">
-            Sign in to collect
-          </a>
+          <div className="actions">
+            <a className="button button--primary" href="/register">
+              Create account
+            </a>
+            <a className="button" href="/sign-in">
+              Sign in to collect
+            </a>
+          </div>
         </article>
         <article className="card">
           <h2>For brands</h2>

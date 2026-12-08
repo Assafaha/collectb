@@ -728,3 +728,21 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Added `collectb-collector-portal` (Next.js 16, React 19, oidc-client-ts, Vitest): server-rendered public landing, `/sign-in`, `/callback`, authenticated `/home` with sign out, and `/choose-portal`. Design tokens live in `globals.css`. `next.config.ts` proxies `/api /oauth2 /login /logout /.well-known` to the API so no CORS is needed; the app therefore uses `/sign-in`, not `/login`. The scaffold's `cacheComponents`/`partialPrefetching` flags were dropped (client-side auth pages, nothing to cache).
 - `Oauth2ClientSeeder` now seeds a second public PKCE client `collectb-collector` (redirects on :3001), each client only if absent; `CollectorOauth2ClientIT` covers it. After sign-in `/api/v1/me` roles decide the portal (brand-only to the brand portal, both roles choose once and it is remembered).
 - CI job `collector-portal` (lint, test, build), `dev.ps1` starts it on :3001, CLAUDE.md and the portal README document commands and redirect URIs. Verified: lint, 5 Vitest tests and `npm run build` pass. The new IT could not run locally (Docker Desktop not running); it relies on CI.
+
+## 2026-12-08 - R-06 collector sign-up and profile page
+
+- The collector portal gains a public `/register` page over the existing `POST /api/v1/auth/register` and a read-only `/profile` page over `GET /api/v1/collectors/me`; the signed-in guard moved into `useSession`. No backend changes.
+- The access token returned by register is ignored on purpose: sign-in stays Authorization Code + PKCE only. The form's 8-character minimum is a browser hint, not a policy; the server only rejects a blank password.
+- Review fixes: "Sign in" after sign-up ends any earlier server session first, and the form cannot be submitted natively (before hydration) with the password in the URL.
+- Verified: lint, 13 Vitest tests, `npm run build`, and a browser run (sign-up, duplicate-email error, sign-in, profile, sign-up while signed in).
+- Pre-existing backend gaps to close before sign-up is public: no email verification while roles are granted by typed email, no rate limiting, no server-side password policy, email enumeration, and sign-in rejects an email typed with capitals. Also found: on `127.0.0.1:3001` a first sign-in asks for the password twice, because the post-login redirect goes to `localhost:8080`, which does not have the session cookie.
+
+## 2026-12-08 - R-07 sign-in ignores the case of the email
+
+- Sign-up stored emails lowercased while login, and role grants by email, matched them exactly, so `Ada@x.com` was rejected. `PlatformUserRepository.findByEmail` now compares `lower()` on both sides, which also stops a case variant of an existing account being created.
+- Done in the lookup rather than by lowercasing input because a dev seed user is stored with a capital letter. Verified: `AuthControllerIT` (login with capitals, case-variant register rejected).
+
+## 2026-12-08 - R-08 one password entry when signing in through a portal proxy
+
+- After the login form the API redirected to the saved `/oauth2/authorize` request with the host it had seen (`localhost:8080`), which behind the collector portal on `127.0.0.1:3001` has no session cookie. `SameOriginRedirectStrategy` now sends path and query only; chosen over trusting `X-Forwarded-*` headers, which would need a trusted-proxy setup. `jakarta.servlet-api` added to Identity as `provided`.
+- Verified: full backend suite (241 tests; one earlier run died in a JDK 27 VM crash), and in the browser one password entry on both portals. Security review: no open redirect or session issue. Follow-up suggested: a unique index on `lower(email)` to back the R-07 lookup.
