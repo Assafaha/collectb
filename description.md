@@ -805,3 +805,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Brand now owns versioned commercial terms (`brand_commercial_terms`): platform fee, payout schedule, currency, threshold, reserve and checkout hold. Commerce reads them through `BrandCommercialTermsPort.termsAt(brandId, instant)` and must keep a snapshot of what it used.
 - A brand without a contract version gets the PK-02 defaults (10-minute hold, monthly payout, 14-day reserve) with fee, currency and threshold left empty, so no caller can mistake them for zero. Platform admins add versions; a brand's own admins read them.
 - Choices made while building: fee stored in basis points; payout schedules are `WEEKLY` and `MONTHLY`; every contract version states fee, currency and threshold; versions cannot be backdated. The security review led to strict input (no unknown fields or fractions), rejecting codes without a minor unit, and a 409 on a duplicate race. Verified by the full backend suite (258 tests, `BrandCommercialTermsIT`).
+
+## 2026-12-08 - Public catalog reads for collectors (R-13)
+
+- New anonymous, read-only routes under `/api/v1/catalog`: active brands, their released collections, published templates and artwork. `mediaUrl` is a path on this API that checks visibility again and redirects to storage.
+- One fail-closed rule, to be confirmed by the owner: brand license `ACTIVE`, collection `PUBLISHED` with its release started, template `PUBLISHED`. Retired content is hidden, so owners of retired items need their own read later (R-15).
+- Known limits: the redirect shows the uploaded file name; behind CloudFront the delivered URL is unsigned and permanent; no rate limit yet; `GET /api/v1/brands` still lists brands in every license state. Verified by the full backend suite and `PublicCatalogIT`.

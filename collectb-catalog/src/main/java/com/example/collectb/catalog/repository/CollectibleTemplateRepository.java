@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.example.collectb.catalog.entity.CollectibleTemplate;
@@ -14,6 +16,9 @@ public interface CollectibleTemplateRepository extends JpaRepository<Collectible
 	List<CollectibleTemplate> findByCollectionIdOrderByCreatedAtDesc(UUID collectionId);
 
 	Optional<CollectibleTemplate> findByTemplateIdAndCollectionId(UUID templateId, UUID collectionId);
+
+	Page<CollectibleTemplate> findByCollectionIdAndPublishStatus(UUID collectionId, TemplateStatus publishStatus,
+			Pageable pageable);
 
 	boolean existsByCollectionIdAndTemplateCode(UUID collectionId, String templateCode);
 
