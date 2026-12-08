@@ -758,3 +758,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - New module `collectb-pack` with `pack_definition`, `pack_slot` and `pack_slot_template` (`009-pack.xml`), entities and repositories. Money is integer minor units plus an ISO currency; templates and brands are referenced by id only. No services or API yet (PK-11, PK-12).
 - Choices to confirm: a slot's explicit template pool is authoritative and `rarity` is only a label; one template may appear once per pack, not once per slot; price must be above zero; an empty sale bound means open.
 - Verified: full backend suite, 247 tests (6 new); one earlier run died in a JDK 27 VM crash. For PK-11: check pool templates are published and the pack's brand's, and bump the definition version on slot or pool edits.
+
+## 2026-12-08 - R-01 collector Vault list API
+
+- `GET /api/v1/collectors/me/adcs?page&size` (size 1-100, default 20) lists the ADCs the signed-in collector holds now, newest first. It reads the ownership ledger on every call (no stored `VaultItem` table); `collectb-platform-api` composes the ADC query with template name and rarity from Catalog. No collector id is accepted, and a suspended collector can still see what they hold.
+- Constraints for later work: ADCs of a sealed pack have open ownership from payment, so the pack tasks must hide them from this query until opened; cancelling an issuance must close its ownership interval.
+- Verified: full backend suite (247 tests, then `VaultIT` again with 7 after review fixes), run with `-XX:TieredStopAtLevel=1` after repeated JDK 27 VM crashes. Security review: no authorization or cross-collector leak. Noted, not changed: `CollectorActor` fails with a 500 for a session-cookie (non-token) caller.

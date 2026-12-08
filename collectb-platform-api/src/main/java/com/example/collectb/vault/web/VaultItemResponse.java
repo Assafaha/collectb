@@ -1,0 +1,23 @@
+package com.example.collectb.vault.web;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import com.example.collectb.adc.model.AcquisitionType;
+import com.example.collectb.adc.model.AssetStatus;
+import com.example.collectb.adc.model.IssuanceStatus;
+import com.example.collectb.adc.model.OwnershipStatus;
+import com.example.collectb.adc.service.VaultItem;
+import com.example.collectb.catalog.service.TemplateSummary;
+
+public record VaultItemResponse(UUID adcId, UUID ownershipId, UUID templateId, UUID brandId, String templateName,
+		String rarity, long serial, IssuanceStatus issuanceStatus, AssetStatus assetStatus,
+		OwnershipStatus ownershipStatus, AcquisitionType acquisitionType, Instant acquiredAt) {
+
+	static VaultItemResponse from(VaultItem item, TemplateSummary template) {
+		return new VaultItemResponse(item.adcId(), item.ownershipId(), item.templateId(), item.brandId(),
+				template == null ? null : template.displayName(), template == null ? null : template.rarity(),
+				item.serial(), item.issuanceStatus(), item.assetStatus(), item.ownershipStatus(),
+				item.acquisitionType(), item.acquiredAt());
+	}
+}

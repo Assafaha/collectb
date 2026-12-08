@@ -4,12 +4,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.collectb.adc.entity.OwnershipRecord;
+import com.example.collectb.adc.service.VaultItem;
 
 import jakarta.persistence.LockModeType;
 
@@ -23,4 +26,16 @@ public interface OwnershipRecordRepository extends JpaRepository<OwnershipRecord
 	Optional<OwnershipRecord> findOpenByAdcIdForUpdate(@Param("adcId") UUID adcId);
 
 	List<OwnershipRecord> findByAdcIdOrderByValidFromAscCreatedAtAsc(UUID adcId);
+
+	/** The collector's open intervals with their ADCs. The id tie-break keeps pages stable. */
+	@Query(value = """
+			select new com.example.collectb.adc.service.VaultItem(a.adcId, o.ownershipId, a.templateId, a.brandId,
+					a.serial, a.issuanceStatus, a.assetStatus, o.status, o.acquisitionType, o.validFrom)
+			from OwnershipRecord o, Adc a
+			where a.adcId = o.adcId and o.collectorId = :collectorId and o.validTo is null
+			order by o.validFrom desc, o.ownershipId
+			""", countQuery = """
+			select count(o) from OwnershipRecord o where o.collectorId = :collectorId and o.validTo is null
+			""")
+	Page<VaultItem> findVaultItems(@Param("collectorId") UUID collectorId, Pageable pageable);
 }
