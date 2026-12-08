@@ -37,6 +37,7 @@ import org.springframework.security.oauth2.server.authorization.client.JdbcRegis
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 
@@ -92,6 +93,12 @@ public class AuthorizationServerConfig {
 		// and fails with a generic "invalid_request: principal" OAuth2 error instead of triggering
 		// the AuthenticationException our entry point below redirects to /login for.
 		http.authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated());
+
+		// A portal renewing its token in a hidden frame (prompt=none) must not replace the request an interactive
+		// sign-in in another tab is about to return to.
+		HttpSessionRequestCache requestCache = new HttpSessionRequestCache();
+		requestCache.setRequestMatcher(request -> !"none".equals(request.getParameter("prompt")));
+		http.requestCache(cache -> cache.requestCache(requestCache));
 
 		// Redirects any unauthenticated hit on these OAuth2 endpoints (in practice, only ever
 		// /oauth2/authorize - /oauth2/token authenticates via OAuth2ClientAuthenticationFilter's

@@ -7,7 +7,7 @@ import { getMe } from "@/lib/api";
 import { BRAND_PORTAL_URL } from "@/lib/config";
 import { decidePortal, LAST_PORTAL_KEY } from "@/lib/portal";
 
-/** OIDC redirect target: exchanges the code, then routes the user to the right portal. */
+/** OIDC redirect target: exchanges the code, then routes the user to the right portal. Silent renewals end here too. */
 export default function Callback() {
   const router = useRouter();
   const started = useRef(false);
@@ -16,6 +16,13 @@ export default function Callback() {
   useEffect(() => {
     if (started.current) return; // the code can be exchanged only once (React strict mode runs effects twice)
     started.current = true;
+    if (window.self !== window.top) {
+      // the hidden renewal frame: hand the response to the page that opened it, which does the code exchange
+      getUserManager()
+        .signinSilentCallback()
+        .catch(() => {});
+      return;
+    }
     (async () => {
       const user = await getUserManager().signinRedirectCallback();
       const me = await getMe(user.access_token);
