@@ -788,3 +788,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - `GET /api/v1/brands` now returns only `brandId`, `brandCode`, `name` and `description`. `GET /api/v1/brands/{id}` returns the same to everyone except that brand's members and `PLATFORM_BRAND:MANAGE` holders, who still get the full record (the brand portal needs `licenseStatus`). The check is a `BrandDetailsPolicy` port in Brand, implemented in `collectb-platform-api`.
 - Not changed: the public list still includes brands in every license state. Whether unlaunched brands should be listed is an open product question.
 - Verified: full backend suite (256 tests) and the portal's `catalog-smoke` browser tests against the restarted API. Security review: no remaining leak. It flagged, unverified and pre-existing, that revoked brand grants may survive a token refresh.
+
+## 2026-12-08 - QA-02 flaky media upload dialog test
+
+- `media-upload-dialog.spec.ts` waited a fixed 20 ms for the dialog to hash the file before expecting the upload request, which failed on a busy CI runner. It now waits for each request. Test-only change.
+- Verified: 64 admin portal tests pass, also with hashing slowed by 300 ms.
