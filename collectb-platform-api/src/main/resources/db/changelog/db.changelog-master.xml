@@ -13,6 +13,7 @@
 	<include file="changes/006-catalog-workflows.xml" relativeToChangelogFile="true"/>
 	<include file="changes/008-adc.xml" relativeToChangelogFile="true"/>
 	<include file="changes/009-pack.xml" relativeToChangelogFile="true"/>
+	<include file="changes/010-brand-commercial-terms.xml" relativeToChangelogFile="true"/>
 	<!-- Demo data last: it provisions edition serials, so the 008 tables must exist. -->
 	<include file="changes/007-seed-catalog-demo.xml" relativeToChangelogFile="true"/>
 
