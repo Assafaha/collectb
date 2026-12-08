@@ -753,6 +753,12 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - After the login form the API redirected to the saved `/oauth2/authorize` request with the host it had seen (`localhost:8080`), which behind the collector portal on `127.0.0.1:3001` has no session cookie. `SameOriginRedirectStrategy` now sends path and query only; chosen over trusting `X-Forwarded-*` headers, which would need a trusted-proxy setup. `jakarta.servlet-api` added to Identity as `provided`.
 - Verified: full backend suite (241 tests; one earlier run died in a JDK 27 VM crash), and in the browser one password entry on both portals. Security review: no open redirect or session issue. Follow-up suggested: a unique index on `lower(email)` to back the R-07 lookup.
 
+## 2026-12-08 - Collector app delivery plan
+
+- Added `docs/design/collector-app-plan.md` and `collector-app-plan.html` (interactive web and mobile mock-ups, centred on a visual collection view; also published as a private page).
+- Owner approved moving public verification after pack purchase (changes the D-12 order) and asked for board cards for every topic: R-09 to R-26 created, R-04 narrowed to verification.
+- Docs and board only, no code. The 15-minute session concern comes from reading the config and was not tested.
+
 ## 2026-12-08 - Q-02 design-doc inconsistencies settled
 
 - All 12 items in Appendix C of the design doc are now marked: 11 resolved from the code and recorded decisions (D-02 among them), and "who may issue" deferred to D-06.
