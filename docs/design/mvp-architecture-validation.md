@@ -663,3 +663,9 @@ Behavior of the already-built user-administration screens and APIs, kept here so
 - Anonymous reads live under `/api/v1/catalog/**` and are composed in Platform API: Catalog (`PublishedCatalogService`) returns only published, released content; Brand (`ActiveBrandDirectory`) returns only active brands. Do not add non-public reads under this prefix: every GET there is open.
 - Artwork is reachable only through a visible template; no route accepts a media asset id or object key.
 - Before public launch: signed CloudFront URLs (delivery URLs are currently permanent there), a rate limit at the edge, and a decision on whether uploaded file names may appear in delivery URLs.
+
+## Implemented behavior notes (payments, PK-30)
+
+- One payment attempt per transaction, written before the provider is called. State changes only through verified provider events, deduplicated on (provider, event id) in the same database transaction as the change.
+- A refund shows on the settlement record (`REFUNDED`); the transaction stays `SETTLED`. Gross is the price without tax, the fee is the brand's rate rounded down.
+- Obligations for later tasks: PK-31 derives brand, terms, price and fee on the server and does fill and outbox work inside the same database transaction as event handling; PK-36 reconciles `CONFLICT` events; PK-41 pays out nothing for a transaction with an unresolved one.

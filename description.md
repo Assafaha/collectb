@@ -811,3 +811,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - New anonymous, read-only routes under `/api/v1/catalog`: active brands, their released collections, published templates and artwork. `mediaUrl` is a path on this API that checks visibility again and redirects to storage.
 - One fail-closed rule, to be confirmed by the owner: brand license `ACTIVE`, collection `PUBLISHED` with its release started, template `PUBLISHED`. Retired content is hidden, so owners of retired items need their own read later (R-15).
 - Known limits: the redirect shows the uploaded file name; behind CloudFront the delivered URL is unsigned and permanent; no rate limit yet; `GET /api/v1/brands` still lists brands in every license state. Verified by the full backend suite and `PublicCatalogIT`.
+
+## 2026-12-08 - Payment port, mock provider and money records (PK-30)
+
+- New module `collectb-commerce`: `PaymentPort`, a mock provider (success, failure, delayed, duplicate, out-of-order) and the `transaction`, `payment_attempt`, `payment_webhook_event` and `settlement_record` tables. No endpoint yet; the webhook comes with the real adapter (PK-61).
+- Each provider event is applied once and judged by the state already reached, never by timestamps. Money reported for a closed sale is flagged `CONFLICT` and kept on the attempt so it can be refunded. The mock starts only under the development or test profile.
+- Defaults for the owner to confirm: seller `COLLECTB_PLATFORM`; price excludes tax (not computed yet); a brand without a contract cannot sell; the platform fee rounds down. Verified by the full backend suite (283 tests); the concurrency test and the security review each found a defect that is fixed.
