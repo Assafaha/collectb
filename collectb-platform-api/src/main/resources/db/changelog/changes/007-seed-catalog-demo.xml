@@ -5,9 +5,9 @@
 	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
 		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
 
-	<!-- DEVELOPMENT DATA ONLY (context="dev-seed", see 005-seed-identity.xml): a published sample
-	     collection with one published collectible template and its artwork for the seeded Pokemon
-	     brand, so the portal has something to look at without creating it by hand. It depends on the
+	<!-- DEVELOPMENT DATA ONLY (context="dev-seed", see 005-seed-identity.xml): two published sample
+	     collections for the seeded Pokemon brand (one template with artwork, and a set of 60 templates
+	     without), with their edition serials, so the portal has something to look at without creating it by hand. It depends on the
 	     seeded users and brand, which exist only under the same context.
 
 	     The artwork row points at an object in the development bucket (s3://collectb-dev-media/...).

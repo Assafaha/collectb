@@ -1,7 +1,9 @@
 package com.example.collectb.identity.security;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -68,7 +70,25 @@ public class PlatformUserDetailsService implements UserDetailsService {
 					log.warn("loadUserByUsername: no platform_user found for email={}", email);
 					return new UsernameNotFoundException("No platform_user with email " + email);
 				});
+		return principalOf(user);
+	}
 
+	/**
+	 * The user as they are now, by id: status, roles and brand grants read afresh. Empty when the account or its
+	 * password credential is gone.
+	 */
+	@Transactional(readOnly = true)
+	public Optional<PlatformUserPrincipal> findCurrent(UUID userId) {
+		try {
+			return platformUserRepository.findById(userId).map(this::principalOf);
+		}
+		catch (UsernameNotFoundException e) {
+			return Optional.empty();
+		}
+	}
+
+	private PlatformUserPrincipal principalOf(PlatformUser user) {
+		String email = user.getEmail();
 		IdentityCredential passwordCredential = identityCredentialRepository
 				.findByUserIdAndCredentialType(user.getUserId(), CredentialType.PASSWORD)
 				.stream()

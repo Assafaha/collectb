@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ErrorState, Loading } from "@/components/states";
 import { getUserManager } from "@/lib/auth";
 import { getMe } from "@/lib/api";
 import { BRAND_PORTAL_URL } from "@/lib/config";
 import { decidePortal, LAST_PORTAL_KEY } from "@/lib/portal";
 
-/** OIDC redirect target: exchanges the code, then routes the user to the right portal. */
+/** OIDC redirect target: exchanges the code, then routes the user to the right portal. Silent renewals end here too. */
 export default function Callback() {
   const router = useRouter();
   const started = useRef(false);
@@ -16,6 +17,13 @@ export default function Callback() {
   useEffect(() => {
     if (started.current) return; // the code can be exchanged only once (React strict mode runs effects twice)
     started.current = true;
+    if (window.self !== window.top) {
+      // the hidden renewal frame: hand the response to the page that opened it, which does the code exchange
+      getUserManager()
+        .signinSilentCallback()
+        .catch(() => {});
+      return;
+    }
     (async () => {
       const user = await getUserManager().signinRedirectCallback();
       const me = await getMe(user.access_token);
@@ -31,14 +39,8 @@ export default function Callback() {
   }, [router]);
 
   return (
-    <main className="container" style={{ paddingTop: "var(--space-12)" }}>
-      {error ? (
-        <p role="alert">
-          {error} <a href="/sign-in">Retry</a>
-        </p>
-      ) : (
-        <p className="muted">Signing you in…</p>
-      )}
+    <main className="container page">
+      {error ? <ErrorState message={error} retryHref="/sign-in" /> : <Loading label="Signing you in…" />}
     </main>
   );
 }

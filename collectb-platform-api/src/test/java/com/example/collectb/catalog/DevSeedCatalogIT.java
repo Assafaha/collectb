@@ -53,6 +53,24 @@ class DevSeedCatalogIT {
 	}
 
 	@Test
+	void theDemoSetHasPublishedTemplatesOfEveryRarityWithProvisionedSerials() {
+		UUID demoSet = UUID.fromString("22222222-2222-2222-2222-222222222223");
+		assertThat(jdbc.queryForList("""
+				select rarity || ':' || count(*) from collectible_template
+				where collection_id = ? and publish_status = 'PUBLISHED' group by rarity
+				""", String.class, demoSet))
+				.containsExactlyInAnyOrder("Common:22", "Uncommon:16", "Rare:10", "Holo Rare:6", "Ultra Rare:4",
+						"Secret Rare:2");
+
+		assertThat(jdbc.queryForObject("""
+				select count(*) from collectible_template t
+				where t.collection_id in (select collection_id from collection where brand_id = ?)
+				  and t.collection_id in ('22222222-2222-2222-2222-222222222222', ?)
+				  and t.edition_size <> (select count(*) from edition_serial s where s.template_id = t.template_id)
+				""", Integer.class, DevSeedMediaUploader.BRAND_ID, demoSet)).isZero();
+	}
+
+	@Test
 	void theArtworkRowMatchesTheBundledImageAndPointsAtAValidBrandKey() throws Exception {
 		Map<String, Object> asset = jdbc.queryForMap("select * from media_asset where media_asset_id = ?",
 				DevSeedMediaUploader.MEDIA_ASSET_ID);
