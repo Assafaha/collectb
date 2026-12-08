@@ -1,0 +1,89 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+@media (min-width: 40rem) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: var(--space-4);
+  }
+}
+
+.card {
+  --rim: var(--rarity-common);
+  position: relative;
+  margin: 0;
+  aspect-ratio: 5 / 7;
+  overflow: hidden;
+  border: 3px solid var(--rim);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.card[data-rarity="rare"] {
+  --rim: var(--rarity-rare);
+}
+
+.card[data-rarity="epic"] {
+  --rim: var(--rarity-epic);
+}
+
+.card[data-rarity="legendary"] {
+  --rim: var(--rarity-legendary);
+}
+
+.art,
+.placeholder {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.art {
+  object-fit: cover;
+}
+
+.placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--rim);
+  font-family: var(--font-display);
+  font-size: var(--text-hero);
+}
+
+.confirming .art,
+.confirming .placeholder {
+  filter: saturate(0.35);
+}
+
+.badge {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-wait);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
+  color: var(--color-wait);
+  font-size: var(--text-sm);
+}
+
+.caption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: var(--space-6) var(--space-2) var(--space-2);
+  /* solid from where the text starts, so it stays readable over light artwork */
+  background: linear-gradient(transparent, var(--color-bg) var(--space-6));
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.caption strong {
+  display: block;
+  font-family: var(--font-display);
+}

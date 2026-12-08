@@ -292,7 +292,7 @@ Design consequences already taken: the seller is stored on every transaction (PK
 
 | Module | Owns |
 |---|---|
-| `collectb-pack` (new) | `pack_definition`, `pack_slot_rule`, `pack_slot_pool_template`; the same independent-review and MFA lifecycle as templates; the offerability check ("can every slot be filled?") behind a port. Owns no pack instances or serials. |
+| `collectb-pack` (new) | `pack_definition`, `pack_slot`, `pack_slot_template` (schema built in PK-10: each slot has an explicit template pool, rarity is an optional label, a template appears at most once per pack); the same independent-review and MFA lifecycle as templates; the offerability check ("can every slot be filled?") behind a port. Owns no pack instances or serials. |
 | `collectb-commerce` (new) | `purchase_order` (hold with expiry, idempotency key, state), `payment_attempt`, `payment_webhook_event` (dedupe on provider event id), `transaction`, `settlement_record`, append-only `brand_payout_accrual`; the purchase orchestration; `PaymentPort` with the **mock adapter in this module** (the production PSP adapter later in platform-api). |
 | `collectb-adc` (extended) | `pack` and `pack_slot_item` (the hidden contents), pack status HELD/SEALED/OPENED; bulk "reserve N serials across templates" on the D-01 pool; "create ADCs from held reservations". Pool ownership stays with ADC. |
 | `collectb-brand` (extended) | Versioned `brand_commercial_terms` (effective-from, hold duration, fee, payout schedule), exposed through `BrandCommercialTermsPort.termsAt(brandId, instant)`. |

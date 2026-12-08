@@ -14,10 +14,12 @@ A collector should be able to: sign up and sign in, browse and buy sealed packs,
 
 ## Where it stands
 
-- Built: landing page, sign-up, sign-in (Authorization Code + PKCE), signed-in home placeholder, read-only profile.
-- In progress: R-01 vault list API (branch `r-01-vault-list-api`), PK-10 pack definition schema.
-- No production code creates ADCs and the dev seed has none, so a vault has nothing to show.
-- Collectors and anonymous visitors cannot read collections, templates or media; those services require brand roles.
+As of 2026-12-08; the board has the current state.
+
+- Built: landing page, sign-up, sign-in (Authorization Code + PKCE), signed-in home placeholder, read-only profile, shared UI foundation (R-11), vault list API (R-01), pack definition schema (PK-10), 60 demo templates (R-27).
+- In review: session lifetime (R-09), anonymous brand list (R-10).
+- No production code creates ADCs and the dev seed has no owned ones, so a vault has nothing to show (R-14).
+- Collectors and anonymous visitors cannot read collections, templates or media; those services require brand roles (R-13).
 
 ## Order of work
 

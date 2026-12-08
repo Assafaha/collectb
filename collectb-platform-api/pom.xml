@@ -14,7 +14,7 @@
 	<name>collectb-platform-api</name>
 	<description>
 		The deployable Spring Boot application ("Platform API") that assembles the MVP's
-		bounded-context modules (currently: collectb-identity, collectb-brand, collectb-catalog, collectb-collector, collectb-adc)
+		bounded-context modules (currently: collectb-identity, collectb-brand, collectb-catalog, collectb-collector, collectb-adc, collectb-pack)
 		into a single modular monolith, per the design doc's MVP deployment model: "Start with a Platform API
 		that contains the main business modules, plus separate workers or services for
 		blockchain/custody operations and notification/audit processing where needed." Owns the
@@ -46,6 +46,11 @@
 		<dependency>
 			<groupId>com.example</groupId>
 			<artifactId>collectb-adc</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>com.example</groupId>
+			<artifactId>collectb-pack</artifactId>
 		</dependency>
 
 		<dependency>

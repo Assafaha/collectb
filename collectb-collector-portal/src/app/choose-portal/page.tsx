@@ -18,10 +18,10 @@ export default function ChoosePortal() {
   }
 
   return (
-    <main className="container" style={{ paddingTop: "var(--space-12)" }}>
+    <main className="container page">
       <h1>Where to?</h1>
       <p className="muted">Your account can use both. We will remember your choice.</p>
-      <div style={{ display: "flex", gap: "var(--space-4)" }}>
+      <div className="actions">
         <button className="button button--primary" onClick={() => choose("collector")}>
           My collection
         </button>

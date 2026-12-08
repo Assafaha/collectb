@@ -752,3 +752,33 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Added `docs/design/collector-app-plan.md` and `collector-app-plan.html` (interactive web and mobile mock-ups, centred on a visual collection view; also published as a private page).
 - Owner approved moving public verification after pack purchase (changes the D-12 order) and asked for board cards for every topic: R-09 to R-26 created, R-04 narrowed to verification.
 - Docs and board only, no code. The 15-minute session concern comes from reading the config and was not tested.
+
+## 2026-12-08 - Q-02 design-doc inconsistencies settled
+
+- All 12 items in Appendix C of the design doc are now marked: 11 resolved from the code and recorded decisions (D-02 among them), and "who may issue" deferred to D-06.
+- The body of the design doc and of the `.docx` was updated to match (ADC state fields, collection states, upper-case permission keys, eligibility checked before ADC creation, Java 27, post-MVP store uses). No code changed.
+- Verified: every scripted edit matched in both files and the `.docx` XML parses; the `.docx` was not opened in Word.
+
+## 2026-12-08 - PK-10 pack definition schema and entities
+
+- New module `collectb-pack` with `pack_definition`, `pack_slot` and `pack_slot_template` (`009-pack.xml`), entities and repositories. Money is integer minor units plus an ISO currency; templates and brands are referenced by id only. No services or API yet (PK-11, PK-12).
+- Choices to confirm: a slot's explicit template pool is authoritative and `rarity` is only a label; one template may appear once per pack, not once per slot; price must be above zero; an empty sale bound means open.
+- Verified: full backend suite, 247 tests (6 new); one earlier run died in a JDK 27 VM crash. For PK-11: check pool templates are published and the pack's brand's, and bump the definition version on slot or pool edits.
+
+## 2026-12-08 - R-01 collector Vault list API
+
+- `GET /api/v1/collectors/me/adcs?page&size` (size 1-100, default 20) lists the ADCs the signed-in collector holds now, newest first. It reads the ownership ledger on every call (no stored `VaultItem` table); `collectb-platform-api` composes the ADC query with template name and rarity from Catalog. No collector id is accepted, and a suspended collector can still see what they hold.
+- Constraints for later work: ADCs of a sealed pack have open ownership from payment, so the pack tasks must hide them from this query until opened; cancelling an issuance must close its ownership interval.
+- Verified: full backend suite (247 tests, then `VaultIT` again with 7 after review fixes), run with `-XX:TieredStopAtLevel=1` after repeated JDK 27 VM crashes. Security review: no authorization or cross-collector leak. Noted, not changed: `CollectorActor` fails with a 500 for a session-cookie (non-token) caller.
+
+## 2026-12-08 - R-27 sixty demo Pokemon templates
+
+- `catalog-demo.sql` adds a `KANTO-DEMO` collection with 60 published templates over six rarity levels (no artwork; sample values) and provisions edition serials for both demo collections, since seeded templates skip approval.
+- The demo changelog now runs after `009-pack.xml` because it writes `edition_serial`. Existing local databases need a reset (`scripts/dev.ps1 -ResetDb`).
+- Verified: full backend suite, 255 tests, 0 failures, 1 skipped, including the new check in `DevSeedCatalogIT`.
+
+## 2026-12-08 - R-11 collector portal UI foundation
+
+- Shared pieces in `collectb-collector-portal/src/components/`: `AppShell` (top bar; bottom tab bar on a phone), `CollectibleCard` and `CollectibleGrid`, and `Loading`, `EmptyState`, `ErrorState`. The existing pages use them; new rarity, waiting and danger tokens in `globals.css`.
+- Navigation lists only pages that exist (Collection, Profile). The card is not on a page yet (R-15), and the mock-ups' display font is not shipped, so headings use the system font.
+- Verified: 18 Vitest tests, lint, build, and browser screenshots at 375 px and desktop width with no horizontal overflow (card checked on a temporary page).
