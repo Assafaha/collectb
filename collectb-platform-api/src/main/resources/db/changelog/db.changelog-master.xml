@@ -14,5 +14,6 @@
 	<include file="changes/007-seed-catalog-demo.xml" relativeToChangelogFile="true"/>
 	<include file="changes/008-adc.xml" relativeToChangelogFile="true"/>
 	<include file="changes/009-pack.xml" relativeToChangelogFile="true"/>
+	<include file="changes/010-brand-commercial-terms.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

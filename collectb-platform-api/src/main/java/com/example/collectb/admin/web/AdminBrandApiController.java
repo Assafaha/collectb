@@ -22,8 +22,13 @@ import com.example.collectb.brandportal.web.GrantBrandUserRequest;
 import com.example.collectb.brand.entity.Brand;
 import com.example.collectb.brand.model.BrandLicenseStatus;
 import com.example.collectb.brand.service.BrandNotFoundException;
+import com.example.collectb.brand.service.BrandCommercialTermsService;
 import com.example.collectb.brand.service.BrandService;
+import com.example.collectb.brand.service.CommercialTerms;
+import com.example.collectb.brand.service.CommercialTermsConflictException;
 import com.example.collectb.brand.web.BrandResponse;
+import com.example.collectb.brand.web.AddCommercialTermsRequest;
+import com.example.collectb.brand.web.CommercialTermsResponse;
 import com.example.collectb.brand.web.CreateBrandRequest;
 import com.example.collectb.brand.web.UpdateLicenseStatusRequest;
 import com.example.collectb.identity.service.RoleAssignmentAdminService;
@@ -54,8 +59,12 @@ public class AdminBrandApiController {
 	private final BrandService brandService;
 	private final RoleAssignmentAdminService roleAssignmentAdminService;
 
-	public AdminBrandApiController(BrandService brandService, RoleAssignmentAdminService roleAssignmentAdminService) {
+	private final BrandCommercialTermsService commercialTerms;
+
+	public AdminBrandApiController(BrandService brandService, RoleAssignmentAdminService roleAssignmentAdminService,
+			BrandCommercialTermsService commercialTerms) {
 		this.brandService = brandService;
+		this.commercialTerms = commercialTerms;
 		this.roleAssignmentAdminService = roleAssignmentAdminService;
 	}
 
@@ -92,6 +101,25 @@ public class AdminBrandApiController {
 					+ List.of(BrandLicenseStatus.values()) + ", got: " + request.licenseStatus());
 		}
 		return BrandResponse.from(brandService.updateLicenseStatus(brandId, newStatus));
+	}
+
+	@GetMapping("/{brandId}/commercial-terms")
+	public CommercialTermsResponse getCommercialTerms(@PathVariable UUID brandId) {
+		return new CommercialTermsResponse(commercialTerms.current(brandId), commercialTerms.history(brandId));
+	}
+
+	/** Adds a contract version; earlier versions are never changed. */
+	@PostMapping("/{brandId}/commercial-terms")
+	public ResponseEntity<CommercialTerms> addCommercialTerms(@PathVariable UUID brandId,
+			@RequestBody AddCommercialTermsRequest request, Authentication authentication) {
+		UUID actingUserId = RoleAssignmentAdminService.resolveActingUserId(authentication);
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(commercialTerms.addVersion(brandId, request.toNewTerms(), actingUserId));
+	}
+
+	@ExceptionHandler(CommercialTermsConflictException.class)
+	public ResponseEntity<String> handleTermsConflict(CommercialTermsConflictException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
 	}
 
 	@GetMapping("/{brandId}/users")
