@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 /**
- * R-12 prototype, Three.js variant: a foil booster pack in WebGL. Idle it sways; once `opening` is true it spins a
+ * R-12 prototype: a foil booster pack in WebGL. Idle it sways; once `opening` is true it spins a
  * few turns, the top strip rips off, and the pack fades out, then `onDone` is called. THROWAWAY, like the page.
  */
 
