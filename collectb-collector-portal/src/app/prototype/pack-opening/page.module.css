@@ -1,0 +1,246 @@
+/* R-12 prototype. Only transform and opacity are animated: they run on the GPU compositor and keep a mid-range phone smooth. */
+
+.page {
+  padding-block: var(--space-6) var(--space-12);
+}
+
+.motion {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.motion select {
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.stage {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  min-height: 26rem;
+  padding-block: var(--space-6);
+}
+
+/* ---- sealed pack ---- */
+
+.pack {
+  position: relative;
+  width: min(68vw, 15rem);
+  aspect-ratio: 5 / 7;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.packTop,
+.packBody {
+  position: absolute;
+  inset-inline: 0;
+  border: 2px solid var(--color-accent);
+  background: linear-gradient(160deg, #3a2f12, #6b4f10 45%, #3a2f12);
+}
+
+.packTop {
+  top: 0;
+  height: 14%;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  border-bottom: 0;
+  transform-origin: 0 100%;
+}
+
+.packBody {
+  top: 14%;
+  bottom: 0;
+  display: grid;
+  place-content: center;
+  gap: var(--space-2);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  text-align: center;
+}
+
+.packMark {
+  font-family: var(--font-display);
+  font-size: var(--text-hero);
+  color: var(--color-accent);
+}
+
+.packHint {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.pack:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 4px;
+}
+
+.tearing .packTop {
+  animation: tear-top 0.45s ease-in forwards;
+}
+
+.tearing .packBody {
+  animation: shake 0.25s linear 0s 2, fade-body 0.25s ease-out 0.45s forwards;
+}
+
+@keyframes tear-top {
+  to {
+    transform: translateY(-140%) rotate(-14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes shake {
+  25% {
+    transform: translateX(-4px) rotate(-1deg);
+  }
+  75% {
+    transform: translateX(4px) rotate(1deg);
+  }
+}
+
+@keyframes fade-body {
+  to {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+}
+
+/* ---- card reveal ---- */
+
+.cardButton {
+  width: min(70vw, 16rem);
+  aspect-ratio: 5 / 7;
+  padding: 0;
+  border: 0;
+  background: none;
+  /* a button does not inherit the page's text colour or font; the card caption inside needs them */
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  perspective: 1000px;
+}
+
+.cardButton:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 4px;
+}
+
+.flip {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.55s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.cardButton[data-flipped="true"] .flip {
+  transform: rotateY(180deg);
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+
+.front {
+  transform: rotateY(180deg);
+}
+
+.back {
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: linear-gradient(160deg, #3a2f12, #6b4f10 45%, #3a2f12);
+  color: var(--color-accent);
+  font-family: var(--font-display);
+  font-size: var(--text-hero);
+}
+
+/* a glow behind better cards, faded in once the card is face up */
+.cardButton::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -6%;
+  border-radius: var(--radius-md);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease 0.3s;
+}
+
+.cardButton {
+  position: relative;
+  isolation: isolate;
+}
+
+.cardButton[data-flipped="true"][data-tier="rare"]::after {
+  background: radial-gradient(circle, var(--rarity-rare), transparent 70%);
+  opacity: 0.7;
+}
+
+.cardButton[data-flipped="true"][data-tier="epic"]::after {
+  background: radial-gradient(circle, var(--rarity-epic), transparent 70%);
+  opacity: 0.8;
+}
+
+.cardButton[data-flipped="true"][data-tier="legendary"]::after {
+  background: radial-gradient(circle, var(--rarity-legendary), transparent 70%);
+  opacity: 1;
+}
+
+/* ---- results ---- */
+
+/* the stage centres its children, which would shrink the card grid to nothing */
+.fullWidth {
+  width: 100%;
+  max-width: 40rem;
+}
+
+.again {
+  padding: var(--space-3) var(--space-6);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.result {
+  width: 100%;
+  max-width: 40rem;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-sm) / 1.4 ui-monospace, monospace;
+}
+
+/* ---- reduced motion: no tear, shake, flip or glow fade; states change instantly ---- */
+
+.reduced .tearing .packTop,
+.reduced .tearing .packBody {
+  animation: none;
+}
+
+.reduced .flip,
+.reduced .cardButton::after {
+  transition: none;
+}
