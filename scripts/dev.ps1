@@ -4,8 +4,8 @@
 
 .DESCRIPTION
   start   Starts the containers, builds the modules (every time, unless the API is already running), starts the API
-          on :8080 and the portal on :3000, waits until both answer and opens the portal in the browser.
-          -Rebuild is still accepted but no longer needed.
+          on :8080 and the portal on :3000, waits until both answer and opens the collector landing page (:3001) in the
+          browser. -Rebuild is still accepted but no longer needed.
   stop    Stops the API and the portal (whatever listens on :8080 and :3000). Containers keep running; add
           -WithContainers to stop them too. Data is kept (named volumes).
   status  Shows the containers and what listens on :8080 and :3000.
@@ -198,7 +198,7 @@ function Start-Portal {
 		try { npm install; if ($LASTEXITCODE -ne 0) { throw 'npm install failed' } } finally { Pop-Location }
 	}
 	New-Item -ItemType Directory -Force $LogDir | Out-Null
-	$log = Join-Path $LogDir ($Name -replace ' ', '-') + '.log'
+	$log = Join-Path $LogDir (($Name -replace ' ', '-') + '.log')
 	Write-Step "Starting the $Name on :$Port"
 	Start-Process -FilePath 'cmd.exe' -WorkingDirectory $Dir -WindowStyle Hidden `
 		-ArgumentList '/c', "npm run $NpmScript > `"$log`" 2>&1" | Out-Null
@@ -218,7 +218,11 @@ switch ($Action) {
 		Write-Host "API     http://localhost:$ApiPort"
 		Write-Host "Logs    $LogDir"
 		Write-Host 'Dev users: docs/dev-seed-data.md. Stop with: .\scripts\dev.ps1 -Action stop'
-		if (-not $NoBrowser) { Start-Process "http://127.0.0.1:$PortalPort" }
+		if (-not $NoBrowser) {
+			$landingUrl = "http://127.0.0.1:$CollectorPort/"
+			Write-Host "Opening the browser at $landingUrl  (script: $PSCommandPath)" -ForegroundColor Cyan
+			Start-Process $landingUrl
+		}
 	}
 	'stop' {
 		Stop-Port $CollectorPort 'collector portal'

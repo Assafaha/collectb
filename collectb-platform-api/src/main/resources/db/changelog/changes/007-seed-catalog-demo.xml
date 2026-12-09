@@ -7,12 +7,12 @@
 
 	<!-- DEVELOPMENT DATA ONLY (context="dev-seed", see 005-seed-identity.xml): two published sample
 	     collections for the seeded Pokemon brand (one template with artwork, and a set of 60 templates
-	     without), with their edition serials, so the portal has something to look at without creating it by hand. It depends on the
+	     each with artwork), with their edition serials, so the portal has something to look at without creating it by hand. It depends on the
 	     seeded users and brand, which exist only under the same context.
 
 	     The artwork row points at an object in the development bucket (s3://collectb-dev-media/...).
-	     Liquibase cannot upload files: DevSeedMediaUploader puts the bundled image
-	     (resources/dev-seed/cel25c-004.png) there at startup when S3 storage is configured. -->
+	     Liquibase cannot upload files: DevSeedMediaUploader puts the bundled images
+	     (resources/dev-seed/*.png) there at startup when S3 storage is configured. -->
 	<changeSet id="007-seed-catalog-demo" author="claude" context="dev-seed">
 		<preConditions onFail="MARK_RAN">
 			<sqlCheck expectedResult="1">SELECT COUNT(*) FROM brand WHERE brand_id = '11111111-1111-1111-1111-111111111111';</sqlCheck>

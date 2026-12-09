@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.URI;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -71,19 +72,39 @@ class DevSeedCatalogIT {
 	}
 
 	@Test
-	void theArtworkRowMatchesTheBundledImageAndPointsAtAValidBrandKey() throws Exception {
-		Map<String, Object> asset = jdbc.queryForMap("select * from media_asset where media_asset_id = ?",
-				DevSeedMediaUploader.MEDIA_ASSET_ID);
-		byte[] image = new ClassPathResource(DevSeedMediaUploader.IMAGE_RESOURCE).getContentAsByteArray();
+	void everyArtworkRowMatchesItsBundledImageAndPointsAtAValidBrandKey() throws Exception {
+		List<Map<String, Object>> assets = jdbc.queryForList("select * from media_asset where brand_id = ?",
+				DevSeedMediaUploader.BRAND_ID);
+		assertThat(assets).hasSize(60); // the Celebrations Charizard plus one per Kanto template except Charizard
 
-		assertThat(asset.get("brand_id")).isEqualTo(DevSeedMediaUploader.BRAND_ID);
-		assertThat(asset.get("content_type")).isEqualTo("image/png");
-		assertThat(((Number) asset.get("file_size_bytes")).longValue()).isEqualTo(image.length);
-		assertThat(asset.get("checksum")).isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(image)));
+		for (Map<String, Object> asset : assets) {
+			URI uri = URI.create((String) asset.get("storage_uri"));
+			String fileName = uri.getPath().substring(uri.getPath().lastIndexOf('/') + 1);
+			byte[] image = new ClassPathResource(DevSeedMediaUploader.RESOURCE_DIR + fileName).getContentAsByteArray();
 
-		URI uri = URI.create((String) asset.get("storage_uri"));
-		assertThat(uri.getScheme()).isEqualTo("s3");
-		String key = uri.getPath().substring(1);
-		assertThat(MediaObjectKeys.requireOwnedBy(DevSeedMediaUploader.BRAND_ID, key)).isEqualTo(key);
+			assertThat(asset.get("content_type")).isEqualTo("image/png");
+			assertThat(((Number) asset.get("file_size_bytes")).longValue()).as(fileName).isEqualTo(image.length);
+			assertThat(asset.get("checksum")).as(fileName)
+					.isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(image)));
+
+			assertThat(uri.getScheme()).isEqualTo("s3");
+			String key = uri.getPath().substring(1);
+			assertThat(MediaObjectKeys.requireOwnedBy(DevSeedMediaUploader.BRAND_ID, key)).isEqualTo(key);
+		}
+	}
+
+	@Test
+	void everyKantoTemplateHasArtworkOfItsOwnPokemon() {
+		UUID demoSet = UUID.fromString("22222222-2222-2222-2222-222222222223");
+		assertThat(jdbc.queryForObject(
+				"select count(*) from collectible_template where collection_id = ? and media_asset_id is null",
+				Integer.class, demoSet)).isZero();
+
+		// the file name starts with the Pokemon's name, so a mismatched row/template pairing is caught
+		assertThat(jdbc.queryForList("""
+				select t.display_name from collectible_template t join media_asset m on m.media_asset_id = t.media_asset_id
+				where t.collection_id = ?
+				  and lower(split_part(m.storage_uri, '/', 8)) not like lower(t.display_name) || '-%'
+				""", String.class, demoSet)).containsExactly("Charizard"); // reuses the Celebrations cel25c-004 artwork
 	}
 }

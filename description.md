@@ -823,3 +823,13 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - It only built when `collectb-catalog` was missing from the local Maven repository, so the new commerce module broke the start and changed modules could run stale.
 - It now builds with JDK 27 whenever it is about to start the API (one retry on a JVM crash); a running API is left alone. `-Rebuild` is accepted but unused.
 - Verified: started with the installed commerce module removed and no `JAVA_HOME`; a second start left the running API as it was.
+
+## 2026-12-09 - Seed artwork for the Kanto demo templates
+- Added five Base Set scans from `C:\Assaf\images` (Venusaur, Blastoise, Pikachu, Zapdos, Mewtwo) to `resources/dev-seed/`, with `media_asset` rows in `catalog-demo.sql` (asset id `33333333-0000-0000-0000-000000000<dex>`) linked to their Kanto templates; Kanto Charizard reuses the Celebrations artwork. The other 54 templates still have none (no images yet); adding one is a PNG plus one row in the SQL list.
+- `DevSeedMediaUploader` now uploads every brand `media_asset` row whose file name is bundled under `dev-seed/` (was one hard-coded asset), isolating failures per image. Tests: `DevSeedMediaUploaderTest` (multi-image, partial failure, unbundled row skipped) and `DevSeedCatalogIT` (every row matches its file's checksum and size, template links).
+- Verified: both test classes pass; `dev.ps1 -ResetDb` uploaded the five objects to MinIO and 7 of 61 templates now carry artwork. Not tracked on the Taskbridge board.
+
+## 2026-12-09 - Artwork for the remaining 54 Kanto templates
+- Downloaded 600x825 card scans (the resolution of the six supplied images) from the TCGdex image host: Base Set, Jungle and Fossil cards matched by Pokemon name (lowest card number when several), Mew from the Wizards Black Star promo (it is not in those sets). Bundled under `resources/dev-seed/` (about 20 MB) with `media_asset` rows (SHA-256, size) in `catalog-demo.sql`; every Kanto template now has artwork.
+- `DevSeedCatalogIT` now expects 60 media rows, no Kanto template without artwork, and each template linked to a file named after its Pokemon (Charizard deliberately reuses the Celebrations art).
+- Verified: seed tests pass (9); `dev.ps1 -ResetDb` uploaded 54 objects with no failures, MinIO holds 59 seeded objects and 61 of 61 templates have a media asset. Not tracked on the Taskbridge board.
