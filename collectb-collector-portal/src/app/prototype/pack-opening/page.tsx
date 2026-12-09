@@ -16,7 +16,8 @@ import styles from "./page.module.css";
 type Phase = "loading" | "sealed" | "tearing" | "revealing" | "done";
 type DrawnCard = PrototypeCard & { serial: number };
 
-const TEAR_MS = 700;
+/** Matches the longest tear animation in page.module.css (last piece starts at 0.24 s, body fades out by 1.05 s). */
+const TEAR_MS = 1100;
 const QUERY = "(prefers-reduced-motion: reduce)";
 
 function subscribeToMotionSetting(onChange: () => void) {
@@ -122,11 +123,23 @@ export default function PackOpeningPrototype() {
             disabled={phase === "tearing"}
             aria-label="Sealed pack. Open it"
           >
-            <span className={styles.packTop} aria-hidden="true" />
-            <span className={styles.packBody} aria-hidden="true">
-              <span className={styles.packMark}>C</span>
-              <span className={styles.packHint}>Tap to open</span>
+            <span className={styles.shadow} aria-hidden="true" />
+            <span className={styles.burst} aria-hidden="true" />
+            <span className={styles.peek} aria-hidden="true" />
+            <span className={`${styles.foil} ${styles.body}`} aria-hidden="true">
+              <span className={styles.sheen} />
+              <span className={styles.label}>
+                <span className={styles.brand}>COLLECTB</span>
+                <span className={styles.medallion}>C</span>
+                <span className={styles.title}>Booster Pack</span>
+                <span className={styles.count}>{PACK_SIZE} cards</span>
+              </span>
+              <span className={styles.hint}>Tap to open</span>
             </span>
+            {/* the top strip is torn off in three pieces, left to right, along the jagged edge of the pack */}
+            <span className={`${styles.foil} ${styles.strip} ${styles.stripLeft}`} aria-hidden="true" />
+            <span className={`${styles.foil} ${styles.strip} ${styles.stripMiddle}`} aria-hidden="true" />
+            <span className={`${styles.foil} ${styles.strip} ${styles.stripRight}`} aria-hidden="true" />
           </button>
         )}
 
