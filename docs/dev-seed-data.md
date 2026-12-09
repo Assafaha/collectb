@@ -39,11 +39,11 @@ The fixed ids are in the SQL.
 
 A second `PUBLISHED` collection, `KANTO-DEMO`, holds 60 `PUBLISHED` templates for building packs. It is an
 invented demo set (sample HP and edition sizes). Template ids are
-`55555555-0000-0000-0000-000000000NNN`, where `NNN` is the Pokedex number. Six templates have artwork:
-Venusaur, Blastoise, Pikachu, Zapdos and Mewtwo (Base Set scans, media asset ids
-`33333333-0000-0000-0000-000000000NNN`) and Charizard (reuses the Celebrations artwork). The other 54 have
-none yet; to give one artwork, copy its PNG to `resources/dev-seed/`, add a row to the `media_asset` list in
-`catalog-demo.sql` (file name, SHA-256, size) and `DevSeedCatalogIT` checks the row against the file.
+`55555555-0000-0000-0000-000000000NNN`, where `NNN` is the Pokedex number. Every template has artwork: a card scan (600x825 PNG from the Base Set, Jungle and Fossil sets; Mew is the
+Wizards Black Star promo) under `resources/dev-seed/`, with media asset ids
+`33333333-0000-0000-0000-000000000NNN`. Charizard reuses the Celebrations artwork. To change one, replace its PNG and
+its row (file name, SHA-256, size) in the `media_asset` list in `catalog-demo.sql`; `DevSeedCatalogIT` checks each
+row against its file.
 
 | Rarity | Templates | Edition size each |
 |---|---|---|
