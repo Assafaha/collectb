@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PackOpeningPrototype from "./page";
 
@@ -38,16 +38,20 @@ describe("PackOpeningPrototype", () => {
     expect(await screen.findByRole("button", { name: /sealed pack/i })).toBeEnabled();
   });
 
-  it("walks through tearing the pack, revealing five cards and the result", async () => {
+  it("tears the pack into a fan, turns a picked card over and shows the result", async () => {
     render(<PackOpeningPrototype />);
     await openPack();
 
-    // tearing takes a moment with full motion, then the first card waits face down
-    expect(screen.getByRole("button", { name: /sealed pack/i })).toBeDisabled();
-    for (let card = 1; card <= 5; card++) {
-      fireEvent.click(await screen.findByRole("button", { name: `Reveal card ${card} of 5` }, { timeout: 2000 }));
-      fireEvent.click(screen.getByRole("button", { name: card < 5 ? "Next card" : "Finish" }));
-    }
+    // the tear and the pack dropping away take about a second with full motion
+    fireEvent.click(await screen.findByRole("button", { name: "Card 1 of 5, face down. Reveal it" }, { timeout: 3000 }));
+
+    // the picked card turns over and can be put back
+    fireEvent.click(await screen.findByRole("button", { name: /Put it back/ }, { timeout: 2000 }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Look again/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+    fireEvent.click(screen.getByRole("button", { name: "See summary" }));
 
     expect(await screen.findByRole("heading", { name: "Your pack" })).toBeInTheDocument();
     expect(screen.getAllByRole("figure")).toHaveLength(5);
@@ -57,21 +61,13 @@ describe("PackOpeningPrototype", () => {
     expect(result).toMatch(/Frames: \d+, average \d+ fps/);
   });
 
-  it("skips the tear delay and marks the page when the device asks for reduced motion", async () => {
+  it("skips the tear and shows the fan at once when the device asks for reduced motion", async () => {
     mockMotionSetting(true);
-    vi.useFakeTimers({ shouldAdvanceTime: true });
     const { container } = render(<PackOpeningPrototype />);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
     await openPack();
 
     expect(container.querySelector("main")).toHaveAttribute("data-reduced", "true");
-    // no 700 ms tear: the first card is ready as soon as timers with a zero delay have run
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(screen.getByRole("button", { name: "Reveal card 1 of 5" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Card 1 of 5, face down. Reveal it" })).toBeInTheDocument();
   });
 
   it("lets the person force reduced or full motion regardless of the device", async () => {

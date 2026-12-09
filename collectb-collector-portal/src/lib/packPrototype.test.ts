@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { summarizeFrames } from "./frameMeter";
-import { drawPack, FAKE_POOL, loadPool, PACK_SIZE, TIER_RANK, tierOf, toCard, type PrototypeCard } from "./packPrototype";
+import {
+  drawPack,
+  FAKE_POOL,
+  loadPool,
+  PACK_SIZE,
+  pickHero,
+  TIER_RANK,
+  tierOf,
+  toCard,
+  type PrototypeCard,
+} from "./packPrototype";
 
 function sequence(...values: number[]) {
   let i = 0;
@@ -57,7 +67,7 @@ describe("loadPool", () => {
   it("builds cards with artwork from the last collection of the first brand", async () => {
     const fetcher = vi.fn((path: string) => {
       if (path.endsWith("/brands")) return json({ items: [{ brandId: "b1" }] });
-      if (path.endsWith("/collections")) return json({ items: [{ collectionId: "old" }, { collectionId: "new" }] });
+      if (path.endsWith("/collections")) return json({ items: [{ collectionId: "old" }, { collectionId: "new", name: "Kanto Demo Set" }] });
       return json({
         items: Array.from({ length: 6 }, (_, i) => ({
           templateId: `t${i}`,
@@ -72,6 +82,7 @@ describe("loadPool", () => {
     const pool = await loadPool(fetcher as unknown as typeof fetch);
 
     expect(pool.source).toBe("catalog");
+    expect(pool.collectionName).toBe("Kanto Demo Set");
     expect(fetcher).toHaveBeenCalledWith("/api/v1/catalog/collections/new/templates?size=100", expect.anything());
     expect(pool.cards[0]).toMatchObject({ id: "t0", tier: "epic", imageUrl: "/api/v1/catalog/templates/t0/media" });
     expect(pool.cards[1]).toMatchObject({ rarity: "Common", tier: "common" });
@@ -93,6 +104,21 @@ describe("loadPool", () => {
     for (const fetcher of [down, noBrands, tooFew]) {
       expect((await loadPool(fetcher as unknown as typeof fetch)).source).toBe("fake");
     }
+  });
+});
+
+describe("pickHero", () => {
+  const card = (id: string, rarity: string, imageUrl?: string): PrototypeCard => ({ id, name: id, rarity, tier: tierOf(rarity), imageUrl });
+
+  it("prefers a better card that has artwork", () => {
+    const pool = [card("a", "Common", "/a"), card("b", "Holo Rare", "/b"), card("c", "Ultra Rare")];
+    expect(pickHero(pool, () => 0)?.id).toBe("b");
+  });
+
+  it("falls back to any card with artwork, then to none", () => {
+    expect(pickHero([card("a", "Common", "/a"), card("b", "Rare")], () => 0.9)?.id).toBe("a");
+    expect(pickHero([card("a", "Common")])).toBeUndefined();
+    expect(pickHero([])).toBeUndefined();
   });
 });
 

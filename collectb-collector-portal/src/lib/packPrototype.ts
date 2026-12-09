@@ -87,6 +87,7 @@ interface PublicBrand {
 }
 interface PublicCollection {
   collectionId: string;
+  name?: string;
 }
 interface PublicTemplate {
   templateId: string;
@@ -115,6 +116,8 @@ async function getJson<T>(fetcher: typeof fetch, path: string): Promise<T> {
 
 export interface Pool {
   cards: readonly PrototypeCard[];
+  /** The collection the cards come from; names the pack. */
+  collectionName?: string;
   /** "catalog" when drawn from the published catalog (with artwork), "fake" when it could not be reached. */
   source: "catalog" | "fake";
 }
@@ -137,8 +140,19 @@ export async function loadPool(fetcher: typeof fetch = fetch): Promise<Pool> {
     );
     const cards = templates.items.map(toCard);
     if (cards.length < PACK_SIZE) throw new Error("too few templates");
-    return { cards, source: "catalog" };
+    return { cards, source: "catalog", collectionName: collection.name };
   } catch {
     return { cards: FAKE_POOL, source: "fake" };
   }
+}
+
+/**
+ * The card whose artwork is printed on the pack: one of the better cards that has an image, so the cover looks like
+ * a real booster with a chase card on it. Falls back to any card with an image, then to none.
+ */
+export function pickHero(pool: readonly PrototypeCard[], rng: () => number = Math.random): PrototypeCard | undefined {
+  const withArt = pool.filter((card) => card.imageUrl);
+  const best = withArt.filter((card) => TIER_RANK[card.tier] >= TIER_RANK.epic);
+  const from = best.length > 0 ? best : withArt;
+  return from.length > 0 ? from[Math.min(from.length - 1, Math.floor(rng() * from.length))] : undefined;
 }
