@@ -13,14 +13,13 @@ powershell -File scripts/dev.ps1
 ```
 
 Starts Postgres and MinIO (Docker), the API on http://localhost:8080 and the portal on http://127.0.0.1:3000, waits until both
-answer and opens the browser. Logs: `collectb-platform-api/target/dev-logs/{api,portal}.log`.
+answer and opens the browser. The Maven modules are rebuilt before the API starts; stop a running API to pick up code changes. Logs: `collectb-platform-api/target/dev-logs/{api,portal}.log`.
 
 | Command | What it does |
 |---|---|
 | `.\scripts\dev.ps1 -NoBrowser` | start without opening the browser |
 | `.\scripts\dev.ps1 -ResetDb` | drop all tables first, so the schema and dev seed data rebuild from empty (deletes local data) |
 | `.\scripts\dev.ps1 -Storage local` | skip MinIO (media uploads are then unavailable) |
-| `.\scripts\dev.ps1 -Rebuild` | rebuild the Maven modules first |
 | `.\scripts\dev.ps1 -Action status` | show containers and what listens on :8080 and :3000 |
 | `.\scripts\dev.ps1 -Action stop` | stop the API and portal (`-WithContainers` also stops Docker) |
 

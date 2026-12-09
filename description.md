@@ -818,6 +818,12 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Each provider event is applied once and judged by the state already reached, never by timestamps. Money reported for a closed sale is flagged `CONFLICT` and kept on the attempt so it can be refunded. The mock starts only under the development or test profile.
 - Defaults for the owner to confirm: seller `COLLECTB_PLATFORM`; price excludes tax (not computed yet); a brand without a contract cannot sell; the platform fee rounds down. Verified by the full backend suite (283 tests); the concurrency test and the security review each found a defect that is fixed.
 
+## 2026-12-08 - dev.ps1 builds before every API start
+
+- It only built when `collectb-catalog` was missing from the local Maven repository, so the new commerce module broke the start and changed modules could run stale.
+- It now builds with JDK 27 whenever it is about to start the API (one retry on a JVM crash); a running API is left alone. `-Rebuild` is accepted but unused.
+- Verified: started with the installed commerce module removed and no `JAVA_HOME`; a second start left the running API as it was.
+
 ## 2026-12-09 - Seed artwork for the Kanto demo templates
 - Added five Base Set scans from `C:\Assaf\images` (Venusaur, Blastoise, Pikachu, Zapdos, Mewtwo) to `resources/dev-seed/`, with `media_asset` rows in `catalog-demo.sql` (asset id `33333333-0000-0000-0000-000000000<dex>`) linked to their Kanto templates; Kanto Charizard reuses the Celebrations artwork. The other 54 templates still have none (no images yet); adding one is a PNG plus one row in the SQL list.
 - `DevSeedMediaUploader` now uploads every brand `media_asset` row whose file name is bundled under `dev-seed/` (was one hard-coded asset), isolating failures per image. Tests: `DevSeedMediaUploaderTest` (multi-image, partial failure, unbundled row skipped) and `DevSeedCatalogIT` (every row matches its file's checksum and size, template links).
