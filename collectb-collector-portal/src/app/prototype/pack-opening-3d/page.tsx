@@ -156,11 +156,12 @@ export default function PackOpening3dPrototype() {
 
         {(phase === "sealed" || phase === "opening") && (
           <>
-            <div style={{ position: "relative" }}>
+            <div style={{ position: "relative", width: "min(calc(100vw - 2rem), 30rem)" }}>
               <PackScene
                 title={pool?.collectionName ?? "Booster Pack"}
                 heroUrl={hero?.imageUrl}
                 opening={phase === "opening"}
+                calm={reduced}
                 onDone={packGone}
               />
               <button

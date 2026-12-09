@@ -23,6 +23,8 @@ export interface PackSceneProps {
   title: string;
   heroUrl?: string;
   opening: boolean;
+  /** Reduced motion: no swirling, shooting stars or sway. */
+  calm?: boolean;
   onDone: () => void;
 }
 
@@ -185,6 +187,41 @@ function cutAlongTear(full: HTMLCanvasElement, below: boolean) {
   return out;
 }
 
+/** A soft round dot, for sparkles and glows. */
+function radialCanvas() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.25, "rgba(255,255,255,0.55)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return c;
+}
+
+/** A shooting star: a tail that fades to nothing behind a bright head on the right. */
+function streakCanvas() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 16;
+  const g = c.getContext("2d")!;
+  const grad = g.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0, "rgba(255,255,255,0)");
+  grad.addColorStop(0.8, "rgba(255,240,200,0.75)");
+  grad.addColorStop(1, "rgba(255,255,255,1)");
+  g.fillStyle = grad;
+  g.beginPath();
+  g.moveTo(0, 8);
+  g.lineTo(240, 2);
+  g.lineTo(256, 8);
+  g.lineTo(240, 14);
+  g.closePath();
+  g.fill();
+  return c;
+}
+
 function foilTexture(canvas: HTMLCanvasElement) {
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -198,15 +235,17 @@ function remapV(geometry: THREE.BufferGeometry, v0: number, v1: number, from = 0
   for (let i = from; i < (to ?? uv.count); i++) uv.setY(i, v0 + uv.getY(i) * (v1 - v0));
 }
 
-export default function PackScene({ title, heroUrl, opening, onDone }: PackSceneProps) {
+export default function PackScene({ title, heroUrl, opening, calm = false, onDone }: PackSceneProps) {
   const host = useRef<HTMLDivElement>(null);
   const openingRef = useRef(opening);
   const onDoneRef = useRef(onDone);
+  const calmRef = useRef(calm);
   const startedAt = useRef<number | null>(null);
 
   useEffect(() => {
     openingRef.current = opening;
     onDoneRef.current = onDone;
+    calmRef.current = calm;
   });
 
   useEffect(() => {
@@ -245,16 +284,184 @@ export default function PackScene({ title, heroUrl, opening, onDone }: PackScene
 
     function resize() {
       const width = el!.clientWidth;
-      const height = Math.round(width * 1.25);
+      const height = Math.round(width * 1.15);
       renderer.setSize(width, height, false);
       renderer.domElement.style.width = `${width}px`;
       renderer.domElement.style.height = `${height}px`;
       camera.aspect = width / height;
+      // keep the pack the same share of the width however wide the canvas is
+      camera.position.z = 2.6 / (2 * Math.tan(THREE.MathUtils.degToRad(16)) * camera.aspect);
       camera.updateProjectionMatrix();
     }
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(el);
+
+    // ---- the backdrop: sparkles, a glow that charges while the pack spins, shooting stars, and the burst at the rip ----
+
+    const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const;
+    const dot = track(new THREE.CanvasTexture(radialCanvas()));
+    const streak = track(new THREE.CanvasTexture(streakCanvas()));
+
+    const glow = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(4.2, 4.2)),
+      track(new THREE.MeshBasicMaterial({ map: dot, color: 0xffc766, opacity: 0, ...additive })),
+    );
+    glow.position.z = -0.7;
+    scene.add(glow);
+    const shock = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(1, 1)),
+      track(new THREE.MeshBasicMaterial({ map: dot, color: 0xfff1c2, opacity: 0, ...additive })),
+    );
+    shock.position.set(0, H / 2 - 0.2, 0.4);
+    scene.add(shock);
+
+    const SPARKS = 150;
+    const orbit = Array.from({ length: SPARKS }, () => ({
+      r: 0.55 + Math.random() * 1.1,
+      theta: Math.random() * Math.PI * 2,
+      z: -0.8 + Math.random() * 2,
+      speed: (0.15 + Math.random() * 0.35) * (Math.random() < 0.5 ? -1 : 1),
+      phase: Math.random() * 10,
+      tint: [new THREE.Color(0xffffff), new THREE.Color(0xffd780), new THREE.Color(0x9fd0ff)][Math.floor(Math.random() * 3)],
+    }));
+    const sparkGeometry = track(new THREE.BufferGeometry());
+    sparkGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(SPARKS * 3), 3));
+    sparkGeometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(SPARKS * 3), 3));
+    const sparks = new THREE.Points(
+      sparkGeometry,
+      track(new THREE.PointsMaterial({ map: dot, size: 0.13, vertexColors: true, sizeAttenuation: true, ...additive })),
+    );
+    sparks.frustumCulled = false;
+    scene.add(sparks);
+
+    const BURST = 220;
+    const burstVelocity = new Float32Array(BURST * 3);
+    const burstLife = new Float32Array(BURST);
+    const burstGeometry = track(new THREE.BufferGeometry());
+    burstGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(BURST * 3), 3));
+    burstGeometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(BURST * 3), 3));
+    const burst = new THREE.Points(
+      burstGeometry,
+      track(new THREE.PointsMaterial({ map: dot, size: 0.17, vertexColors: true, sizeAttenuation: true, ...additive })),
+    );
+    burst.frustumCulled = false;
+    scene.add(burst);
+    let burstAt = -1; // seconds since the burst went off, or -1 if it has not yet
+
+    const STARS = 8;
+    const stars = Array.from({ length: STARS }, () => {
+      const mesh = new THREE.Mesh(
+        track(new THREE.PlaneGeometry(1, 0.07)),
+        track(new THREE.MeshBasicMaterial({ map: streak, opacity: 0, ...additive })),
+      );
+      mesh.visible = false;
+      scene.add(mesh);
+      return { mesh, vx: 0, vy: 0, age: 0, life: 1 };
+    });
+    let nextStar = 0.6;
+
+    function launchStar() {
+      const star = stars.find((s) => !s.mesh.visible);
+      if (!star) return;
+      const angle = -(0.45 + Math.random() * 0.5); // down and to the right
+      const speed = 3.4 + Math.random() * 2.4;
+      star.vx = Math.cos(angle) * speed;
+      star.vy = Math.sin(angle) * speed;
+      star.age = 0;
+      star.life = 0.55 + Math.random() * 0.3;
+      star.mesh.position.set(-1.9 + Math.random() * 1.6, 0.6 + Math.random() * 1.0, -0.6 + Math.random() * 1.4);
+      star.mesh.rotation.z = angle;
+      star.mesh.scale.set(0.7 + Math.random() * 0.7, 1, 1);
+      star.mesh.visible = true;
+    }
+
+    function explode() {
+      const pos = burstGeometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < BURST; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const lift = Math.random() * 0.8 - 0.1; // mostly outward and up
+        const speed = 1.2 + Math.random() * 3.2;
+        pos.setXYZ(i, (Math.random() - 0.5) * W * 0.8, H / 2 - 0.2, 0.3);
+        burstVelocity[i * 3] = Math.cos(theta) * speed;
+        burstVelocity[i * 3 + 1] = Math.sin(theta) * speed * 0.7 + lift * 2;
+        burstVelocity[i * 3 + 2] = (Math.random() - 0.3) * speed * 0.6;
+        burstLife[i] = 0.7 + Math.random() * 0.9;
+      }
+      burstAt = 0;
+    }
+
+    /** One frame of the backdrop. `charge` (0 to 1) is how wound-up the pack is; `t` seconds, `dt` since the last frame. */
+    function backdrop(t: number, dt: number, charge: number, tear: number, calm: boolean) {
+      // glow: faint at rest, swelling and pulsing as the pack charges, a flare when it tears
+      const pulse = 1 + 0.06 * charge * Math.sin(t * 9);
+      glow.scale.setScalar((0.7 + 0.7 * charge + 0.5 * tear) * pulse);
+      (glow.material as THREE.MeshBasicMaterial).opacity = calm ? 0.1 : 0.12 + 0.5 * charge + 0.3 * Math.sin(tear * Math.PI);
+
+      // sparkles twinkle and swirl in faster and tighter the more charged the pack is
+      const pos = sparkGeometry.attributes.position as THREE.BufferAttribute;
+      const col = sparkGeometry.attributes.color as THREE.BufferAttribute;
+      for (let i = 0; i < SPARKS; i++) {
+        const o = orbit[i];
+        if (!calm) o.theta += o.speed * (1 + charge * 5) * dt;
+        const r = o.r * (1 - 0.3 * charge) + 0.05 * Math.sin(t * 2 + o.phase);
+        pos.setXYZ(i, Math.cos(o.theta) * r * 1.05, Math.sin(o.theta) * r * 1.25, o.z);
+        const twinkle = calm ? 0.5 : Math.pow(Math.max(0, Math.sin(t * (2.5 + charge * 4) + o.phase)), 3);
+        const b = (0.25 + 0.75 * twinkle) * (0.55 + 0.6 * charge);
+        col.setXYZ(i, o.tint.r * b, o.tint.g * b, o.tint.b * b);
+      }
+      pos.needsUpdate = true;
+      col.needsUpdate = true;
+
+      // shooting stars: now and then at rest, a shower while the pack charges
+      if (!calm) {
+        nextStar -= dt;
+        if (nextStar <= 0) {
+          launchStar();
+          nextStar = (1.1 - 0.95 * charge) * (0.6 + Math.random() * 0.8);
+        }
+      }
+      for (const s of stars) {
+        if (!s.mesh.visible) continue;
+        s.age += dt;
+        const k = s.age / s.life;
+        if (k >= 1) {
+          s.mesh.visible = false;
+          continue;
+        }
+        s.mesh.position.x += s.vx * dt;
+        s.mesh.position.y += s.vy * dt;
+        (s.mesh.material as THREE.MeshBasicMaterial).opacity = Math.sin(k * Math.PI);
+      }
+
+      // the burst: sparks fly out of the tear and fade, and a ring of light rolls outward
+      if (burstAt >= 0) {
+        burstAt += dt;
+        const pos2 = burstGeometry.attributes.position as THREE.BufferAttribute;
+        const col2 = burstGeometry.attributes.color as THREE.BufferAttribute;
+        for (let i = 0; i < BURST; i++) {
+          const k = 1 - burstAt / burstLife[i];
+          if (k <= 0) {
+            col2.setXYZ(i, 0, 0, 0);
+            continue;
+          }
+          pos2.setXYZ(
+            i,
+            pos2.getX(i) + burstVelocity[i * 3] * dt,
+            pos2.getY(i) + burstVelocity[i * 3 + 1] * dt - 0.6 * dt * burstAt,
+            pos2.getZ(i) + burstVelocity[i * 3 + 2] * dt,
+          );
+          const b = Math.min(1, k * 1.6);
+          col2.setXYZ(i, b, 0.85 * b, 0.45 * b);
+        }
+        pos2.needsUpdate = true;
+        col2.needsUpdate = true;
+        const ring = clamp01(burstAt / 0.7);
+        shock.scale.setScalar(0.3 + ring * 5);
+        (shock.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - ring) * (1 - ring);
+        if (burstAt > 2) burstAt = -2;
+      }
+    }
 
     const bodyMaterials: THREE.Material[] = [];
     const stripMaterials: THREE.Material[] = [];
@@ -354,8 +561,11 @@ export default function PackScene({ title, heroUrl, opening, onDone }: PackScene
 
     let doneCalled = false;
     const t0 = performance.now();
+    let last = t0;
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
       if (!artLoaded) return;
 
       if (openingRef.current && startedAt.current === null) startedAt.current = now;
@@ -364,9 +574,12 @@ export default function PackScene({ title, heroUrl, opening, onDone }: PackScene
       if (startedAt.current === null) {
         // idle: a slow sway so the foil catches the light
         const s = (now - t0) / 1000;
-        pack.rotation.y = Math.sin(s * 0.9) * 0.35;
-        pack.rotation.x = Math.sin(s * 0.6) * 0.06;
-        pack.position.y = Math.sin(s * 1.3) * 0.03;
+        if (!calmRef.current) {
+          pack.rotation.y = Math.sin(s * 0.9) * 0.35;
+          pack.rotation.x = Math.sin(s * 0.6) * 0.06;
+          pack.position.y = Math.sin(s * 1.3) * 0.03;
+        }
+        backdrop(s, dt, 0, 0, calmRef.current);
       } else {
         // spin a few turns, ending face-on
         const spin = ease(clamp01(since / SPIN_MS));
@@ -379,6 +592,8 @@ export default function PackScene({ title, heroUrl, opening, onDone }: PackScene
         const p = clamp01((since - SPIN_MS) / TEAR_MS);
         const pull = p * p * (3 - 2 * p);
         peel(pull);
+        if (pull > 0.3 && burstAt === -1) explode();
+        backdrop(since / 1000, dt, Math.max(spin, p > 0 ? 1 - p * 0.4 : 0), pull, calmRef.current);
         if (p > 0) caps.forEach((c) => (c.visible = false));
         pack.rotation.y = spinAngle + 0.22 * Math.sin(pull * Math.PI);
         pack.rotation.z = -0.1 * Math.sin(pull * Math.PI) + 0.012 * Math.sin(since / 24) * Math.sin(pull * Math.PI);
@@ -411,5 +626,15 @@ export default function PackScene({ title, heroUrl, opening, onDone }: PackScene
     };
   }, [title, heroUrl]);
 
-  return <div ref={host} style={{ width: "min(80vw, 20rem)" }} />;
+  return (
+    <div
+      ref={host}
+      style={{
+        width: "100%",
+        // fade the canvas out towards its edges so sparkles do not stop at a hard line
+        maskImage: "radial-gradient(closest-side, #000 68%, transparent 100%)",
+        WebkitMaskImage: "radial-gradient(closest-side, #000 68%, transparent 100%)",
+      }}
+    />
+  );
 }
