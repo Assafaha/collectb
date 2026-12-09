@@ -22,10 +22,11 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 /**
- * Development convenience: uploads the artwork of the seeded sample template (007-seed-catalog-demo.xml) to the
- * configured S3-compatible bucket at the key its media_asset row already points to, because Liquibase can only write
- * database rows. It does nothing outside the development profile, without S3 storage, when the seed row is absent, when
- * the row does not refer to the configured bucket, or when the object already exists. A failure is logged, never fatal.
+ * Development convenience: uploads the artwork of the seeded templates (007-seed-catalog-demo.xml) to the configured
+ * S3-compatible bucket at the key each media_asset row already points to, because Liquibase can only write database
+ * rows. A row is uploaded when a file of the same name as the end of its storage_uri is bundled under resources/dev-seed.
+ * It does nothing outside the development profile, without S3 storage, when no seed row exists, for rows that do not
+ * refer to the configured bucket, or when the object already exists. A failure is logged, never fatal.
  */
 @Component
 @Profile("development")
@@ -34,7 +35,8 @@ class DevSeedMediaUploader implements ApplicationRunner {
 
 	static final UUID BRAND_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
 	static final UUID MEDIA_ASSET_ID = UUID.fromString("33333333-3333-3333-3333-333333333333");
-	static final String IMAGE_RESOURCE = "dev-seed/cel25c-004.png";
+	static final String RESOURCE_DIR = "dev-seed/";
+	static final String IMAGE_RESOURCE = RESOURCE_DIR + "cel25c-004.png";
 
 	private static final Logger log = LoggerFactory.getLogger(DevSeedMediaUploader.class);
 
@@ -59,23 +61,34 @@ class DevSeedMediaUploader implements ApplicationRunner {
 		}
 	}
 
+	/** Uploads each seeded artwork row of the brand whose file (the last segment of its storage_uri) is bundled. */
 	private void upload() throws IOException {
-		List<String> uris = jdbc.queryForList("select storage_uri from media_asset where media_asset_id = ?", String.class,
-				MEDIA_ASSET_ID);
-		if (uris.isEmpty()) {
-			return;
+		List<String> uris = jdbc.queryForList("select storage_uri from media_asset where brand_id = ?", String.class,
+				BRAND_ID);
+		for (String uri : uris) {
+			try {
+				upload(uri);
+			} catch (RuntimeException | IOException ex) {
+				log.warn("Could not upload the development seed image {}: {}", uri, ex.toString());
+			}
 		}
-		String key = storage.resolveKey(BRAND_ID, URI.create(uris.get(0))).orElse(null);
+	}
+
+	private void upload(String uri) throws IOException {
+		ClassPathResource image = new ClassPathResource(RESOURCE_DIR + uri.substring(uri.lastIndexOf('/') + 1));
+		if (!image.exists()) {
+			return; // a row created by hand or by an upload, not one of the seeded images
+		}
+		String key = storage.resolveKey(BRAND_ID, URI.create(uri)).orElse(null);
 		if (key == null) {
-			log.info("The development seed image is not in the configured bucket ({}); not uploading it", uris.get(0));
+			log.info("The development seed image is not in the configured bucket ({}); not uploading it", uri);
 			return;
 		}
 		if (storage.stat(BRAND_ID, key).isPresent()) {
 			return;
 		}
-		byte[] image = new ClassPathResource(IMAGE_RESOURCE).getContentAsByteArray();
 		s3.putObject(PutObjectRequest.builder().bucket(properties.bucket()).key(properties.prefix() + key)
-				.contentType("image/png").ifNoneMatch("*").build(), RequestBody.fromBytes(image));
-		log.info("Uploaded the development seed image to {}", uris.get(0));
+				.contentType("image/png").ifNoneMatch("*").build(), RequestBody.fromBytes(image.getContentAsByteArray()));
+		log.info("Uploaded the development seed image to {}", uri);
 	}
 }

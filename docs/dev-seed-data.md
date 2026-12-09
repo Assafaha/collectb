@@ -38,8 +38,12 @@ It was authored by Satoshi and approved by `reviewer@example.com`, matching the 
 The fixed ids are in the SQL.
 
 A second `PUBLISHED` collection, `KANTO-DEMO`, holds 60 `PUBLISHED` templates for building packs. It is an
-invented demo set (sample HP and edition sizes, no artwork). Template ids are
-`55555555-0000-0000-0000-000000000NNN`, where `NNN` is the Pokedex number.
+invented demo set (sample HP and edition sizes). Template ids are
+`55555555-0000-0000-0000-000000000NNN`, where `NNN` is the Pokedex number. Six templates have artwork:
+Venusaur, Blastoise, Pikachu, Zapdos and Mewtwo (Base Set scans, media asset ids
+`33333333-0000-0000-0000-000000000NNN`) and Charizard (reuses the Celebrations artwork). The other 54 have
+none yet; to give one artwork, copy its PNG to `resources/dev-seed/`, add a row to the `media_asset` list in
+`catalog-demo.sql` (file name, SHA-256, size) and `DevSeedCatalogIT` checks the row against the file.
 
 | Rarity | Templates | Edition size each |
 |---|---|---|
@@ -53,8 +57,8 @@ invented demo set (sample HP and edition sizes, no artwork). Template ids are
 Both collections have their edition serials provisioned, as approval would do. The demo changelog runs after
 the ADC tables are created.
 
-The artwork row points at `s3://collectb-dev-media/brands/<brand>/media/<id>/cel25c-004.png`. Liquibase
-cannot upload files, so `DevSeedMediaUploader` puts the bundled image (`resources/dev-seed/cel25c-004.png`)
+Each artwork row points at `s3://collectb-dev-media/brands/<brand>/media/<id>/<file>.png`. Liquibase
+cannot upload files, so `DevSeedMediaUploader` puts every bundled image (`resources/dev-seed/<file>.png`)
 there at startup, only in the development profile with `collectb.media.storage.type=s3` and that bucket (the
 MinIO in `docker-compose.yml`); it skips if the object exists and never blocks startup. With the default local
 storage the rows exist but the image is not uploaded. The portal does not render images yet. The metadata URI
