@@ -57,7 +57,7 @@ from platform_user author, platform_user reviewer
 where author.email = 'Satoshi@example.com' and reviewer.email = 'reviewer@example.com';
 
 -- Kanto demo set: 60 templates over six rarity levels, for building packs. Invented demo set, not a real
--- card release: HP and edition sizes are sample values. No artwork. Template ids end in the Pokedex number.
+-- card release: HP and edition sizes are sample values. Template ids end in the Pokedex number.
 insert into collection (collection_id, brand_id, collection_code, name, description, release_status,
                         created_by_user_id, updated_by_user_id, reviewed_by_user_id, reviewed_at, review_comment,
                         created_at, updated_at)
@@ -72,13 +72,41 @@ select '22222222-2222-2222-2222-222222222223',
 from platform_user author, platform_user reviewer
 where author.email = 'Satoshi@example.com' and reviewer.email = 'reviewer@example.com';
 
+-- Artwork for the Kanto demo templates that have an image under resources/dev-seed (Base Set scans). The asset id
+-- ends in the Pokedex number. Each checksum and size describes the bundled file (a test keeps them in sync).
+-- Templates without an image keep media_asset_id null; add a row here and in the list below to give one artwork.
+insert into media_asset (media_asset_id, brand_id, asset_type, storage_uri, cdn_uri, content_type, checksum,
+                         file_size_bytes, created_by_user_id, created_at)
+select cast(a.media_asset_id as uuid),
+       '11111111-1111-1111-1111-111111111111',
+       'ARTWORK',
+       's3://collectb-dev-media/brands/11111111-1111-1111-1111-111111111111/media/' || a.media_asset_id || '/' || a.file_name,
+       null,
+       'image/png',
+       a.checksum,
+       a.file_size_bytes,
+       u.user_id,
+       now()
+from (values
+        ('33333333-0000-0000-0000-000000000003', 'venusaur-base1-015.png', 'bec64463c53fc6fd89da7dae73ee1295750aae5635c3abdc359d97c3231f2668', 825139),
+        ('33333333-0000-0000-0000-000000000009', 'blastoise-base1-002.png', '8ec49f92aae56f35754958bfb3bc69557e3c8f354ad4ef1396f52422983c1a83', 916560),
+        ('33333333-0000-0000-0000-000000000025', 'pikachu-base1-058.png', '535949e4b0cef7cd44eab7751a930b7d31e8951da5ef3e4251c7c581a1e9da5d', 877660),
+        ('33333333-0000-0000-0000-000000000145', 'zapdos-base1-016.png', '843134930d80ce5f11a072f322e7b1b5f045531616eaaaec3facf41fe10c152e', 797398),
+        ('33333333-0000-0000-0000-000000000150', 'mewtwo-base1-010.png', 'c968b6e4b48d1b40d88e526518cb1d9a7bc409225abb24666ad10f296ea21cd3', 822887)
+     ) as a(media_asset_id, file_name, checksum, file_size_bytes),
+     platform_user u
+where u.email = 'Satoshi@example.com';
+
 insert into collectible_template (template_id, collection_id, media_asset_id, template_code, display_name, rarity,
                                   edition_size, metadata_schema_version, metadata_uri, metadata_hash, publish_status,
                                   traits, created_by_user_id, updated_by_user_id, reviewed_by_user_id, reviewed_at,
                                   review_comment, created_at, updated_at)
 select cast(p.template_id as uuid),
        '22222222-2222-2222-2222-222222222223',
-       null,
+       -- the template's own artwork row, else (Charizard) the Celebrations Charizard artwork
+       case when p.dex = 6 then '33333333-3333-3333-3333-333333333333'
+            else (select m.media_asset_id from media_asset m
+                  where m.media_asset_id = cast('33333333-0000-0000-0000-' || lpad(cast(p.dex as text), 12, '0') as uuid)) end,
        upper(p.name) || '-' || lpad(cast(p.dex as text), 3, '0'),
        p.name,
        p.rarity,

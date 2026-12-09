@@ -48,7 +48,7 @@ class DevSeedMediaUploaderTest {
 	}
 
 	private void seedRowPointsAt(String uri) {
-		when(jdbc.queryForList(any(String.class), eq(String.class), eq(DevSeedMediaUploader.MEDIA_ASSET_ID)))
+		when(jdbc.queryForList(any(String.class), eq(String.class), eq(DevSeedMediaUploader.BRAND_ID)))
 				.thenReturn(List.of(uri));
 	}
 
@@ -76,8 +76,11 @@ class DevSeedMediaUploaderTest {
 				.thenReturn(Optional.of(new StoredObject(KEY, URI.create(URI_IN_BUCKET), 1, null, "image/png")));
 		uploader.run(null);
 
-		when(jdbc.queryForList(any(String.class), eq(String.class), eq(DevSeedMediaUploader.MEDIA_ASSET_ID)))
+		when(jdbc.queryForList(any(String.class), eq(String.class), eq(DevSeedMediaUploader.BRAND_ID)))
 				.thenReturn(List.of());
+		uploader.run(null);
+
+		seedRowPointsAt("s3://dev-bucket/media/brands/x/media/y/uploaded-by-hand.png"); // no bundled file of that name
 		uploader.run(null);
 
 		seedRowPointsAt("s3://another-bucket/" + KEY);
@@ -85,6 +88,24 @@ class DevSeedMediaUploaderTest {
 		uploader.run(null);
 
 		verify(s3, never()).putObject(any(PutObjectRequest.class), any(RequestBody.class));
+	}
+
+	@Test
+	void uploadsEveryBundledImageAndASingleFailureDoesNotSkipTheOthers() {
+		String venusaur = "s3://dev-bucket/media/brands/b/media/m1/venusaur-base1-015.png";
+		String pikachu = "s3://dev-bucket/media/brands/b/media/m2/pikachu-base1-058.png";
+		when(jdbc.queryForList(any(String.class), eq(String.class), eq(DevSeedMediaUploader.BRAND_ID)))
+				.thenReturn(List.of(venusaur, pikachu));
+		when(storage.resolveKey(any(), eq(URI.create(venusaur)))).thenReturn(Optional.of("k1"));
+		when(storage.resolveKey(any(), eq(URI.create(pikachu)))).thenReturn(Optional.of("k2"));
+		when(storage.stat(any(), any())).thenReturn(Optional.empty());
+		when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+				.thenThrow(SdkClientException.create("connection refused"))
+				.thenReturn(null);
+
+		uploader.run(null);
+
+		verify(s3, org.mockito.Mockito.times(2)).putObject(any(PutObjectRequest.class), any(RequestBody.class));
 	}
 
 	@Test
