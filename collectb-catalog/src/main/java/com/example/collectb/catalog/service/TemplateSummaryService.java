@@ -28,7 +28,7 @@ public class TemplateSummaryService {
 	@Transactional(readOnly = true)
 	public Map<UUID, TemplateSummary> findByIds(Collection<UUID> templateIds) {
 		return repository.findAllById(templateIds).stream()
-				.map(t -> new TemplateSummary(t.getTemplateId(), t.getDisplayName(), t.getRarity()))
+				.map(t -> new TemplateSummary(t.getTemplateId(), t.getDisplayName(), t.getRarity(), t.getEditionSize()))
 				.collect(Collectors.toMap(TemplateSummary::templateId, Function.identity()));
 	}
 }

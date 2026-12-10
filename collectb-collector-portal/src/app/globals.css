@@ -12,6 +12,7 @@
   --color-accent: #f5b942;
   --color-accent-contrast: #1a1405;
   --color-focus: #7db4ff;
+  --color-good: #5fd39a;
   --color-wait: #f5b942;
   --color-danger: #ff7a7a;
 
@@ -19,6 +20,7 @@
   --rarity-rare: #5fb8ff;
   --rarity-epic: #c18cff;
   --rarity-legendary: #f5b942;
+  --foil: linear-gradient(115deg, transparent 20%, #ff5fd2 36%, #5fe8ff 48%, #fff58a 60%, transparent 76%);
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   /* headings and item names; the mock-ups' display face is not shipped yet, so this falls back to the system one */

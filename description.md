@@ -858,3 +858,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - New dev-seed changeset `012-seed-adc-demo.xml` gives `omri@example.com` nine ADCs (one pending) with open ownership records and matching edition serials, so the Vault and the coming R-15 gallery have data.
 - The ADCs bypass issuance and chain, and have no registry entries because the authenticity hash belongs to the issuance flow (D-04); a future reconciliation job must tolerate the pending row.
 - Verified by `DevSeedVaultIT`, the extended `SeedDataContextIT` (nothing seeded under baseline) and the full backend suite.
+
+## 2026-12-10 - My collection gallery and item detail (R-15)
+
+- `/home` in the collector portal is now the gallery from the mock-ups: artwork cards with rarity frames, foil and pointer tilt (off for touch and reduced motion), rarity filter, and an item detail (`?item=`) that is a side panel on wide screens and its own screen on a phone. Anything not issued and active reads as "Confirming" or its real state, never as issued.
+- Artwork uses the public catalog media route, so a retired template or hidden brand shows a lettered placeholder even to its owner (to settle with R-22). The six catalog rarity names map onto the four frame tiers; the filter lists the names actually held.
+- API: the Vault item now carries `editionSize`.
+- Verified: 63 portal tests, lint, build, `VaultIT` and `DevSeedVaultIT` (9), and clicked through as the seeded collector at desktop and phone width. Reduced motion is covered by a test and CSS, not seen in a browser.
