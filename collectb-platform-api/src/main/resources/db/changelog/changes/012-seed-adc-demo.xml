@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- DEVELOPMENT DATA ONLY (context="dev-seed", see 005-seed-identity.xml): a few ADCs owned by the seeded
+	     collector, so the Vault is not empty. Needs the seeded collector (005) and demo catalog (007). -->
+	<changeSet id="012-seed-adc-demo" author="claude" context="dev-seed">
+		<preConditions onFail="MARK_RAN">
+			<sqlCheck expectedResult="1">SELECT COUNT(*) FROM collector c JOIN platform_user u ON u.user_id = c.user_id WHERE u.email = 'omri@example.com';</sqlCheck>
+			<sqlCheck expectedResult="1">SELECT COUNT(*) FROM collection WHERE collection_id = '22222222-2222-2222-2222-222222222223';</sqlCheck>
+			<sqlCheck expectedResult="0">SELECT COUNT(*) FROM adc WHERE adc_id = '66666666-0000-0000-0000-000000000006';</sqlCheck>
+		</preConditions>
+		<sqlFile path="adc-demo.sql" relativeToChangelogFile="true" splitStatements="true" stripComments="true"/>
+	</changeSet>
+</databaseChangeLog>

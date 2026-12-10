@@ -75,6 +75,28 @@ Notes:
 - Anyone who registers through `POST /api/v1/auth/register` becomes a `COLLECTOR` with an automatic
   collector profile. Those users are not part of the seed.
 
+## Sample Vault (collector `omri@example.com`)
+
+Also development-only (context `dev-seed`, `012-seed-adc-demo.xml` + `adc-demo.sql`): nine ADCs owned by the seeded
+collector, readable at `GET /api/v1/collectors/me/adcs`. Eight are `ISSUED`; Gyarados is `PENDING_ISSUANCE` with a
+`SUBMITTED` mint, so the confirming state can be seen. They did not go through issuance or any chain (the `CONFIRMED`
+mint status is only there because the schema requires it) and have no registry entries. ADC ids are
+`66666666-0000-0000-0000-000000000NNN`, where `NNN` is the Pokedex number; their edition serials are marked taken in
+the pool. The Celebrations Charizard is deliberately left without ADCs, because ADC tests use it as their scratch
+template.
+
+| Template | Rarity | Serial |
+|---|---|---|
+| Charizard (#6) | Secret Rare | 4 of 10 |
+| Pidgey (#16) | Common | 218 of 1000 |
+| Pikachu (#25) | Uncommon | 25 of 500 |
+| Eevee (#133) | Uncommon | 87 of 500 |
+| Snorlax (#143) | Rare | 41 of 250 |
+| Dragonite (#149) | Holo Rare | 12 of 100 |
+| Mewtwo (#150) | Ultra Rare | 7 of 50 |
+| Mew (#151) | Secret Rare | 3 of 10 |
+| Gyarados (#130, pending) | Holo Rare | 56 of 100 |
+
 ## Other seeded data
 
 | What | Value |

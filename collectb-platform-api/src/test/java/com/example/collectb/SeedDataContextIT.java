@@ -32,6 +32,8 @@ class SeedDataContextIT {
 		assertThat(count("collection")).as("no sample collection").isZero();
 		assertThat(count("collectible_template")).as("no sample template").isZero();
 		assertThat(count("media_asset")).as("no sample artwork").isZero();
+		assertThat(count("adc")).as("no sample ADCs").isZero();
+		assertThat(count("ownership_record")).as("no sample ownership").isZero();
 		assertThat(jdbc.queryForObject("select count(*) from platform_user where email = 'admin@example.com'",
 				Integer.class)).isZero();
 	}
