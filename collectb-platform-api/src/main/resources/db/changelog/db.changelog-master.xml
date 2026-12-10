@@ -17,5 +17,6 @@
 	<include file="changes/011-commerce.xml" relativeToChangelogFile="true"/>
 	<!-- Demo data last: it provisions edition serials, so the 008 tables must exist. -->
 	<include file="changes/007-seed-catalog-demo.xml" relativeToChangelogFile="true"/>
+	<include file="changes/012-seed-adc-demo.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

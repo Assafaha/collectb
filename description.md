@@ -852,3 +852,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Decided after comparing the two: the Three.js pack (spin, peeling rip, sparkle backdrop, burst) is the prototype; the CSS-only pack and its drag-to-tear are removed. /prototype/pack-opening now serves the 3D page (the /prototype/pack-opening-3d route is gone); the CSS fan of cards and the card reveal stay, and the shared stylesheet is trimmed to what they use.
 - The R-12 phone trial and the final animation choice are still open on the board card; the approach under trial is now Three.js only.
 - Verified: 36 portal tests, lint, build, page loads at /prototype/pack-opening.
+
+## 2026-12-10 - Dev seed Vault for the seeded collector (R-14)
+
+- New dev-seed changeset `012-seed-adc-demo.xml` gives `omri@example.com` nine ADCs (one pending) with open ownership records and matching edition serials, so the Vault and the coming R-15 gallery have data.
+- The ADCs bypass issuance and chain, and have no registry entries because the authenticity hash belongs to the issuance flow (D-04); a future reconciliation job must tolerate the pending row.
+- Verified by `DevSeedVaultIT`, the extended `SeedDataContextIT` (nothing seeded under baseline) and the full backend suite.
