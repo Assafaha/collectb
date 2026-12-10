@@ -1,0 +1,55 @@
+.summary {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.filters button {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.filters button[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-weight: 700;
+}
+
+.item {
+  display: block;
+  border-radius: var(--radius-md);
+  text-decoration: none;
+}
+
+.item[aria-current="true"] {
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+
+/* under the full-screen detail the gallery must not take focus; hidden, not removed, so it keeps its place */
+@media (max-width: 51.99rem) {
+  .withDetail .list {
+    visibility: hidden;
+  }
+}
+
+@media (min-width: 52rem) {
+  .withDetail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18rem;
+    align-items: start;
+    gap: var(--space-6);
+  }
+}

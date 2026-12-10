@@ -57,6 +57,7 @@ class VaultIT {
 	private UUID templateId;
 	private UUID brandId;
 	private String templateName;
+	private int editionSize;
 	private Collector alice;
 	private Collector bob;
 
@@ -66,12 +67,13 @@ class VaultIT {
 	@BeforeEach
 	void setUp() throws Exception {
 		var row = jdbc.queryForMap("""
-				SELECT t.template_id, t.display_name, c.brand_id FROM collectible_template t
+				SELECT t.template_id, t.display_name, t.edition_size, c.brand_id FROM collectible_template t
 				JOIN collection c ON c.collection_id = t.collection_id ORDER BY t.template_id LIMIT 1
 				""");
 		templateId = (UUID) row.get("template_id");
 		brandId = (UUID) row.get("brand_id");
 		templateName = (String) row.get("display_name");
+		editionSize = (Integer) row.get("edition_size");
 		alice = registerCollector();
 		bob = registerCollector();
 	}
@@ -148,6 +150,7 @@ class VaultIT {
 				.andExpect(jsonPath("$.items[0].adcId").value(newer.toString()))
 				.andExpect(jsonPath("$.items[1].adcId").value(older.toString()))
 				.andExpect(jsonPath("$.items[0].templateName").value(templateName))
+				.andExpect(jsonPath("$.items[0].editionSize").value(editionSize))
 				.andExpect(jsonPath("$.items[0].acquisitionType").value("ISSUANCE"))
 				.andExpect(jsonPath("$.items[0].issuanceStatus").value("PENDING_ISSUANCE"));
 		vault(bob.token(), "")

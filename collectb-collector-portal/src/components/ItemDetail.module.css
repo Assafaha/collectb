@@ -1,0 +1,68 @@
+/* Phone first: covers the gallery, which keeps its scroll position underneath, and stops above the tab bar. */
+.detail {
+  position: fixed;
+  inset: 0 0 calc(3.5rem + env(safe-area-inset-bottom)) 0;
+  z-index: 5;
+  overflow-y: auto;
+  padding: var(--space-4);
+  background: var(--color-bg);
+}
+
+.art {
+  width: min(14rem, 70%);
+  margin: var(--space-4) auto;
+}
+
+.detail h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.state::before {
+  content: "";
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--color-good);
+}
+
+.state[data-tone="wait"]::before {
+  background: var(--color-wait);
+}
+
+.state[data-tone="stopped"]::before {
+  background: var(--color-danger);
+}
+
+/* each trait is a <dt>/<dd> pair wrapped for its key; both still sit in the parent grid */
+.trait {
+  display: contents;
+}
+
+/* from here the tab bar is gone (see AppShell), so the screen reaches the bottom */
+@media (min-width: 40rem) {
+  .detail {
+    bottom: 0;
+  }
+}
+
+@media (min-width: 52rem) {
+  .detail {
+    position: sticky;
+    inset: auto;
+    top: var(--space-4);
+    max-height: calc(100vh - 2 * var(--space-4));
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+}
