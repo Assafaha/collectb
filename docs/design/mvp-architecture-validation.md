@@ -190,6 +190,17 @@ Decisions taken with the recommended option under the owner's standing permissio
 - **Issuance requests (A-05):** `issuance_request` is unique on `(brand_id, requested_by_user_id, idempotency_key)` and stores a SHA-256 fingerprint of template and collector. `IssuanceRequestService.register` inserts with `ON CONFLICT DO NOTHING` then reads, so concurrent retries create one row; the same key with a different payload raises `IdempotencyKeyConflictException`. Its `status` (`RECEIVED`, `ACCEPTED` with an `adc_id`, `REJECTED` with a reason) records how the request was handled; issuance progress stays on the ADC.
 - **Open editions:** `collectible_template.edition_size` stays a positive integer for now; supporting a truly unlimited template is a Catalog change deferred until it is needed. The counter table already allows it.
 
+### Decision D-03 (2026-12-12): custody and blockchain providers
+
+**Decided by the owner in chat (recommended option A).**
+
+| Question | Decision |
+|---|---|
+| Providers in the MVP | **Sandbox adapters only**: in-process deterministic fakes behind `CustodyPort` (K-03) and `BlockchainPort` (B-03) that can delay, fail, replay and reorder. No vendor accounts, keys or cost. They must be disabled in production. |
+| Finality rule | A transaction is final when the adapter reports at least **N confirmations**. N is a configuration property, never a constant in code; the sandbox default is 3 (simulated). With a real provider its completion event is also required. Submission accepted is never final. |
+| Test network | None for the MVP. **Polygon Amoy** with a real chain adapter (B-08) comes before any public launch. |
+| Real custody provider | Chosen after a custody and regulatory review. |
+
 ### Decision PK-01 (2026-12-05): pack slot rule model
 
 **Decided by the owner in chat** (epic E13, packs and primary purchase):
@@ -593,7 +604,7 @@ Source design (platform-design-and-tech-stack.md) mismatches to record in Append
 
 1. Define edition reservation and serial-number allocation under concurrent issuance, including cancellation/retry behavior. *Decided 2026-12-04 (D-01): see the decision table above.*
 2. Confirm ADC, ownership, passport, registry, token, custody, freeze, recovery, and transfer state transitions and their authoritative source. *Decided 2026-12-04 (D-02): see the transition table above.*
-3. Decide whether the initial MVP uses a real custody/blockchain provider or a sandbox adapter, and define reconciliation/finality requirements.
+3. Decide whether the initial MVP uses a real custody/blockchain provider or a sandbox adapter, and define reconciliation/finality requirements. *Decided 2026-12-12 (D-03): sandbox adapters; see the decision table above.*
 4. Define what is anchored on-chain (at minimum a stable proof/reference or hash) and how passport/registry versions map to those anchors. *Source default:* immutable issuance proof (`issuanceHash`, `initialPassportVersionHash`) at mint; later passport versions anchored through registry checkpoints/root hashes (see "Blockchain anchoring and Digital Passport model").
 5. Decide the initial custody-account-to-wallet cardinality and whether transfers are restricted to platform custodial wallets. *Source default:* a collector has at least one platform-managed wallet (`1→1..*`), possibly several later by chain, provider, or custody model.
 6. Define role/permission checks for collection/template create, review, publish, and ADC issuance; preserve the rule that scope is separate from permission resource/action.
