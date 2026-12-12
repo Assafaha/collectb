@@ -259,7 +259,9 @@ Sealed-pack contents stay hidden from every audience (PK-04).
 - **Ports:** `PackSlotTemplatePolicy`, `PackBrandPolicy`, `PackStepUpPolicy`, implemented in platform-api over small new reads in Catalog (`TemplateAvailabilityService`) and ADC (`templatesWithFreeSerial`).
 - **Known limit, as in Catalog:** independent review excludes only the creator and the last editor, so an earlier editor can approve after someone else saves.
 
-**Portal (PK-13).** `/brands/:brandId/packs` in the admin portal drives the whole lifecycle. Its availability preview counts published templates per slot only; edition stock is checked at publish, and a live stock check arrives with PK-20 (chosen by the loop, 2026-12-12).
+**Portal (PK-13).** `/brands/:brandId/packs` in the admin portal drives the whole lifecycle. Its availability preview counts published templates per slot only; edition stock is checked at publish, and the portal has no live stock check yet (chosen by the loop, 2026-12-12).
+
+**Offerability (PK-20).** `PackOfferabilityService` in `collectb-pack` answers, without authorization of its own, why a pack can or cannot be offered now: `OFFERABLE`, `NOT_PUBLISHED`, `OUTSIDE_SALE_WINDOW` (start inclusive, end exclusive), `BRAND_INACTIVE`, `TEMPLATE_UNAVAILABLE` (any pool template retired or unpublished) or `SOLD_OUT` (a slot has fewer templates with a free serial than cards). Held serials are not free, so holds reduce availability. The answer is advisory: PK-21 must re-check inside the hold transaction, lock the pack against a concurrent retire and treat the serial claim as the real stock check. Note that a counter edition consumes its serial at claim and release does not return it.
 
 ### Decision PK-01 (2026-12-05): pack slot rule model
 
