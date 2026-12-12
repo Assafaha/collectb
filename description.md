@@ -906,3 +906,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - Owner wants to validate before `master`: `/loop` now branches from and merges into `release`, keeps one `release` to `master` PR open and never merges it.
 - CI also runs on pushes to `release`. Cards stay in `review` until `release` reaches `master`.
+
+## 2026-12-12 - PK-13 portal pack screens
+
+- New `/brands/:brandId/packs` page in the admin portal: pack list, create/edit with slot rules and template pools, and a details dialog with submit, withdraw, review, publish, retire and delete. Review and publish send the version that was read.
+- Loop choice: the availability preview counts published templates per slot only. Edition stock is still checked by the API at publish; a live stock check is PK-20.
+- Verified: `npx ng test --watch=false` (80 tests) and `npm run build`. Not walked through in a browser (ports 3000/8080 were in use by the main checkout).
+- Review fixes: an approved pack can go back to draft, and the preview and form reject a pool holding an unpublished template, as the API does.

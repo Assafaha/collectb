@@ -305,3 +305,41 @@ export interface CreatePermissionRequest {
   action: string;
   description: string | null;
 }
+
+export interface PackSummary {
+  packDefinitionId: string;
+  name: string;
+  priceMinor: number;
+  currency: string;
+  saleStartsAt: string | null;
+  saleEndsAt: string | null;
+  status: string;
+  version: number;
+  updatedAt: string;
+}
+
+export interface PackSlot {
+  rarity: string | null;
+  itemCount: number;
+  templateIds: string[];
+}
+
+export interface Pack extends PackSummary {
+  brandId: string;
+  packSize: number;
+  slots: PackSlot[];
+  createdByUserId: string;
+  updatedByUserId: string | null;
+  reviewComment: string | null;
+}
+
+export interface PackRequest {
+  name: string;
+  priceMinor: number;
+  currency: string;
+  saleStartsAt: string | null;
+  saleEndsAt: string | null;
+  slots: PackSlot[];
+  /** Required on update only: the version that was edited. */
+  version?: number;
+}
