@@ -870,3 +870,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - Owner chose sandbox adapters only for the MVP; finality is N configurable confirmations (sandbox default 3, picked while writing), and Polygon Amoy comes before any public launch.
 - Documentation only.
+
+## 2026-12-12 - D-04: mint proof plus Merkle checkpoints
+
+- Owner chose two hashes at mint and periodic Merkle checkpoints for later passport versions; SHA-256 over canonical JSON, keccak256 for the tree, default cadence daily.
+- Flagged for A-10 and B-06: the initial passport hash of a sealed ADC must not reveal its template.

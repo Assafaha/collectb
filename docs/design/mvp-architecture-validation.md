@@ -100,7 +100,7 @@ Source guidance that answers part of decision 4 (what is anchored on-chain):
 
 - The token proves existence, current owner wallet, official-contract origin, and (optionally) anchors off-chain data by hash. It never holds artwork, TCG attributes, collector profile, marketplace state, or the evolving passport.
 - Recommended token/registry reference fields: `contractAddress`, `tokenId`, `ownerWalletAddress` (mirrored off-chain), `mintTxHash`, `blockNumber`/`logIndex` (ordering and de-duplication during reconciliation), `issuanceHash` (immutable hash of the issuance package: ADC identity, template reference, serial, context), `initialPassportVersionHash`, `registryCheckpointHash`, `tokenStatus`, `lastReconciledAt`.
-- **Recommended default:** keep the original issuance proof immutable. Anchor later passport versions through `RegistryCheckpoint` events or batched root hashes rather than overwriting token metadata or writing every update on-chain. This is a source recommendation, not a closed decision.
+- **Recommended default:** keep the original issuance proof immutable. Anchor later passport versions through `RegistryCheckpoint` events or batched root hashes rather than overwriting token metadata or writing every update on-chain. Closed by decision D-04 (2026-12-12), below.
 - Digital Passport = mutable current row (version pointer, latest snapshot URI and hash, `authenticityStatus`, operational `status`) over append-only `DigitalPassportVersion` rows (`versionNumber`, `snapshotUri`, `snapshotHash`, `changeReason`, `createdAt/By`, optional `checkpointId`, optional `supersedesVersionId`). Previous versions are never overwritten or deleted. `changeReason` values: `INITIAL_ISSUANCE`, `TRANSFER`, `RECOVERY`, `BRAND_CORRECTION`, `DISPLAY_EVENT`, `REGISTRY_UPDATE`.
 - Supporting objects the diagram omits: `RegistryCheckpoint` (`rootHash`, `includedVersionCount`, `blockchainTxHash`), `BlockchainEvent` (normalized observed event: `eventType`, `txHash`, `blockNumber`, `logIndex`, `from/toWallet`, `confirmationStatus` observed/confirmed/finalized/reverted), and `VaultItem` (collector read model, never the ownership authority).
 - Media checksums prove file integrity only; metadata, passport, and registry hashes belong to those business snapshots, not to `MediaAsset`.
@@ -201,6 +201,21 @@ Decisions taken with the recommended option under the owner's standing permissio
 | Test network | None for the MVP. **Polygon Amoy** with a real chain adapter (B-08) comes before any public launch. |
 | Real custody provider | Chosen after a custody and regulatory review. |
 
+### Decision D-04 (2026-12-12): what is anchored on-chain
+
+**Decided by the owner in chat (recommended option B).**
+
+| Question | Decision |
+|---|---|
+| At mint | `issuanceHash` and `initialPassportVersionHash`, immutable. |
+| Later passport versions | Anchored by periodic **Merkle checkpoints**: a registry contract records the root of all passport-version hashes created since the last checkpoint (B-09); inclusion is proven with a Merkle proof. A version is unproven until its checkpoint confirms. |
+| Hash format | Snapshot hashes are **SHA-256 over RFC 8785 (JCS) canonical JSON**; the Merkle tree uses **keccak256** so the contract can verify proofs. Each snapshot records its algorithm and canonicalization version. |
+| Cadence | Configurable by time or number of versions; default daily. |
+| Never on-chain | Personal data. |
+| Public content-addressed storage | Deferred to the continuity decision (D-10). |
+
+For sealed packs the per-ADC salt of PK-04 applies to `issuanceHash`, and A-10 and B-06 must make sure the initial passport hash cannot reveal the template either.
+
 ### Decision PK-01 (2026-12-05): pack slot rule model
 
 **Decided by the owner in chat** (epic E13, packs and primary purchase):
@@ -228,7 +243,7 @@ To revisit with PK-60 (real provider fees, payout capabilities) and PK-06 (legal
 
 ### Decision PK-04 (2026-12-05): sealed pack representation
 
-**Decided by the owner in chat (all four recommended options).** Must stay consistent with D-04 (what is anchored on-chain) and D-05 (custodial wallets, platform-only transfers), both still open.
+**Decided by the owner in chat (all four recommended options).** Must stay consistent with D-04 (what is anchored on-chain) (decided 2026-12-12) and D-05 (custodial wallets, platform-only transfers), still open.
 
 | Question | Decision |
 |---|---|
@@ -605,7 +620,7 @@ Source design (platform-design-and-tech-stack.md) mismatches to record in Append
 1. Define edition reservation and serial-number allocation under concurrent issuance, including cancellation/retry behavior. *Decided 2026-12-04 (D-01): see the decision table above.*
 2. Confirm ADC, ownership, passport, registry, token, custody, freeze, recovery, and transfer state transitions and their authoritative source. *Decided 2026-12-04 (D-02): see the transition table above.*
 3. Decide whether the initial MVP uses a real custody/blockchain provider or a sandbox adapter, and define reconciliation/finality requirements. *Decided 2026-12-12 (D-03): sandbox adapters; see the decision table above.*
-4. Define what is anchored on-chain (at minimum a stable proof/reference or hash) and how passport/registry versions map to those anchors. *Source default:* immutable issuance proof (`issuanceHash`, `initialPassportVersionHash`) at mint; later passport versions anchored through registry checkpoints/root hashes (see "Blockchain anchoring and Digital Passport model").
+4. Define what is anchored on-chain (at minimum a stable proof/reference or hash) and how passport/registry versions map to those anchors. *Source default:* immutable issuance proof (`issuanceHash`, `initialPassportVersionHash`) at mint; later passport versions anchored through registry checkpoints/root hashes (see "Blockchain anchoring and Digital Passport model"). *Decided 2026-12-12 (D-04): see the decision table above.*
 5. Decide the initial custody-account-to-wallet cardinality and whether transfers are restricted to platform custodial wallets. *Source default:* a collector has at least one platform-managed wallet (`1→1..*`), possibly several later by chain, provider, or custody model.
 6. Define role/permission checks for collection/template create, review, publish, and ADC issuance; preserve the rule that scope is separate from permission resource/action.
 7. Define event/outbox retention, audit/history visibility, and notification delivery guarantees.
