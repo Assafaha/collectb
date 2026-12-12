@@ -1,21 +1,32 @@
-# Collectb loop: work the board and merge
+# Collectb loop: work the board and merge into `release`
 
 This file is what a bare `/loop` runs in this project. Running it is the owner's standing request to commit,
-push, open pull requests **and merge them** under the rules below, without asking. It is the "user asks" that
-CLAUDE.md requires for push, PR and merge. Everything else in CLAUDE.md still applies.
+push, open pull requests **and merge them into `release`** under the rules below, without asking. It is the
+"user asks" that CLAUDE.md requires for push, PR and merge. Everything else in CLAUDE.md still applies, except
+that the loop branches from `release`, not `master`.
+
+**The loop never merges or pushes into `master`.** The owner validates `release` and merges it.
 
 **Current epic: E13 (packs and primary purchase).** Edit this line to point the loop elsewhere.
 
 ## Each iteration
 
-1. Finish anything already in flight first: an open PR of this loop, a failing check, a merge conflict, a card
-   left `in_progress` by this session.
+1. Bring `release` up to date: if `master` has commits that `release` lacks, merge `master` into it through a PR.
+   Finish anything already in flight: an open PR of this loop, a failing check, a merge conflict, a card left
+   `in_progress` by this session.
 2. Otherwise take the next ready card of the current epic in status `todo`, in board order (`exec_order`). Never
-   take a card from `backlog`, and never one that another session is working on.
-3. Branch from the updated `origin/master`. Follow the CLAUDE.md workflow: plan, implement, test, code review,
+   take a card from `backlog`, and never one that another session is working on. A dependency counts as met when its work is merged into
+   `release`, even though its card is still `review`.
+3. Branch from the updated `origin/release`. Follow the CLAUDE.md workflow: plan, implement, test, code review,
    security review where it applies, `description.md`, one commit per card, board updates.
-4. Push and open a PR. When it is ready, merge it (see below), set the card `done` with `merge_commit_sha`, and
-   continue with the next card.
+4. Push and open a PR with base `release`. When it is ready, merge it (see below). Leave the card in `review`
+   with a message naming the merge commit on `release`, and continue with the next card.
+5. Keep one open PR from `release` to `master`, listing the cards in it, the decisions taken for the owner and
+   how to check each. Never merge it.
+
+## After the owner merges `release` into `master`
+
+Set every card that was in it to `done` with the `master` merge commit. Use a merge commit, not a squash.
 
 ## Merge rules
 
@@ -41,6 +52,6 @@ or check. On a conflict, merge `master` into the branch.
 
 ## When to stop
 
-Stop the loop (schedule no further wakeup) after **3 merged PRs**, or when no card is ready, or after two cards in
+Stop the loop (schedule no further wakeup) after **3 PRs merged into `release`**, or when no card is ready, or after two cards in
 a row end up blocked. End with one summary: what merged (with links), the decisions taken on the owner's behalf,
 what is blocked and the question for each, and anything not verified.
