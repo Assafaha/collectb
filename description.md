@@ -901,3 +901,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - Added `.claude/loop.md`, so a bare `/loop` works the current epic and merges its own pull requests when checks and reviews are clean (owner decision, to stop the loop waiting on merges).
 - It never auto-merges changes that weaken security, and skips blocked cards instead of waiting. Not run yet.
+
+## 2026-12-12 - Loop merges into a release branch
+
+- Owner wants to validate before `master`: `/loop` now branches from and merges into `release`, keeps one `release` to `master` PR open and never merges it.
+- CI also runs on pushes to `release`. Cards stay in `review` until `release` reaches `master`.
