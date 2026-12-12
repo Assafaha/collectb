@@ -865,3 +865,23 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Artwork uses the public catalog media route, so a retired template or hidden brand shows a lettered placeholder even to its owner (to settle with R-22). The six catalog rarity names map onto the four frame tiers; the filter lists the names actually held.
 - API: the Vault item now carries `editionSize`.
 - Verified: 63 portal tests, lint, build, `VaultIT` and `DevSeedVaultIT` (9), and clicked through as the seeded collector at desktop and phone width. Reduced motion is covered by a test and CSS, not seen in a browser.
+
+## 2026-12-12 - D-03: sandbox custody and blockchain adapters
+
+- Owner chose sandbox adapters only for the MVP; finality is N configurable confirmations (sandbox default 3, picked while writing), and Polygon Amoy comes before any public launch.
+- Documentation only.
+
+## 2026-12-12 - D-04: mint proof plus Merkle checkpoints
+
+- Owner chose two hashes at mint and periodic Merkle checkpoints for later passport versions; SHA-256 over canonical JSON, keccak256 for the tree, default cadence daily.
+- Flagged for A-10 and B-06: the initial passport hash of a sealed ADC must not reveal its template.
+
+## 2026-12-12 - D-05: one platform wallet per collector
+
+- Owner chose one platform-managed wallet per collector, created at first issuance, with platform-only transfers and a schema ready for more wallets.
+- The sealed-pack rule (ledger first, chain follows) stays as the stated exception.
+
+## 2026-12-12 - D-07: Postgres outbox, visibility and retention
+
+- Owner chose a Postgres outbox with an in-process poller, at-least-once delivery and 30-day purge of published rows, with a visibility matrix per audience.
+- Audit retention period is still to be confirmed with legal.
