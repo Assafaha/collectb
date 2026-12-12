@@ -69,3 +69,63 @@ export async function registerCollector(registration: Registration): Promise<voi
     throw new ApiError(response.status, reason || "Could not create the account. Please try again.");
   }
 }
+
+/** Mirrors com.example.collectb.vault.web.VaultItemResponse (the fields this portal shows). */
+export interface VaultItem {
+  adcId: string;
+  templateId: string;
+  brandId: string;
+  templateName: string | null;
+  rarity: string | null;
+  editionSize: number | null;
+  serial: number;
+  issuanceStatus: string;
+  assetStatus: string;
+  ownershipStatus: string;
+  acquisitionType: string;
+  acquiredAt: string;
+}
+
+interface VaultPage {
+  items: VaultItem[];
+  totalPages: number;
+}
+
+/** Everything the collector holds. All pages are read so the rarity filter covers the whole collection. */
+export async function getMyVault(accessToken: string): Promise<VaultItem[]> {
+  const read = (page: number) => apiGet<VaultPage>(`/api/v1/collectors/me/adcs?page=${page}&size=100`, accessToken);
+  const first = await read(0);
+  const rest = await Promise.all(Array.from({ length: Math.max(first.totalPages - 1, 0) }, (_, i) => read(i + 1)));
+  return [first, ...rest].flatMap((page) => page.items);
+}
+
+/** The public catalog's artwork route: redirects to the file, and 404s once the template is no longer published. */
+export function artworkUrl(templateId: string): string {
+  return `/api/v1/catalog/templates/${templateId}/media`;
+}
+
+/** What the public catalog says about an item's product; parts that are no longer public are missing. */
+export interface ProductFacts {
+  brandName?: string;
+  collectionName?: string;
+  traits?: Record<string, string>;
+}
+
+async function publicGet<T>(path: string): Promise<T | undefined> {
+  try {
+    const response = await fetch(path, { headers: { Accept: "application/json" } });
+    return response.ok ? ((await response.json()) as T) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function getProductFacts(templateId: string, brandId: string): Promise<ProductFacts> {
+  const [template, brand] = await Promise.all([
+    publicGet<{ collectionId: string; traits: Record<string, string> }>(`/api/v1/catalog/templates/${templateId}`),
+    publicGet<{ name: string }>(`/api/v1/catalog/brands/${brandId}`),
+  ]);
+  const collection =
+    template && (await publicGet<{ name: string }>(`/api/v1/catalog/collections/${template.collectionId}`));
+  return { brandName: brand?.name, collectionName: collection?.name, traits: template?.traits };
+}

@@ -1,25 +1,139 @@
 "use client";
 
+import { Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
-import { EmptyState, Loading } from "@/components/states";
+import { CollectibleCard, CollectibleGrid } from "@/components/CollectibleCard";
+import { ItemDetail } from "@/components/ItemDetail";
+import { EmptyState, ErrorState, Loading } from "@/components/states";
+import { ApiError, artworkUrl, getMyVault, type VaultItem } from "@/lib/api";
 import { useSession } from "@/lib/useSession";
+import { itemState, rarities } from "@/lib/vault";
+import styles from "./page.module.css";
 
-/** Authenticated home: the collection. The items themselves arrive with R-15. */
+type State =
+  | { kind: "loading" }
+  | { kind: "ready"; items: VaultItem[] }
+  | { kind: "none" }
+  | { kind: "error" };
+
+/** Authenticated home: the collector's own collection. `?item=` opens one item. */
 export default function Home() {
-  const session = useSession();
-
   return (
     <AppShell current="collection">
-      {session ? (
-        <>
-          <h1>Welcome, {session.me.displayName}</h1>
-          <EmptyState title="No collectibles yet">
-            <p className="muted">Your collection will appear here.</p>
-          </EmptyState>
-        </>
-      ) : (
-        <Loading />
-      )}
+      <h1>My collection</h1>
+      {/* useSearchParams needs a boundary for the page to be prerendered */}
+      <Suspense fallback={<Loading />}>
+        <Collection />
+      </Suspense>
     </AppShell>
+  );
+}
+
+function Collection() {
+  const session = useSession();
+  const router = useRouter();
+  const selectedId = useSearchParams().get("item");
+  const [state, setState] = useState<State>({ kind: "loading" });
+  const [rarity, setRarity] = useState<string | null>(null);
+  // whether the open item was reached from this gallery, so closing can simply go back
+  const openedHere = useRef(false);
+  const lastSelected = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!session) return;
+    getMyVault(session.accessToken).then(
+      (items) => setState({ kind: "ready", items }),
+      (error) => {
+        // 403: no collector permission; 404: the permission but no profile row. Both mean "not a collector".
+        const none = error instanceof ApiError && (error.status === 403 || error.status === 404);
+        // a failed refresh after a token renewal keeps what is already on screen
+        setState((current) => (current.kind === "ready" ? current : { kind: none ? "none" : "error" }));
+      },
+    );
+  }, [session]);
+
+  // back on the gallery, focus returns to the card that was open
+  useEffect(() => {
+    if (!selectedId && lastSelected.current) {
+      document.querySelector<HTMLElement>(`[data-item="${lastSelected.current}"]`)?.focus({ preventScroll: true });
+      openedHere.current = false;
+    }
+    lastSelected.current = selectedId;
+  }, [selectedId]);
+
+  const close = useCallback(() => {
+    if (openedHere.current) router.back();
+    else router.replace("/home", { scroll: false });
+  }, [router]);
+
+  if (state.kind === "loading") return <Loading />;
+  if (state.kind === "none") return <EmptyState title="This account has no collector profile." />;
+  if (state.kind === "error") return <ErrorState message="Could not load your collection." retryHref="/home" />;
+
+  const { items } = state;
+  if (items.length === 0) {
+    return (
+      <EmptyState title="No collectibles yet">
+        <p className="muted">Your collection will appear here.</p>
+      </EmptyState>
+    );
+  }
+
+  const names = rarities(items);
+  const shown = rarity === null ? items : items.filter((item) => item.rarity?.trim() === rarity);
+  const selected = items.find((item) => item.adcId === selectedId);
+  const confirming = items.filter((item) => itemState(item).badge === "Confirming").length;
+
+  function open(event: MouseEvent) {
+    // a modified click opens another tab and leaves this history alone
+    if (!selectedId && !event.ctrlKey && !event.metaKey && !event.shiftKey) openedHere.current = true;
+  }
+
+  return (
+    <div className={selected ? styles.withDetail : undefined}>
+      <div className={styles.list}>
+        <p className={styles.summary}>
+          {items.length} {items.length === 1 ? "item" : "items"}
+          {confirming > 0 && ` · ${confirming} confirming`}
+        </p>
+        {selectedId && !selected && <p role="status">That item is not in your collection.</p>}
+        {names.length > 1 && (
+          <div className={styles.filters} role="group" aria-label="Rarity">
+            {[null, ...names].map((name) => (
+              <button key={name ?? ""} type="button" aria-pressed={rarity === name} onClick={() => setRarity(name)}>
+                {name ?? "All"}
+              </button>
+            ))}
+          </div>
+        )}
+        <CollectibleGrid>
+          {shown.map((item) => (
+            <Link
+              key={item.adcId}
+              className={styles.item}
+              href={`/home?item=${encodeURIComponent(item.adcId)}`}
+              // switching between items does not pile up history entries
+              replace={!!selectedId}
+              scroll={false}
+              data-item={item.adcId}
+              aria-current={item.adcId === selectedId ? "true" : undefined}
+              onClick={open}
+            >
+              <CollectibleCard
+                name={item.templateName ?? "Unnamed item"}
+                rarity={item.rarity}
+                serial={item.serial}
+                editionSize={item.editionSize}
+                imageUrl={artworkUrl(item.templateId)}
+                notice={itemState(item).badge}
+              />
+            </Link>
+          ))}
+        </CollectibleGrid>
+      </div>
+      {selected && <ItemDetail item={selected} onClose={close} />}
+    </div>
   );
 }

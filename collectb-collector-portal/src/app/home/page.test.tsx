@@ -1,0 +1,147 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, getMyVault, getProductFacts, type VaultItem } from "@/lib/api";
+import Home from "./page";
+
+const session = { accessToken: "test-token", me: { displayName: "Omri" } };
+const router = { replace: vi.fn(), back: vi.fn() };
+let query = "";
+
+vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams(query) }));
+vi.mock("@/lib/useSession", () => ({ useSession: () => session }));
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  getMyVault: vi.fn(),
+  getProductFacts: vi.fn(),
+}));
+
+function item(overrides: Partial<VaultItem> & { adcId: string }): VaultItem {
+  return {
+    templateId: `t-${overrides.adcId}`,
+    brandId: "b1",
+    templateName: "Pikachu",
+    rarity: "Uncommon",
+    editionSize: 500,
+    serial: 25,
+    issuanceStatus: "ISSUED",
+    assetStatus: "ACTIVE",
+    ownershipStatus: "ACTIVE",
+    acquisitionType: "ISSUANCE",
+    acquiredAt: "2026-12-01T10:00:00Z",
+    ...overrides,
+  };
+}
+
+const pikachu = item({ adcId: "a1" });
+const gyarados = item({
+  adcId: "a2",
+  templateName: "Gyarados",
+  rarity: "Holo Rare",
+  editionSize: 100,
+  serial: 56,
+  issuanceStatus: "PENDING_ISSUANCE",
+});
+
+describe("My collection", () => {
+  beforeEach(() => {
+    query = "";
+    router.replace.mockReset();
+    router.back.mockReset();
+    vi.mocked(getMyVault).mockReset().mockResolvedValue([pikachu, gyarados]);
+    vi.mocked(getProductFacts).mockReset().mockResolvedValue({ brandName: "Pokemon", collectionName: "Kanto Demo" });
+  });
+  afterEach(cleanup);
+
+  it("shows each held item with artwork, linking to its detail", async () => {
+    const { container } = render(<Home />);
+
+    const link = await screen.findByRole("link", { name: /Pikachu/ });
+    expect(link).toHaveAttribute("href", "/home?item=a1");
+    expect(link).toHaveTextContent("Uncommon · 25 / 500");
+    expect(container.querySelector("img")).toHaveAttribute("src", "/api/v1/catalog/templates/t-a1/media");
+    expect(screen.getByText("2 items · 1 confirming")).toBeInTheDocument();
+  });
+
+  it("marks a pending item as confirming, never as issued", async () => {
+    query = "item=a2";
+    render(<Home />);
+
+    const detail = await screen.findByRole("complementary", { name: "Gyarados" });
+    expect(within(detail).getByText("Confirming issuance")).toBeInTheDocument();
+    expect(screen.queryByText("Issued to you")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("link", { name: /Gyarados/ })).getByText("Confirming")).toBeInTheDocument();
+  });
+
+  it("shows the selected item's details", async () => {
+    query = "item=a1";
+    render(<Home />);
+
+    const detail = await screen.findByRole("complementary", { name: "Pikachu" });
+    expect(await within(detail).findByText("Kanto Demo")).toBeInTheDocument();
+    expect(within(detail).getByText("25 of 500")).toBeInTheDocument();
+    expect(within(detail).getByText("Issued to you")).toBeInTheDocument();
+  });
+
+  it("closes the detail without leaving the collection", async () => {
+    query = "item=a1";
+    render(<Home />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Back to collection" }));
+
+    expect(router.replace).toHaveBeenCalledWith("/home", { scroll: false });
+  });
+
+  it("goes back when closing an item opened from the gallery, and returns focus to its card", async () => {
+    const { rerender } = render(<Home />);
+    fireEvent.click(await screen.findByRole("link", { name: /Pikachu/ }));
+    query = "item=a1";
+    rerender(<Home />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to collection" }));
+    query = "";
+    rerender(<Home />);
+
+    expect(router.back).toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: /Pikachu/ })).toHaveFocus();
+  });
+
+  it("filters by rarity", async () => {
+    render(<Home />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Holo Rare" }));
+
+    expect(screen.queryByRole("link", { name: /Pikachu/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Gyarados/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Holo Rare" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("says so for an item the collector does not hold", async () => {
+    query = "item=someone-elses";
+    render(<Home />);
+
+    expect(await screen.findByText("That item is not in your collection.")).toBeInTheDocument();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  });
+
+  it("has an empty state", async () => {
+    vi.mocked(getMyVault).mockResolvedValue([]);
+    render(<Home />);
+
+    expect(await screen.findByText("No collectibles yet")).toBeInTheDocument();
+  });
+
+  it.each([403, 404])("says there is no collector profile on %i", async (status) => {
+    vi.mocked(getMyVault).mockRejectedValue(new ApiError(status, "no"));
+    render(<Home />);
+
+    expect(await screen.findByText(/no collector profile/i)).toBeInTheDocument();
+  });
+
+  it("offers a retry when the API fails", async () => {
+    vi.mocked(getMyVault).mockRejectedValue(new ApiError(500, "boom"));
+    render(<Home />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not load/i);
+  });
+});

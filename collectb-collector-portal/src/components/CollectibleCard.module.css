@@ -20,18 +20,24 @@
   border: 3px solid var(--rim);
   border-radius: var(--radius-md);
   background: var(--color-surface-raised);
+  --foil-strength: 0;
+  transform: perspective(700px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform 0.15s;
 }
 
 .card[data-rarity="rare"] {
   --rim: var(--rarity-rare);
+  --foil-strength: 0.12;
 }
 
 .card[data-rarity="epic"] {
   --rim: var(--rarity-epic);
+  --foil-strength: 0.2;
 }
 
 .card[data-rarity="legendary"] {
   --rim: var(--rarity-legendary);
+  --foil-strength: 0.3;
 }
 
 .art,
@@ -54,9 +60,32 @@
   font-size: var(--text-hero);
 }
 
-.confirming .art,
-.confirming .placeholder {
+.dimmed .art,
+.dimmed .placeholder {
   filter: saturate(0.35);
+}
+
+.foil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  opacity: var(--foil-strength);
+  background: var(--foil);
+  background-size: 260% 260%;
+  background-position: var(--foil-x, 40%) var(--foil-y, 40%);
+}
+
+/* no shine on something that is not properly yours yet */
+.dimmed .foil {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transform: none;
+    transition: none;
+  }
 }
 
 .badge {
