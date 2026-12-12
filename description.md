@@ -896,3 +896,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - Brand-scoped endpoints under `/api/v1/brands/{brandId}/packs`; another brand's pack is not found, and fractional prices or counts are refused instead of truncated.
 - Verified: full backend suite, 308 tests (1 skipped), including brand isolation and the role matrix in `PackApiIT`. No portal screens yet (PK-13).
+
+## 2026-12-12 - Loop instructions with auto-merge
+
+- Added `.claude/loop.md`, so a bare `/loop` works the current epic and merges its own pull requests when checks and reviews are clean (owner decision, to stop the loop waiting on merges).
+- It never auto-merges changes that weaken security, and skips blocked cards instead of waiting. Not run yet.
