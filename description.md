@@ -875,3 +875,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - Owner chose two hashes at mint and periodic Merkle checkpoints for later passport versions; SHA-256 over canonical JSON, keccak256 for the tree, default cadence daily.
 - Flagged for A-10 and B-06: the initial passport hash of a sealed ADC must not reveal its template.
+
+## 2026-12-12 - D-05: one platform wallet per collector
+
+- Owner chose one platform-managed wallet per collector, created at first issuance, with platform-only transfers and a schema ready for more wallets.
+- The sealed-pack rule (ledger first, chain follows) stays as the stated exception.

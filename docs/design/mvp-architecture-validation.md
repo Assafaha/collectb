@@ -216,6 +216,19 @@ Decisions taken with the recommended option under the owner's standing permissio
 
 For sealed packs the per-ADC salt of PK-04 applies to `issuanceHash`, and A-10 and B-06 must make sure the initial passport hash cannot reveal the template either.
 
+### Decision D-05 (2026-12-12): custodial wallets and transfers
+
+**Decided by the owner in chat (recommended option A).**
+
+| Question | Decision |
+|---|---|
+| Wallets per collector | **One platform-managed wallet** in the MVP; the schema is shaped for 1:N so more can be added without redesign. |
+| When it is created | Inside the first issuance, idempotent by collector id (K-04). If creation fails the issuance stays `PENDING_ISSUANCE` and is retried. |
+| Transfers | **Platform custodial wallets only.** No withdrawal to external addresses until a legal review. |
+| Wallet states | `CREATED`, `ACTIVE`, `SUSPENDED`, `RECOVERY_PENDING`, `CLOSED`. |
+| Keys | No key material in platform tables. |
+| Sealed-pack transfer | The exception settled on 2026-12-06 stands: the ownership ledger moves first and the chain transfer follows. |
+
 ### Decision PK-01 (2026-12-05): pack slot rule model
 
 **Decided by the owner in chat** (epic E13, packs and primary purchase):
@@ -243,7 +256,7 @@ To revisit with PK-60 (real provider fees, payout capabilities) and PK-06 (legal
 
 ### Decision PK-04 (2026-12-05): sealed pack representation
 
-**Decided by the owner in chat (all four recommended options).** Must stay consistent with D-04 (what is anchored on-chain) (decided 2026-12-12) and D-05 (custodial wallets, platform-only transfers), still open.
+**Decided by the owner in chat (all four recommended options).** Must stay consistent with D-04 (what is anchored on-chain) and D-05 (custodial wallets, platform-only transfers), both decided 2026-12-12.
 
 | Question | Decision |
 |---|---|
@@ -621,7 +634,7 @@ Source design (platform-design-and-tech-stack.md) mismatches to record in Append
 2. Confirm ADC, ownership, passport, registry, token, custody, freeze, recovery, and transfer state transitions and their authoritative source. *Decided 2026-12-04 (D-02): see the transition table above.*
 3. Decide whether the initial MVP uses a real custody/blockchain provider or a sandbox adapter, and define reconciliation/finality requirements. *Decided 2026-12-12 (D-03): sandbox adapters; see the decision table above.*
 4. Define what is anchored on-chain (at minimum a stable proof/reference or hash) and how passport/registry versions map to those anchors. *Source default:* immutable issuance proof (`issuanceHash`, `initialPassportVersionHash`) at mint; later passport versions anchored through registry checkpoints/root hashes (see "Blockchain anchoring and Digital Passport model"). *Decided 2026-12-12 (D-04): see the decision table above.*
-5. Decide the initial custody-account-to-wallet cardinality and whether transfers are restricted to platform custodial wallets. *Source default:* a collector has at least one platform-managed wallet (`1→1..*`), possibly several later by chain, provider, or custody model.
+5. Decide the initial custody-account-to-wallet cardinality and whether transfers are restricted to platform custodial wallets. *Source default:* a collector has at least one platform-managed wallet (`1→1..*`), possibly several later by chain, provider, or custody model. *Decided 2026-12-12 (D-05): see the decision table above.*
 6. Define role/permission checks for collection/template create, review, publish, and ADC issuance; preserve the rule that scope is separate from permission resource/action.
 7. Define event/outbox retention, audit/history visibility, and notification delivery guarantees.
 8. Define the module approach for Collector and future contexts, keeping module ownership explicit while sharing the MVP database.
