@@ -1,7 +1,10 @@
 package com.example.collectb.adc.service;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -128,6 +131,21 @@ public class EditionAllocationService {
 				UPDATE edition_serial SET status = 'FREE', adc_id = NULL, updated_at = now()
 				WHERE adc_id = :a AND status = 'RESERVED'
 				""").setParameter("a", adcId).executeUpdate();
+	}
+
+	/** Which of these templates could still give out at least one serial now. Held serials do not count. */
+	@Transactional(readOnly = true)
+	public Set<UUID> templatesWithFreeSerial(Collection<UUID> templateIds) {
+		if (templateIds.isEmpty()) {
+			return Set.of();
+		}
+		List<?> ids = em.createNativeQuery("""
+				SELECT template_id FROM edition_serial WHERE template_id IN (:ids) AND status = 'FREE'
+				UNION
+				SELECT template_id FROM edition_counter
+				WHERE template_id IN (:ids) AND (max_serial IS NULL OR next_serial <= max_serial)
+				""", UUID.class).setParameter("ids", templateIds).getResultList();
+		return ids.stream().map(UUID.class::cast).collect(Collectors.toSet());
 	}
 
 	private boolean isProvisioned(UUID templateId) {

@@ -885,3 +885,14 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - Owner chose a Postgres outbox with an in-process poller, at-least-once delivery and 30-day purge of published rows, with a visibility matrix per audience.
 - Audit retention period is still to be confirmed with legal.
+
+## 2026-12-12 - PK-11: pack definition lifecycle and validation
+
+- Draft, independent review, approve, publish and retire, with MFA for review, publish and retire, content frozen after approval, and withdrawal of an unpublished approval (owner decision). Max 50 cards, USD only.
+- Seeded `PACK:*` permissions; templates, brand and stock are reached through ports. Publish checks stock as a snapshot only, so checkout must re-check.
+- Reviews found no major defect. Known limit shared with Catalog: an earlier editor can approve after someone else saves.
+
+## 2026-12-12 - PK-12: pack definition REST API
+
+- Brand-scoped endpoints under `/api/v1/brands/{brandId}/packs`; another brand's pack is not found, and fractional prices or counts are refused instead of truncated.
+- Verified: full backend suite, 308 tests (1 skipped), including brand isolation and the role matrix in `PackApiIT`. No portal screens yet (PK-13).
