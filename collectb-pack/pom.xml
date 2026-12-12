@@ -14,8 +14,7 @@
 	<name>collectb-pack</name>
 	<description>
 		The Pack bounded context (epic E13): pack definitions, slot rules and template pools. Owns no
-		pack instances or serials. Schema and entities only so far; lifecycle, API and offerability come
-		later. Its tables are owned by collectb-platform-api's Liquibase changelog. Deliberately has no
+		pack instances or serials. Offerability at checkout comes later. Its tables are owned by collectb-platform-api's Liquibase changelog. Deliberately has no
 		compile-time dependency on other bounded-context modules; templates and brands are referenced by id.
 	</description>
 
@@ -23,6 +22,26 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-oauth2-resource-server</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-oauth2-jose</artifactId>
 		</dependency>
 	</dependencies>
 

@@ -27,6 +27,8 @@
 				approved_at TIMESTAMPTZ,
 				published_by_user_id UUID CONSTRAINT fk_pack_definition_published_by REFERENCES platform_user (user_id) ON DELETE RESTRICT,
 				published_at TIMESTAMPTZ,
+				retired_by_user_id UUID CONSTRAINT fk_pack_definition_retired_by REFERENCES platform_user (user_id) ON DELETE RESTRICT,
+				retired_at TIMESTAMPTZ,
 				review_comment TEXT,
 				version BIGINT NOT NULL DEFAULT 0,
 				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -44,6 +46,8 @@
 					((status IN ('APPROVED', 'PUBLISHED', 'RETIRED')) = (approved_by_user_id IS NOT NULL)),
 				CONSTRAINT ck_pack_definition_published CHECK
 					((status IN ('PUBLISHED', 'RETIRED')) = (published_by_user_id IS NOT NULL)),
+				CONSTRAINT ck_pack_definition_retire_pair CHECK ((retired_by_user_id IS NULL) = (retired_at IS NULL)),
+				CONSTRAINT ck_pack_definition_retired CHECK ((status = 'RETIRED') = (retired_by_user_id IS NOT NULL)),
 				-- Backstop for independent review; the "last editor may not approve" half belongs to the service.
 				CONSTRAINT ck_pack_definition_independent_approval CHECK
 					(approved_by_user_id IS NULL OR approved_by_user_id &lt;&gt; created_by_user_id)
@@ -86,6 +90,75 @@
 			DROP TABLE pack_slot;
 			DROP TABLE pack_definition;
 		</rollback>
+	</changeSet>
+
+	<!-- Pack permissions (PK-11). Brand scope is checked separately from these keys. -->
+	<changeSet id="009-02-pack-permissions" author="claude">
+		<insert tableName="permission">
+			<column name="permission_key" value="PACK:READ"/>
+			<column name="resource_type" value="PACK"/>
+			<column name="action" value="READ"/>
+			<column name="description" value="View the pack definitions of the assigned brand."/>
+		</insert>
+		<insert tableName="permission">
+			<column name="permission_key" value="PACK:CREATE"/>
+			<column name="resource_type" value="PACK"/>
+			<column name="action" value="CREATE"/>
+			<column name="description" value="Create a draft pack definition."/>
+		</insert>
+		<insert tableName="permission">
+			<column name="permission_key" value="PACK:UPDATE"/>
+			<column name="resource_type" value="PACK"/>
+			<column name="action" value="UPDATE"/>
+			<column name="description" value="Edit a draft or changes-requested pack definition."/>
+		</insert>
+		<insert tableName="permission">
+			<column name="permission_key" value="PACK:DELETE"/>
+			<column name="resource_type" value="PACK"/>
+			<column name="action" value="DELETE"/>
+			<column name="description" value="Delete a draft pack definition."/>
+		</insert>
+		<insert tableName="permission">
+			<column name="permission_key" value="PACK:SUBMIT_FOR_REVIEW"/>
+			<column name="resource_type" value="PACK"/>
+			<column name="action" value="SUBMIT_FOR_REVIEW"/>
+			<column name="description" value="Submit a pack definition for approval."/>
+		</insert>
+		<insert tableName="permission">
+			<column name="permission_key" value="PACK:WITHDRAW_FROM_REVIEW"/>
+			<column name="resource_type" value="PACK"/>
+			<column name="action" value="WITHDRAW_FROM_REVIEW"/>
+			<column name="description" value="Withdraw a pack definition from review or an unpublished approval."/>
+		</insert>
+		<insert tableName="permission">
+			<column name="permission_key" value="PACK:APPROVE"/>
+			<column name="resource_type" value="PACK"/>
+			<column name="action" value="APPROVE"/>
+			<column name="description" value="Approve a pack definition or request changes."/>
+		</insert>
+		<insert tableName="permission">
+			<column name="permission_key" value="PACK:PUBLISH"/>
+			<column name="resource_type" value="PACK"/>
+			<column name="action" value="PUBLISH"/>
+			<column name="description" value="Publish an approved pack definition."/>
+		</insert>
+		<insert tableName="permission">
+			<column name="permission_key" value="PACK:RETIRE"/>
+			<column name="resource_type" value="PACK"/>
+			<column name="action" value="RETIRE"/>
+			<column name="description" value="Retire a published pack definition."/>
+		</insert>
+		<sql>
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE r.role_name = 'BRAND_VIEWER' AND p.permission_key IN ('PACK:READ');
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE r.role_name = 'BRAND_EDITOR' AND p.permission_key IN ('PACK:READ', 'PACK:CREATE', 'PACK:UPDATE', 'PACK:DELETE', 'PACK:SUBMIT_FOR_REVIEW', 'PACK:WITHDRAW_FROM_REVIEW');
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE r.role_name = 'BRAND_ADMIN' AND p.permission_key IN ('PACK:READ', 'PACK:CREATE', 'PACK:UPDATE', 'PACK:DELETE', 'PACK:SUBMIT_FOR_REVIEW', 'PACK:WITHDRAW_FROM_REVIEW', 'PACK:APPROVE', 'PACK:PUBLISH', 'PACK:RETIRE');
+		</sql>
 	</changeSet>
 
 </databaseChangeLog>

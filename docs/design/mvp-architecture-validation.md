@@ -120,7 +120,7 @@ The source proposes these state progressions (input to decision 2). Template sta
 | Registry entry | `REGISTERED, DISPUTED, REVOKED, SUPERSEDED` | |
 | Digital passport | authenticity `VERIFIED, SUSPICIOUS, DISPUTED, REVOKED, RECOVERED`; status `ACTIVE, LOCKED, ARCHIVED, UNDER_REVIEW` | |
 | Marketplace listing (deferred) | `DRAFT → ACTIVE → RESERVED → SOLD / CANCELLED / EXPIRED` | Listings never become the ownership source of truth. |
-| Pack definition, purchase order, pack instance, mint batch, payout accrual (epic E13, planned) | See "Pack purchase (epic E13)" under the sequence flows | Designed 2026-12-05; not built. |
+| Pack definition, purchase order, pack instance, mint batch, payout accrual (epic E13, planned) | See "Pack purchase (epic E13)" under the sequence flows | Designed 2026-12-05; pack definitions built (PK-11, PK-12), the rest not built. |
 
 Source cardinalities worth carrying into schema design: Collection `1→1..*` templates (a collection needs at least one template before issuance, consistent with "collection publication requires a published template"); ADC `1→1` passport, `1→1` registry entry, `1→0..1` token (optional while pending), `1→1..*` ownership records; passport `1→1..*` versions; collector `1→1..*` custodial wallets (see decision 5).
 
@@ -248,6 +248,16 @@ For sealed packs the per-ADC salt of PK-04 applies to `issuanceHash`, and A-10 a
 | Compliance | Everything |
 
 Sealed-pack contents stay hidden from every audience (PK-04).
+
+### Pack definitions as built (PK-11, PK-12, 2026-12-12)
+
+**Decided by the owner in chat:** an approved but unpublished pack may be withdrawn to draft and is then reviewed again; a pack holds at most 50 cards; packs are priced in USD only (`collectb.pack.allowed-currencies`, `collectb.pack.max-size`). Both cards were built together.
+
+- **API:** `/api/v1/brands/{brandId}/packs`. Permissions `PACK:*`: viewers read; editors also create, edit, delete drafts, submit and withdraw; brand admins also approve, publish and retire. Review, publish and retire need MFA under the Catalog rule.
+- **Versions:** update, review and publish state the version the caller saw; a stale one is a 409.
+- **Validation:** pool templates must be the brand's, published and in a published collection, and appear once per pack. Publish also needs an open sale end, an active brand and, per slot, enough pool templates with a free serial. That stock check is a snapshot: checkout (offerability) must re-check templates, brand licence, stock and sale window, because a published pack stays `PUBLISHED` if one of them changes.
+- **Ports:** `PackSlotTemplatePolicy`, `PackBrandPolicy`, `PackStepUpPolicy`, implemented in platform-api over small new reads in Catalog (`TemplateAvailabilityService`) and ADC (`templatesWithFreeSerial`).
+- **Known limit, as in Catalog:** independent review excludes only the creator and the last editor, so an earlier editor can approve after someone else saves.
 
 ### Decision PK-01 (2026-12-05): pack slot rule model
 
@@ -626,7 +636,7 @@ Rules that hold across the flow:
 
 | Object | Allowed transitions | Triggered by |
 |---|---|---|
-| Pack definition | `DRAFT → READY_FOR_REVIEW → APPROVED → PUBLISHED → RETIRED` (+ `CHANGES_REQUESTED`) | Same independent-review and MFA rules as templates; published content immutable (PK-11) |
+| Pack definition | `DRAFT → READY_FOR_REVIEW → APPROVED → PUBLISHED → RETIRED` (+ `CHANGES_REQUESTED`; `READY_FOR_REVIEW` or `APPROVED → DRAFT` by withdrawal) | Same independent-review and MFA rules as templates; published content immutable (PK-11) |
 | Purchase order (hold) | (new) → `HELD` | Checkout command |
 | | `HELD → PAYMENT_PENDING → PAID → FULFILLED` | Payment submission, confirmed payment, pack filled |
 | | `HELD` / `PAYMENT_PENDING → EXPIRED` | Hold timeout (serials released) |
