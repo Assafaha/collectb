@@ -913,3 +913,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Loop choice: the availability preview counts published templates per slot only. Edition stock is still checked by the API at publish; a live stock check is PK-20.
 - Verified: `npx ng test --watch=false` (80 tests) and `npm run build`. Not walked through in a browser (ports 3000/8080 were in use by the main checkout).
 - Review fixes: an approved pack can go back to draft, and the preview and form reject a pool holding an unpublished template, as the API does.
+
+## 2026-12-12 - PK-20 pack offerability check
+
+- New `PackOfferabilityService` in `collectb-pack`: a pack is offered only if it is published, inside its sale window, its brand licence is active, no pool template is unpublished, and every slot has enough templates with a free serial. It answers with a reason. No REST endpoint yet (PK-50); the answer is advisory until a hold is created (PK-21).
+- Loop choice: kept the existing `PackSlotTemplatePolicy` instead of the `IssuabilityPolicy` port named on the card. Same published rule, in bulk and without throwing inside a transaction.
+- Verified: full backend suite, 318 tests (1 skipped), including 10 new in `PackOfferabilityIT`.

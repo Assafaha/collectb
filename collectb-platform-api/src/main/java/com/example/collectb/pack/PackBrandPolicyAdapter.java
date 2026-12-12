@@ -21,4 +21,15 @@ public class PackBrandPolicyAdapter implements PackBrandPolicy {
 	public void requireActiveBrand(UUID brandId) {
 		brandCatalogPolicy.requireActiveBrand(brandId);
 	}
+
+	@Override
+	public boolean isBrandActive(UUID brandId) {
+		try {
+			brandCatalogPolicy.requireActiveBrand(brandId);
+			return true;
+		}
+		catch (IllegalStateException ex) {
+			return false;
+		}
+	}
 }
