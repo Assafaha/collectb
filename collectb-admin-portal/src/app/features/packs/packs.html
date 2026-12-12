@@ -1,0 +1,63 @@
+<a [routerLink]="['/brands', brandId]" class="cb-back-link">
+  <i class="pi pi-arrow-left"></i> Back to brand
+</a>
+
+@if (store.brand(); as b) {
+  <div class="cb-page-header">
+    <h1>{{ b.name }} packs</h1>
+    <p>Sealed packs collectors can buy: a price, a sale window and the templates each slot draws from.</p>
+    @if (b.licenseStatus !== 'ACTIVE') {
+      <p-message severity="warn">Pack changes require an active brand license.</p-message>
+    }
+  </div>
+}
+
+<div role="status" aria-live="polite">
+  @if (store.successMessage(); as message) {
+    <p-message severity="success">{{ message }}</p-message>
+  }
+  @if (store.errorMessage(); as message) {
+    <p-message severity="error" role="alert">{{ message }}</p-message>
+  }
+</div>
+@if (store.currentUser.me()?.catalogMfaRequired === false) {
+  <p-message severity="warn">
+    Development only: MFA is temporarily bypassed for pack approval, publishing and retirement. MFA is mandatory for
+    Production.
+  </p-message>
+} @else if (store.can('PACK:APPROVE') && !store.hasStepUp()) {
+  <p-message severity="warn">Review, publish and retire actions require recent MFA step-up authentication.</p-message>
+}
+
+<section class="cb-card">
+  <div class="catalog-section-header">
+    <div>
+      <h2>Pack definitions</h2>
+      <p>Click a pack to see its slots and act on it. Someone other than its author must approve it.</p>
+    </div>
+    @if (store.canCreate()) {
+      <p-button label="New pack" icon="pi pi-plus" (onClick)="store.openForm()"></p-button>
+    }
+  </div>
+
+  @if (!store.loading() && store.packs().length === 0) {
+    <p class="cb-empty-state">No packs yet.</p>
+  } @else {
+    <ag-grid-angular class="catalog-grid"
+      domLayout="autoHeight"
+      [rowData]="store.packs()"
+      [columnDefs]="columnDefs"
+      [defaultColDef]="defaultColDef"
+      [getRowId]="getRowId"
+      [pagination]="true"
+      [paginationPageSize]="10"
+      [paginationPageSizeSelector]="false"
+      (rowClicked)="onRowClicked($event)"
+      (cellKeyDown)="onCellKeyDown($event)"
+    ></ag-grid-angular>
+  }
+</section>
+
+<app-pack-form-dialog />
+<app-pack-details-dialog />
+<p-confirmdialog />

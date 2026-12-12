@@ -259,6 +259,8 @@ Sealed-pack contents stay hidden from every audience (PK-04).
 - **Ports:** `PackSlotTemplatePolicy`, `PackBrandPolicy`, `PackStepUpPolicy`, implemented in platform-api over small new reads in Catalog (`TemplateAvailabilityService`) and ADC (`templatesWithFreeSerial`).
 - **Known limit, as in Catalog:** independent review excludes only the creator and the last editor, so an earlier editor can approve after someone else saves.
 
+**Portal (PK-13).** `/brands/:brandId/packs` in the admin portal drives the whole lifecycle. Its availability preview counts published templates per slot only; edition stock is checked at publish, and a live stock check arrives with PK-20 (chosen by the loop, 2026-12-12).
+
 ### Decision PK-01 (2026-12-05): pack slot rule model
 
 **Decided by the owner in chat** (epic E13, packs and primary purchase):
