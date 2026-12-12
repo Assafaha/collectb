@@ -880,3 +880,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - Owner chose one platform-managed wallet per collector, created at first issuance, with platform-only transfers and a schema ready for more wallets.
 - The sealed-pack rule (ledger first, chain follows) stays as the stated exception.
+
+## 2026-12-12 - D-07: Postgres outbox, visibility and retention
+
+- Owner chose a Postgres outbox with an in-process poller, at-least-once delivery and 30-day purge of published rows, with a visibility matrix per audience.
+- Audit retention period is still to be confirmed with legal.

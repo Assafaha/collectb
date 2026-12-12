@@ -229,6 +229,26 @@ For sealed packs the per-ADC salt of PK-04 applies to `issuanceHash`, and A-10 a
 | Keys | No key material in platform tables. |
 | Sealed-pack transfer | The exception settled on 2026-12-06 stands: the ownership ledger moves first and the chain transfer follows. |
 
+### Decision D-07 (2026-12-12): events, visibility and notifications
+
+**Decided by the owner in chat (recommended option A).**
+
+| Question | Decision |
+|---|---|
+| Transport | **Postgres transactional outbox** written in the domain transaction (E-01), dispatched by an in-process poller (E-02). The event contract (id, type, version, aggregate id, correlation id) stays transport-neutral. |
+| Delivery | **At least once**, with consumers idempotent by event id. A failed delivery never changes business state. |
+| Retention | Published outbox rows are purged after 30 days (configurable). Audit events are kept as long as compliance requires (period to confirm with legal). The history projection is kept, since it can be rebuilt from events. |
+
+| Audience | Sees |
+|---|---|
+| Public | Only issuance and ownership facts that are safe to show |
+| Collector | The timeline of their own ADCs |
+| Brand | Its own ADCs, without collector personal data |
+| Support | Limited access, audited |
+| Compliance | Everything |
+
+Sealed-pack contents stay hidden from every audience (PK-04).
+
 ### Decision PK-01 (2026-12-05): pack slot rule model
 
 **Decided by the owner in chat** (epic E13, packs and primary purchase):
@@ -636,7 +656,7 @@ Source design (platform-design-and-tech-stack.md) mismatches to record in Append
 4. Define what is anchored on-chain (at minimum a stable proof/reference or hash) and how passport/registry versions map to those anchors. *Source default:* immutable issuance proof (`issuanceHash`, `initialPassportVersionHash`) at mint; later passport versions anchored through registry checkpoints/root hashes (see "Blockchain anchoring and Digital Passport model"). *Decided 2026-12-12 (D-04): see the decision table above.*
 5. Decide the initial custody-account-to-wallet cardinality and whether transfers are restricted to platform custodial wallets. *Source default:* a collector has at least one platform-managed wallet (`1→1..*`), possibly several later by chain, provider, or custody model. *Decided 2026-12-12 (D-05): see the decision table above.*
 6. Define role/permission checks for collection/template create, review, publish, and ADC issuance; preserve the rule that scope is separate from permission resource/action.
-7. Define event/outbox retention, audit/history visibility, and notification delivery guarantees.
+7. Define event/outbox retention, audit/history visibility, and notification delivery guarantees. *Decided 2026-12-12 (D-07): see the decision tables above.*
 8. Define the module approach for Collector and future contexts, keeping module ownership explicit while sharing the MVP database.
 9. Define who may issue ADCs: the source's `BRAND_EDITOR` and `PLATFORM_ADMIN` both exclude issuance and no `BRAND_ADMIN`/issuer permission set is specified. Decide the role, its `adc:*` permissions, step-up requirement, and whether issuance needs a second approver.
 10. Decide whether the Brand Application workflow (`BrandApplication` entity, review states, evidence, decision history) is in the MVP or whether Platform Admins keep creating Brands directly, and how `licenseStatus` ties to Brand lifecycle states.
