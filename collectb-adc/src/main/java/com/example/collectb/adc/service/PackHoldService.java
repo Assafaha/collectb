@@ -3,6 +3,7 @@ package com.example.collectb.adc.service;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,11 +31,16 @@ public class PackHoldService {
 	private final EditionAllocationService editions;
 	private final PackDraw draw;
 	private final JsonMapper json;
+	private final PackDrawSeal seal;
+	private final SealedPackReader sealed;
 
-	public PackHoldService(EditionAllocationService editions, PackDraw draw, JsonMapper json) {
+	public PackHoldService(EditionAllocationService editions, PackDraw draw, JsonMapper json, PackDrawSeal seal,
+			SealedPackReader sealed) {
 		this.editions = editions;
 		this.draw = draw;
 		this.json = json;
+		this.seal = seal;
+		this.sealed = sealed;
 	}
 
 	/**
@@ -43,8 +49,8 @@ public class PackHoldService {
 	 * @throws PackSlotUnfillableException a rarity ran out of templates with a serial; the transaction must roll back
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public UUID hold(UUID packDefinitionId, UUID brandId, List<PackDraw.DrawSlot> slots,
-			Map<UUID, List<UUID>> pools) {
+	public UUID hold(UUID orderId, UUID buyerCollectorId, UUID packDefinitionId, UUID brandId,
+			List<PackDraw.DrawSlot> slots, Map<UUID, List<UUID>> pools) {
 		PackDraw.Input input = PackDraw.Input.canonical(slots, pools);
 		editions.lockCounters(input.pools().values().stream().flatMap(List::stream).toList());
 		UUID packId = UUID.randomUUID();
@@ -54,12 +60,20 @@ public class PackHoldService {
 				""").setParameter("p", packId).setParameter("d", packDefinitionId).setParameter("b", brandId)
 				.executeUpdate();
 		PackDraw.Result result = draw.draw(input, editions::tryClaim);
-		int position = 1;
+		List<PackDrawSeal.Item> items = new ArrayList<>();
 		for (PackDraw.Pick pick : result.picks()) {
 			editions.reserveForPack(pick.templateId(), pick.serial(), packId);
-			addItem(packId, position++, pick.packSlotId(), pick.templateId(), pick.serial());
+			PackDrawSeal.Item item = new PackDrawSeal.Item(items.size() + 1, pick.packSlotId(), pick.templateId(),
+					pick.serial());
+			addItem(packId, item);
+			items.add(item);
 		}
-		recordDraw(packId, input, result);
+		String serialized = json.writeValueAsString(input);
+		// sealed from what was drawn, never from rows read back
+		recordDraw(packId, serialized, result, seal.seal(new PackDrawSeal.Contents(packId, packDefinitionId, brandId,
+				orderId, buyerCollectorId, result.algorithm(), result.seed(), serialized, result.skipped(), items)));
+		// fails the hold, rather than selling a pack that could never be opened, if the rows do not read back as sealed
+		sealed.verifiedContents(packId, orderId, buyerCollectorId);
 		return packId;
 	}
 
@@ -83,21 +97,21 @@ public class PackHoldService {
 
 	/**
 	 * What is needed to reproduce the draw in a dispute: with the items, it reveals the pack's contents. Written once;
-	 * nothing in the application reads it (PK-04 leaves that to an audited break-glass role, not built yet).
+	 * only the seal check reads it
+	 * (PK-04 leaves people to an audited break-glass role, not built yet).
 	 */
-	private void recordDraw(UUID packId, PackDraw.Input input, PackDraw.Result result) {
-		String serialized = json.writeValueAsString(input);
+	private void recordDraw(UUID packId, String serialized, PackDraw.Result result, PackDrawSeal.Tag tag) {
 		byte[] digest = sha256(serialized);
 		em.createNativeQuery("""
 				INSERT INTO pack_draw_input (input_digest, input) VALUES (:g, :i)
 				ON CONFLICT DO NOTHING
 				""").setParameter("g", digest).setParameter("i", serialized).executeUpdate();
 		em.createNativeQuery("""
-				INSERT INTO pack_draw (pack_id, algorithm, seed, input_digest, skipped)
-				VALUES (:p, :a, :s, :g, CAST(:k AS jsonb))
+				INSERT INTO pack_draw (pack_id, algorithm, seed, input_digest, skipped, mac_key_id, mac)
+				VALUES (:p, :a, :s, :g, CAST(:k AS jsonb), :i, :m)
 				""").setParameter("p", packId).setParameter("a", result.algorithm()).setParameter("s", result.seed())
 				.setParameter("g", digest).setParameter("k", json.writeValueAsString(result.skipped()))
-				.executeUpdate();
+				.setParameter("i", tag.keyId()).setParameter("m", tag.mac()).executeUpdate();
 	}
 
 	private static byte[] sha256(String value) {
@@ -109,11 +123,11 @@ public class PackHoldService {
 		}
 	}
 
-	private void addItem(UUID packId, int position, UUID slotId, UUID templateId, long serial) {
+	private void addItem(UUID packId, PackDrawSeal.Item item) {
 		em.createNativeQuery("""
 				INSERT INTO pack_slot_item (pack_id, position, pack_slot_id, template_id, serial)
 				VALUES (:p, :o, :s, :t, :n)
-				""").setParameter("p", packId).setParameter("o", position).setParameter("s", slotId)
-				.setParameter("t", templateId).setParameter("n", serial).executeUpdate();
+				""").setParameter("p", packId).setParameter("o", item.position()).setParameter("s", item.packSlotId())
+				.setParameter("t", item.templateId()).setParameter("n", item.serial()).executeUpdate();
 	}
 }
