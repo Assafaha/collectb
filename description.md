@@ -979,3 +979,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - `PurchaseService` authorizes, re-checks, captures, then turns the held pack into the buyer's ADCs and writes the two outbox events; a 30-second job finishes what a crash interrupted. No HTTP yet (PK-50) and nothing consumes the events yet.
 - Decided by Claude from the architect's recommendations: capture before fill, a paid pack is filled whatever changes afterwards, a hold with a capture in flight is never released by expiry or cancel, and sets cannot be sold before their release date.
 - Sealed ADCs are hidden from the vault through the new write-once `pack_adc` table. Verified by `PurchaseFlowIT` (duplicates, concurrency, crashes, failures, tampering) and the full backend suite; review results are in the PR.
+
+## 2026-12-13 - Sample packs in the development seed
+
+- The owner asked for test packs of different sizes and rarities: eleven packs over the demo sets (1 to 20 cards, several odds, draft/review/approved/coming-soon states) and commercial terms for the seeded brand, in a new dev-only changelog.
+- `DevSeedPackIT` checks them against the same content and offerability rules the portal uses.
