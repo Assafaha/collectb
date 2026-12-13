@@ -51,12 +51,15 @@ class PackApiIT {
 	void setUp() {
 		fixtures = new PackFixtures(jdbc, editions);
 		brandId = fixtures.brand();
-		UUID template = fixtures.template(fixtures.collection(brandId, "PUBLISHED"), "PUBLISHED", 5);
+		UUID collectionId = fixtures.collection(brandId, "PUBLISHED");
+		fixtures.template(collectionId, "PUBLISHED", 5);
+		UUID common = fixtures.rarity(brandId, "Common");
 		base = "/api/v1/brands/" + brandId + "/packs";
 		body = """
 				{"name":"Starter","priceMinor":499,"currency":"USD",
-				 "slots":[{"rarity":"COMMON","itemCount":1,"templateIds":["%s"]}],"version":%%d}
-				""".formatted(template);
+				 "collectionId":"%s","cardCount":1,
+				 "slots":[{"itemCount":1,"options":[{"rarityId":"%s","weightBp":10000}]}],"version":%%d}
+				""".formatted(collectionId, common);
 		admin = fixtures.actor(brandId, "BRAND_ADMIN");
 		editor = fixtures.actor(brandId, "BRAND_EDITOR");
 		viewer = fixtures.actor(brandId, "BRAND_VIEWER");
@@ -74,7 +77,9 @@ class PackApiIT {
 	private String create() throws Exception {
 		String response = mockMvc.perform(json(post(base), body.formatted(0)).with(editor.http("pwd")))
 				.andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("DRAFT"))
-				.andExpect(jsonPath("$.packSize").value(1)).andReturn().getResponse().getContentAsString();
+				.andExpect(jsonPath("$.cardCount").value(1))
+				.andExpect(jsonPath("$.slots[0].options[0].rarityName").value("Common"))
+				.andExpect(jsonPath("$.slots[0].options[0].templateCount").value(1)).andReturn().getResponse().getContentAsString();
 		return base + "/" + response.split("\"packDefinitionId\":\"")[1].split("\"")[0];
 	}
 
@@ -107,7 +112,9 @@ class PackApiIT {
 	void fractionsAreRefusedAndADraftCanBeDeleted() throws Exception {
 		String valid = body.formatted(0);
 		for (String bad : List.of(valid.replace("\"priceMinor\":499", "\"priceMinor\":4.99"),
-				valid.replace("\"itemCount\":1", "\"itemCount\":1.9"))) {
+				valid.replace("\"itemCount\":1", "\"itemCount\":1.9"),
+				valid.replace("\"cardCount\":1", "\"cardCount\":1.5"),
+				valid.replace("\"weightBp\":10000", "\"weightBp\":9999.5"))) {
 			mockMvc.perform(json(post(base), bad).with(editor.http("pwd"))).andExpect(status().isBadRequest());
 		}
 		String pack = create();

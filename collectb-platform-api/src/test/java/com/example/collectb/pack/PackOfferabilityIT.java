@@ -26,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.collectb.PostgresTestcontainerConfiguration;
 import com.example.collectb.adc.service.EditionAllocationService;
+import com.example.collectb.pack.PackFixtures.Slot;
 import com.example.collectb.pack.service.PackOfferabilityService;
 
 /** PK-20: a pack is offered only if every slot can be filled right now. */
@@ -72,46 +73,8 @@ class PackOfferabilityIT {
 		return fixtures.template(collectionId, "PUBLISHED", stock);
 	}
 
-	private record Slot(int cards, UUID... pool) {
-	}
-
 	private UUID pack(String status, Instant starts, Instant ends, Slot... slots) {
-		UUID packId = UUID.randomUUID();
-		UUID author = fixtures.user();
-		boolean approved = List.of("APPROVED", "PUBLISHED", "RETIRED").contains(status);
-		boolean publishedState = List.of("PUBLISHED", "RETIRED").contains(status);
-		UUID reviewer = approved ? fixtures.user() : null;
-		Timestamp now = Timestamp.from(Instant.now());
-		// the table insists that the approval, publication and retirement columns match the status
-		jdbc.update("""
-				INSERT INTO pack_definition (pack_definition_id, brand_id, name, price_minor, currency,
-					sale_starts_at, sale_ends_at, status, created_by_user_id, updated_by_user_id,
-					approved_by_user_id, approved_at, published_by_user_id, published_at,
-					retired_by_user_id, retired_at)
-				VALUES (?, ?, 'Offer test', 499, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				""", packId, brandId, timestamp(starts), timestamp(ends), status, author, author,
-				reviewer, approved ? now : null,
-				publishedState ? reviewer : null, publishedState ? now : null,
-				"RETIRED".equals(status) ? reviewer : null, "RETIRED".equals(status) ? now : null);
-		int order = 1;
-		for (Slot slot : slots) {
-			UUID slotId = UUID.randomUUID();
-			jdbc.update("""
-					INSERT INTO pack_slot (pack_slot_id, pack_definition_id, slot_order, item_count)
-					VALUES (?, ?, ?, ?)
-					""", slotId, packId, order++, slot.cards());
-			for (UUID templateId : slot.pool()) {
-				jdbc.update("""
-						INSERT INTO pack_slot_template (pack_slot_id, pack_definition_id, template_id)
-						VALUES (?, ?, ?)
-						""", slotId, packId, templateId);
-			}
-		}
-		return packId;
-	}
-
-	private static Timestamp timestamp(Instant instant) {
-		return instant == null ? null : Timestamp.from(instant);
+		return fixtures.pack(brandId, collectionId, status, starts, ends, slots);
 	}
 
 	private UUID published(Slot... slots) {
@@ -196,14 +159,37 @@ class PackOfferabilityIT {
 	}
 
 	@Test
-	void aRetiredTemplateHidesThePackEvenWithSpares() {
+	void aRetiredTemplateLeavesTheDrawWhileEnoughRemain() {
 		UUID retired = template(3);
-		UUID packId = published(new Slot(1, retired, template(3)));
+		UUID spare = template(3);
+		UUID packId = published(new Slot(1, retired, spare));
+		String retire = "UPDATE collectible_template SET publish_status = 'RETIRED' WHERE template_id = ?";
 
-		jdbc.update("UPDATE collectible_template SET publish_status = 'RETIRED' WHERE template_id = ?", retired);
+		jdbc.update(retire, retired);
+		assertThat(offers.evaluate(packId)).isEqualTo(OFFERABLE);
+		assertThat(tx.execute(status -> offers.lockOffer(packId)).pools().values())
+				.containsExactly(List.of(spare));
 
-		assertThat(offers.evaluate(packId)).isEqualTo(TEMPLATE_UNAVAILABLE);
-		assertThat(offers.listOfferable()).doesNotContain(packId);
+		jdbc.update(retire, spare);
+		assertThat(offers.evaluate(packId)).isEqualTo(SOLD_OUT);
+	}
+
+	@Test
+	void slotsSharingARarityNeedEnoughTemplatesBetweenThem() {
+		UUID first = template(1);
+		UUID second = template(1);
+		UUID packId = published(new Slot(1, first, second), new Slot(1));
+		// put the second slot on the first slot's rarity: two cards can now come out as it
+		jdbc.update("""
+				UPDATE pack_slot_rarity SET rarity_id = (SELECT DISTINCT rarity_id FROM pack_template
+						WHERE pack_definition_id = ?)
+				WHERE pack_slot_id IN (SELECT pack_slot_id FROM pack_slot WHERE pack_definition_id = ?)
+				""", packId, packId);
+		assertThat(offers.evaluate(packId)).isEqualTo(OFFERABLE);
+
+		hold(first);
+
+		assertThat(offers.evaluate(packId)).isEqualTo(SOLD_OUT);
 	}
 
 	@Test

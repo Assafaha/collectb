@@ -5,7 +5,7 @@
 @if (store.brand(); as b) {
   <div class="cb-page-header">
     <h1>{{ b.name }} packs</h1>
-    <p>Sealed packs collectors can buy: a price, a sale window and the templates each slot draws from.</p>
+    <p>Sealed packs collectors can buy: a collection set, a price, a sale window and the rarity odds of each slot.</p>
     @if (b.licenseStatus !== 'ACTIVE') {
       <p-message severity="warn">Pack changes require an active brand license.</p-message>
     }
@@ -33,7 +33,7 @@
   <div class="catalog-section-header">
     <div>
       <h2>Pack definitions</h2>
-      <p>Click a pack to see its slots and act on it. Someone other than its author must approve it.</p>
+      <p>Click a pack to see its odds and act on it. Someone other than its author must approve it.</p>
     </div>
     @if (store.canCreate()) {
       <p-button label="New pack" icon="pi pi-plus" (onClick)="store.openForm()"></p-button>

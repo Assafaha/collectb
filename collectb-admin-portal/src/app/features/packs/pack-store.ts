@@ -1,16 +1,17 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { Observable, forkJoin, map, of, switchMap, tap } from 'rxjs';
 import { BrandPortalApiService } from '../../core/api.service';
 import { CurrentUserService } from '../../core/current-user.service';
-import { Brand, CatalogCollection, CatalogTemplate, Pack, PackRequest, PackSummary } from '../../core/models';
+import { Brand, CatalogCollection, CatalogTemplate, Pack, PackRequest, PackSummary, Rarity } from '../../core/models';
 
-export interface PoolTemplate {
-  templateId: string;
-  label: string;
-  collectionName: string;
-  /** Template and collection are both published: the only templates a pack may draw from. */
+/** A collection a pack can draw from, with what it holds of each rarity. */
+export interface PackSet {
+  collectionId: string;
+  name: string;
   published: boolean;
+  /** Published templates by rarity id. */
+  counts: Record<string, number>;
 }
 
 export type PackFormState = { item: Pack | null };
@@ -29,9 +30,10 @@ export class PackStore {
   brandId = '';
   readonly brand = signal<Brand | null>(null);
   readonly packs = signal<PackSummary[]>([]);
-  readonly templates = signal<PoolTemplate[]>([]);
-  readonly templatesLoaded = signal(false);
-  readonly templatesFailed = signal(false);
+  readonly sets = signal<PackSet[]>([]);
+  readonly setsLoaded = signal(false);
+  /** The brand's rarities, lowest first. */
+  readonly rarities = signal<Rarity[]>([]);
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly errorMessage = signal<string | null>(null);
@@ -39,10 +41,6 @@ export class PackStore {
   /** The pack shown in the details dialog, exactly as last read: review and publish send its version. */
   readonly detail = signal<Pack | null>(null);
   readonly form = signal<PackFormState | null>(null);
-
-  readonly publishedIds = computed(
-    () => new Set(this.templates().filter((t) => t.published).map((t) => t.templateId)),
-  );
 
   private detailRequest = 0;
 
@@ -54,7 +52,7 @@ export class PackStore {
       error: (error: HttpErrorResponse) => this.fail(error),
     });
     this.loadPacks();
-    this.loadTemplates();
+    this.loadSets();
   }
 
   // ---- permissions ------------------------------------------------------------------------------------
@@ -124,29 +122,29 @@ export class PackStore {
     });
   }
 
-  /** Every template of the brand: the pools of the form, and the names in the details dialog. */
-  loadTemplates(): void {
-    this.templatesFailed.set(false);
+  /** The brand's collections with their rarity counts, and its rarity list: what the form builds a pack from. */
+  loadSets(): void {
+    this.api.getRarities(this.brandId).subscribe({
+      next: (rarities) => this.rarities.set(rarities),
+      error: (error: HttpErrorResponse) => this.fail(error),
+    });
     this.api
       .getCollections(this.brandId)
       .pipe(
         switchMap((collections) =>
           collections.length === 0
-            ? of([] as PoolTemplate[])
+            ? of([] as PackSet[])
             : forkJoin(collections.map((c) => this.api.getTemplates(this.brandId, c.collectionId))).pipe(
-                map((lists) => toPool(collections, lists)),
+                map((lists) => collections.map((c, index) => toSet(c, lists[index]))),
               ),
         ),
       )
       .subscribe({
-        next: (templates) => {
-          this.templates.set(templates);
-          this.templatesLoaded.set(true);
+        next: (sets) => {
+          this.sets.set(sets);
+          this.setsLoaded.set(true);
         },
-        error: (error: HttpErrorResponse) => {
-          this.templatesFailed.set(true);
-          this.fail(error);
-        },
+        error: (error: HttpErrorResponse) => this.fail(error),
       });
   }
 
@@ -182,7 +180,7 @@ export class PackStore {
   openForm(item: Pack | null = null): void {
     this.clearMessages();
     this.closeDetail();
-    this.loadTemplates();
+    this.loadSets();
     this.form.set({ item });
   }
 
@@ -265,7 +263,7 @@ export class PackStore {
           this.loadDetail(pack.packDefinitionId);
         }
         this.loadPacks();
-        this.loadTemplates(); // a template retired meanwhile is a common reason for the refusal
+        this.loadSets(); // a template retired meanwhile is a common reason for the refusal
       },
     });
   }
@@ -286,13 +284,17 @@ export class PackStore {
   }
 }
 
-function toPool(collections: CatalogCollection[], lists: CatalogTemplate[][]): PoolTemplate[] {
-  return lists.flatMap((templates, index) =>
-    templates.map((template) => ({
-      templateId: template.templateId,
-      label: `${template.displayName} (${template.templateCode})${template.rarity ? ' · ' + template.rarity : ''}`,
-      collectionName: collections[index].name,
-      published: template.publishStatus === 'PUBLISHED' && collections[index].releaseStatus === 'PUBLISHED',
-    })),
-  );
+function toSet(collection: CatalogCollection, templates: CatalogTemplate[]): PackSet {
+  const counts: Record<string, number> = {};
+  for (const template of templates) {
+    if (template.publishStatus === 'PUBLISHED' && template.rarityId) {
+      counts[template.rarityId] = (counts[template.rarityId] ?? 0) + 1;
+    }
+  }
+  return {
+    collectionId: collection.collectionId,
+    name: collection.name,
+    published: collection.releaseStatus === 'PUBLISHED',
+    counts,
+  };
 }

@@ -107,18 +107,81 @@ public final class PackFixtures {
 		return id;
 	}
 
-	/** A template with {@code stock} free serials. */
+	/** The brand's rarity of this name, added above the others if it is new. */
+	public UUID rarity(UUID brandId, String name) {
+		jdbc.update("""
+				INSERT INTO rarity (brand_id, name, sort_order)
+				SELECT ?, ?, coalesce(max(sort_order), 0) + 1 FROM rarity WHERE brand_id = ?
+				ON CONFLICT (brand_id, lower(name)) DO NOTHING
+				""", brandId, name, brandId);
+		return jdbc.queryForObject("SELECT rarity_id FROM rarity WHERE brand_id = ? AND name = ?", UUID.class,
+				brandId, name);
+	}
+
+	/** A "Common" template of the collection's brand, with {@code stock} free serials. */
 	public UUID template(UUID collectionId, String status, int stock) {
+		UUID brandId = jdbc.queryForObject("SELECT brand_id FROM collection WHERE collection_id = ?", UUID.class,
+				collectionId);
+		return template(collectionId, status, stock, rarity(brandId, "Common"));
+	}
+
+	public UUID template(UUID collectionId, String status, int stock, UUID rarityId) {
 		UUID id = UUID.randomUUID();
 		jdbc.update("""
 				INSERT INTO collectible_template (template_id, collection_id, template_code, display_name, edition_size,
-					metadata_schema_version, metadata_uri, publish_status, created_by_user_id)
-				VALUES (?, ?, ?, 'Pack test', 10, '1.0', 's3://bucket/t.json', ?, ?)
-				""", id, collectionId, "t-" + id, status, user());
+					metadata_schema_version, metadata_uri, publish_status, created_by_user_id, rarity_id)
+				VALUES (?, ?, ?, 'Pack test', 10, '1.0', 's3://bucket/t.json', ?, ?, ?)
+				""", id, collectionId, "t-" + id, status, user(), rarityId);
 		if (stock > 0) {
 			editions.provisionEdition(id, stock);
 		}
 		return id;
+	}
+
+	/** A slot of a hand-made pack: it draws {@code cards} from exactly these templates. */
+	public record Slot(int cards, UUID... pool) {
+	}
+
+	/**
+	 * Inserts a pack definition in the given state, with its frozen templates. Every slot gets a rarity of its own at
+	 * 100%, so that its pool is exactly the templates named.
+	 */
+	public UUID pack(UUID brandId, UUID collectionId, String status, Instant starts, Instant ends, Slot... slots) {
+		UUID packId = UUID.randomUUID();
+		UUID author = user();
+		boolean approved = List.of("APPROVED", "PUBLISHED", "RETIRED").contains(status);
+		boolean published = List.of("PUBLISHED", "RETIRED").contains(status);
+		boolean retired = "RETIRED".equals(status);
+		UUID reviewer = approved ? user() : null;
+		java.sql.Timestamp now = java.sql.Timestamp.from(Instant.now());
+		// a caller that adds its slots by hand passes none here; they add up to one card
+		int cards = slots.length == 0 ? 1 : java.util.Arrays.stream(slots).mapToInt(Slot::cards).sum();
+		// the table insists that the approval, publication and retirement columns match the status
+		jdbc.update("""
+				INSERT INTO pack_definition (pack_definition_id, brand_id, collection_id, card_count, name, price_minor,
+					currency, sale_starts_at, sale_ends_at, status, created_by_user_id, updated_by_user_id,
+					approved_by_user_id, approved_at, published_by_user_id, published_at,
+					retired_by_user_id, retired_at)
+				VALUES (?, ?, ?, ?, 'Fixture pack', 499, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				""", packId, brandId, collectionId, cards,
+				starts == null ? null : java.sql.Timestamp.from(starts),
+				ends == null ? null : java.sql.Timestamp.from(ends), status, author, author,
+				reviewer, approved ? now : null, published ? reviewer : null, published ? now : null,
+				retired ? reviewer : null, retired ? now : null);
+		int order = 1;
+		for (Slot slot : slots) {
+			UUID slotId = UUID.randomUUID();
+			UUID rarityId = rarity(brandId, "r-" + slotId);
+			jdbc.update("INSERT INTO pack_slot (pack_slot_id, pack_definition_id, slot_order, item_count) "
+					+ "VALUES (?, ?, ?, ?)", slotId, packId, order++, slot.cards());
+			jdbc.update("INSERT INTO pack_slot_rarity (pack_slot_id, rarity_id, weight_bp) VALUES (?, ?, 10000)",
+					slotId, rarityId);
+			for (UUID templateId : slot.pool()) {
+				jdbc.update("INSERT INTO pack_template (pack_definition_id, template_id, rarity_id) VALUES (?, ?, ?)",
+						packId, templateId, rarityId);
+			}
+		}
+		return packId;
 	}
 
 	public void cleanUp() {

@@ -40,6 +40,7 @@ import com.example.collectb.commerce.service.OrderNotFoundException;
 import com.example.collectb.commerce.service.PackNotOfferableException;
 import com.example.collectb.commerce.service.PackSoldOutException;
 import com.example.collectb.pack.PackFixtures;
+import com.example.collectb.pack.PackFixtures.Slot;
 import com.example.collectb.pack.service.PackOfferabilityService;
 
 /** PK-21: a checkout hold is atomic, idempotent by key, and gives its serials back when it ends without a sale. */
@@ -93,31 +94,8 @@ class CheckoutHoldIT {
 		return fixtures.template(collectionId, "PUBLISHED", stock);
 	}
 
-	private record Slot(int cards, UUID... pool) {
-	}
-
 	private UUID pack(Slot... slots) {
-		UUID packId = UUID.randomUUID();
-		UUID author = fixtures.user();
-		UUID reviewer = fixtures.user();
-		Timestamp now = Timestamp.from(Instant.now());
-		jdbc.update("""
-				INSERT INTO pack_definition (pack_definition_id, brand_id, name, price_minor, currency, status,
-					created_by_user_id, updated_by_user_id, approved_by_user_id, approved_at,
-					published_by_user_id, published_at)
-				VALUES (?, ?, 'Hold test', 499, 'USD', 'PUBLISHED', ?, ?, ?, ?, ?, ?)
-				""", packId, brandId, author, author, reviewer, now, reviewer, now);
-		int order = 1;
-		for (Slot slot : slots) {
-			UUID slotId = UUID.randomUUID();
-			jdbc.update("INSERT INTO pack_slot (pack_slot_id, pack_definition_id, slot_order, item_count) "
-					+ "VALUES (?, ?, ?, ?)", slotId, packId, order++, slot.cards());
-			for (UUID templateId : slot.pool()) {
-				jdbc.update("INSERT INTO pack_slot_template (pack_slot_id, pack_definition_id, template_id) "
-						+ "VALUES (?, ?, ?)", slotId, packId, templateId);
-			}
-		}
-		return packId;
+		return fixtures.pack(brandId, collectionId, "PUBLISHED", null, null, slots);
 	}
 
 	private HoldOrder hold(UUID buyer, UUID pack) {
@@ -274,6 +252,34 @@ class CheckoutHoldIT {
 				Instant.now().plus(25, ChronoUnit.MINUTES));
 		assertThat(jdbc.queryForObject("SELECT price_minor FROM purchase_order WHERE order_id = ?", Long.class,
 				held.orderId())).isEqualTo(499);
+	}
+
+	@Test
+	void aSlotWithSeveralRaritiesHoldsAndRunsShortWithoutChangingTheOdds() {
+		UUID rare = fixtures.rarity(brandId, "Rare");
+		UUID ultra = fixtures.rarity(brandId, "Ultra Rare");
+		List<UUID> rares = List.of(fixtures.template(collectionId, "PUBLISHED", 9, rare),
+				fixtures.template(collectionId, "PUBLISHED", 9, rare));
+		UUID onlyUltra = fixtures.template(collectionId, "PUBLISHED", 1, ultra);
+		UUID definition = fixtures.pack(brandId, collectionId, "PUBLISHED", null, null);
+		UUID slotId = UUID.randomUUID();
+		jdbc.update("INSERT INTO pack_slot (pack_slot_id, pack_definition_id, slot_order, item_count) "
+				+ "VALUES (?, ?, 1, 1)", slotId, definition);
+		jdbc.update("INSERT INTO pack_slot_rarity (pack_slot_id, rarity_id, weight_bp) VALUES (?, ?, 7000), (?, ?, 3000)",
+				slotId, rare, slotId, ultra);
+		for (UUID templateId : List.of(rares.get(0), rares.get(1), onlyUltra)) {
+			jdbc.update("INSERT INTO pack_template (pack_definition_id, template_id, rarity_id) "
+					+ "SELECT ?, template_id, rarity_id FROM collectible_template WHERE template_id = ?", definition,
+					templateId);
+		}
+
+		HoldOrder held = hold(buyer(), definition);
+		assertThat(jdbc.queryForList("SELECT template_id FROM pack_slot_item WHERE pack_id = ?", UUID.class,
+				held.packId())).hasSize(1).isSubsetOf(rares.get(0), rares.get(1), onlyUltra);
+
+		jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", onlyUltra);
+		assertThat(offers.evaluate(definition)).isEqualTo(PackOfferabilityService.Offerability.SOLD_OUT);
+		assertThatThrownBy(() -> hold(buyer(), definition)).isInstanceOf(PackSoldOutException.class);
 	}
 
 	@Test

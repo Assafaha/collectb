@@ -2,6 +2,8 @@ package com.example.collectb.commerce;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -23,7 +25,6 @@ import com.example.collectb.PostgresTestcontainerConfiguration;
 import com.example.collectb.adc.service.EditionAllocationService;
 import com.example.collectb.adc.service.PackDraw;
 import com.example.collectb.adc.service.PackHoldService;
-import com.example.collectb.adc.service.PackSelection;
 import com.example.collectb.adc.service.SecurePackDraw;
 import com.example.collectb.pack.PackFixtures;
 
@@ -65,69 +66,54 @@ class PackDrawRecordIT {
 	}
 
 	@Test
-	void theStoredSeedAndInputsReproduceTheContents() {
-		List<UUID> commons = new ArrayList<>();
+	void theStoredSeedAndInputReproduceTheContents() throws Exception {
+		UUID common = fixtures.rarity(brandId, "Common");
+		List<UUID> pool = new ArrayList<>();
 		for (int i = 0; i < 6; i++) {
-			commons.add(fixtures.template(collectionId, "PUBLISHED", 20));
+			pool.add(fixtures.template(collectionId, "PUBLISHED", 20));
 		}
 		UUID soldOut = fixtures.template(collectionId, "PUBLISHED", 1);
-		jdbc.update("UPDATE edition_serial SET status = 'RESERVED', adc_id = NULL, pack_id = ? WHERE template_id = ?",
-				existingPack(soldOut), soldOut);
-		List<UUID> pool = new ArrayList<>(commons);
+		UUID definition = fixtures.pack(brandId, collectionId, "PUBLISHED", null, null,
+				new PackFixtures.Slot(3, pool.toArray(UUID[]::new)));
+		UUID slotId = jdbc.queryForObject("SELECT pack_slot_id FROM pack_slot WHERE pack_definition_id = ?",
+				UUID.class, definition);
+		// as if its last serial went between reading the pool and claiming
+		jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", soldOut);
 		pool.add(soldOut);
-		List<UUID> slotIds = new ArrayList<>();
-		UUID definition = definition(slotIds, pool);
-		List<PackDraw.DrawSlot> slots = List.of(new PackDraw.DrawSlot(slotIds.getFirst(), 3, pool));
+		var slots = List.of(new PackDraw.DrawSlot(slotId, 3, List.of(new PackDraw.Option(common, 10_000))));
 		Set<String> contents = new HashSet<>();
 		Set<UUID> everSkipped = new HashSet<>();
 
 		for (int round = 0; round < 15; round++) {
-			UUID packId = tx.execute(status -> packs.hold(definition, brandId, slots));
+			UUID packId = tx.execute(status -> packs.hold(definition, brandId, slots, Map.of(common, pool)));
 
-			Map<String, Object> record = jdbc.queryForMap("SELECT algorithm, seed, input::text AS input, "
-					+ "skipped::text AS skipped FROM pack_draw WHERE pack_id = ?", packId);
+			Map<String, Object> record = jdbc.queryForMap("""
+					SELECT d.algorithm, d.seed, d.input_digest, d.skipped::text AS skipped, i.input
+					FROM pack_draw d JOIN pack_draw_input i USING (input_digest) WHERE pack_id = ?
+					""", packId);
 			assertThat(record.get("algorithm")).isEqualTo(SecurePackDraw.ALGORITHM);
-			List<PackDraw.DrawSlot> input = json.readValue((String) record.get("input"),
-					new TypeReference<List<PackDraw.DrawSlot>>() {
-					});
-			assertThat(input).isEqualTo(slots);
+			String text = (String) record.get("input");
+			assertThat((byte[]) record.get("input_digest"))
+					.isEqualTo(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+			PackDraw.Input input = json.readValue(text, PackDraw.Input.class);
+			assertThat(input).isEqualTo(PackDraw.Input.canonical(slots, Map.of(common, pool)));
 			List<UUID> skipped = json.readValue((String) record.get("skipped"), new TypeReference<List<UUID>>() {
 			});
-			var ranking = draw.rank(input, (byte[]) record.get("seed"));
-			List<UUID> replayed = PackSelection.select(input, ranking.candidates(),
-					id -> skipped.contains(id) ? OptionalLong.empty() : OptionalLong.of(1)).stream()
-					.map(PackSelection.Pick::templateId).toList();
-			List<UUID> stored = jdbc.queryForList(
+			List<UUID> replayed = draw.draw(input, (byte[]) record.get("seed"),
+					id -> skipped.contains(id) ? OptionalLong.empty() : OptionalLong.of(1)).picks().stream()
+					.map(PackDraw.Pick::templateId).toList();
+			List<UUID> held = jdbc.queryForList(
 					"SELECT template_id FROM pack_slot_item WHERE pack_id = ? ORDER BY position", UUID.class, packId);
 
-			assertThat(stored).isEqualTo(replayed).hasSize(3).doesNotHaveDuplicates().doesNotContain(soldOut);
-			contents.add(stored.toString());
+			assertThat(held).isEqualTo(replayed).hasSize(3).doesNotHaveDuplicates().doesNotContain(soldOut);
+			contents.add(held.toString());
 			everSkipped.addAll(skipped);
 		}
 		assertThat(contents).as("the draw varies").hasSizeGreaterThan(1);
-		// ranked among the first four of seven in most rounds, so 15 rounds miss it with negligible probability
+		// drawn among three of seven in about half the rounds, so 15 rounds miss it with negligible probability
 		assertThat(everSkipped).containsExactly(soldOut);
-	}
-
-	private UUID definition(List<UUID> slotIds, List<UUID> pool) {
-		UUID definition = UUID.randomUUID();
-		UUID slotId = UUID.randomUUID();
-		UUID author = fixtures.user();
-		jdbc.update("INSERT INTO pack_definition (pack_definition_id, brand_id, name, price_minor, currency, status, "
-				+ "created_by_user_id, updated_by_user_id) VALUES (?, ?, 'Draw test', 499, 'USD', 'DRAFT', ?, ?)",
-				definition, brandId, author, author);
-		jdbc.update("INSERT INTO pack_slot (pack_slot_id, pack_definition_id, slot_order, item_count) "
-				+ "VALUES (?, ?, 1, 3)", slotId, definition);
-		slotIds.add(slotId);
-		return definition;
-	}
-
-	/** A pack that keeps the only serial of a template, so the draw has something to skip. */
-	private UUID existingPack(UUID templateId) {
-		UUID definition = definition(new ArrayList<>(), List.of(templateId));
-		UUID packId = UUID.randomUUID();
-		jdbc.update("INSERT INTO pack (pack_id, pack_definition_id, brand_id, pack_status) VALUES (?, ?, ?, 'HELD')",
-				packId, definition, brandId);
-		return packId;
+		assertThat(jdbc.queryForObject("""
+				SELECT count(DISTINCT input_digest) FROM pack_draw d JOIN pack p USING (pack_id) WHERE brand_id = ?
+				""", Integer.class, brandId)).as("one input for all these packs").isEqualTo(1);
 	}
 }

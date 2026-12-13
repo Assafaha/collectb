@@ -67,11 +67,17 @@ class PaymentFlowIT {
 				values (?, ?, ?, 'ACTIVE', ?)
 				""", brandId, "pay-" + brandId, "pay " + brandId, userId);
 		packId = UUID.randomUUID();
+		UUID collectionId = UUID.randomUUID();
 		jdbc.update("""
-				insert into pack_definition (pack_definition_id, brand_id, name, price_minor, currency,
-						created_by_user_id, updated_by_user_id)
-				values (?, ?, 'Pack', 999, 'USD', ?, ?)
-				""", packId, brandId, userId, userId);
+				insert into collection (collection_id, brand_id, collection_code, name, release_status,
+						created_by_user_id)
+				values (?, ?, ?, 'Payment test', 'PUBLISHED', ?)
+				""", collectionId, brandId, "pay-" + collectionId, userId);
+		jdbc.update("""
+				insert into pack_definition (pack_definition_id, brand_id, collection_id, card_count, name, price_minor,
+						currency, created_by_user_id, updated_by_user_id)
+				values (?, ?, ?, 1, 'Pack', 999, 'USD', ?, ?)
+				""", packId, brandId, collectionId, userId, userId);
 		termsId = UUID.randomUUID();
 		jdbc.update("""
 				insert into brand_commercial_terms (terms_id, brand_id, effective_from, hold_minutes, platform_fee_bps,
@@ -90,6 +96,7 @@ class PaymentFlowIT {
 		jdbc.update("delete from settlement_record where transaction_id in " + mine, brandId);
 		jdbc.update("delete from transaction where brand_id = ?", brandId);
 		jdbc.update("delete from pack_definition where brand_id = ?", brandId);
+		jdbc.update("delete from collection where brand_id = ?", brandId);
 		jdbc.update("delete from brand_commercial_terms where brand_id = ?", brandId);
 		jdbc.update("delete from brand where brand_id = ?", brandId);
 	}

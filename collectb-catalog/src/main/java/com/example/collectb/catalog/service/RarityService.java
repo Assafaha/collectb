@@ -12,6 +12,7 @@ import jakarta.persistence.PersistenceContext;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -105,8 +106,14 @@ public class RarityService {
 		if (templates.existsByRarity_RarityId(rarityId)) {
 			throw new IllegalStateException("The rarity is used by templates");
 		}
-		rarities.delete(rarity);
-		rarities.flush();
+		try {
+			rarities.delete(rarity);
+			rarities.flush();
+		}
+		catch (DataIntegrityViolationException ex) {
+			// the other references are packs, which this module does not read
+			throw new IllegalStateException("The rarity is used by packs", ex);
+		}
 		log.info("Deleted rarity rarityId={} brandId={}", rarityId, brandId);
 	}
 

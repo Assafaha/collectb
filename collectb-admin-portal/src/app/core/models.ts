@@ -327,15 +327,21 @@ export interface PackSummary {
   updatedAt: string;
 }
 
+export interface PackOption {
+  rarityId: string;
+  /** Chance in basis points; a slot's options add up to 10000. */
+  weightBp: number;
+}
+
 export interface PackSlot {
-  rarity: string | null;
   itemCount: number;
-  templateIds: string[];
+  options: (PackOption & { rarityName: string; templateCount: number })[];
 }
 
 export interface Pack extends PackSummary {
   brandId: string;
-  packSize: number;
+  collectionId: string;
+  cardCount: number;
   slots: PackSlot[];
   createdByUserId: string;
   updatedByUserId: string | null;
@@ -348,7 +354,9 @@ export interface PackRequest {
   currency: string;
   saleStartsAt: string | null;
   saleEndsAt: string | null;
-  slots: PackSlot[];
+  collectionId: string;
+  cardCount: number;
+  slots: { itemCount: number; options: PackOption[] }[];
   /** Required on update only: the version that was edited. */
   version?: number;
 }

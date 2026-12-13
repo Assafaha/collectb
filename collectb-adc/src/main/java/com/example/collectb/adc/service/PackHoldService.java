@@ -1,8 +1,10 @@
 package com.example.collectb.adc.service;
 
-import java.util.ArrayList;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.List;
-import java.util.OptionalLong;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -38,32 +40,26 @@ public class PackHoldService {
 	/**
 	 * Creates a HELD pack with a reserved serial for every card, all or nothing.
 	 *
-	 * @throws PackSlotUnfillableException a slot has too few templates with a serial; the transaction must roll back
+	 * @throws PackSlotUnfillableException a rarity ran out of templates with a serial; the transaction must roll back
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public UUID hold(UUID packDefinitionId, UUID brandId, List<PackDraw.DrawSlot> slots) {
-		editions.lockCounters(slots.stream().flatMap(slot -> slot.templateIds().stream()).toList());
+	public UUID hold(UUID packDefinitionId, UUID brandId, List<PackDraw.DrawSlot> slots,
+			Map<UUID, List<UUID>> pools) {
+		PackDraw.Input input = PackDraw.Input.canonical(slots, pools);
+		editions.lockCounters(input.pools().values().stream().flatMap(List::stream).toList());
 		UUID packId = UUID.randomUUID();
 		em.createNativeQuery("""
 				INSERT INTO pack (pack_id, pack_definition_id, brand_id, pack_status)
 				VALUES (:p, :d, :b, 'HELD')
 				""").setParameter("p", packId).setParameter("d", packDefinitionId).setParameter("b", brandId)
 				.executeUpdate();
-		PackDraw.Ranking ranking = draw.rank(slots);
-		List<UUID> skipped = new ArrayList<>();
-		List<PackSelection.Pick> picks = PackSelection.select(slots, ranking.candidates(), templateId -> {
-			OptionalLong serial = editions.tryClaim(templateId);
-			if (serial.isEmpty()) {
-				skipped.add(templateId);
-			}
-			return serial;
-		});
+		PackDraw.Result result = draw.draw(input, editions::tryClaim);
 		int position = 1;
-		for (PackSelection.Pick pick : picks) {
+		for (PackDraw.Pick pick : result.picks()) {
 			editions.reserveForPack(pick.templateId(), pick.serial(), packId);
 			addItem(packId, position++, pick.packSlotId(), pick.templateId(), pick.serial());
 		}
-		recordDraw(packId, ranking, slots, skipped);
+		recordDraw(packId, input, result);
 		return packId;
 	}
 
@@ -89,13 +85,28 @@ public class PackHoldService {
 	 * What is needed to reproduce the draw in a dispute: with the items, it reveals the pack's contents. Written once;
 	 * nothing in the application reads it (PK-04 leaves that to an audited break-glass role, not built yet).
 	 */
-	private void recordDraw(UUID packId, PackDraw.Ranking ranking, List<PackDraw.DrawSlot> slots, List<UUID> skipped) {
+	private void recordDraw(UUID packId, PackDraw.Input input, PackDraw.Result result) {
+		String serialized = json.writeValueAsString(input);
+		byte[] digest = sha256(serialized);
 		em.createNativeQuery("""
-				INSERT INTO pack_draw (pack_id, algorithm, seed, input, skipped)
-				VALUES (:p, :a, :s, CAST(:i AS jsonb), CAST(:k AS jsonb))
-				""").setParameter("p", packId).setParameter("a", ranking.algorithm()).setParameter("s", ranking.seed())
-				.setParameter("i", json.writeValueAsString(slots))
-				.setParameter("k", json.writeValueAsString(skipped)).executeUpdate();
+				INSERT INTO pack_draw_input (input_digest, input) VALUES (:g, :i)
+				ON CONFLICT DO NOTHING
+				""").setParameter("g", digest).setParameter("i", serialized).executeUpdate();
+		em.createNativeQuery("""
+				INSERT INTO pack_draw (pack_id, algorithm, seed, input_digest, skipped)
+				VALUES (:p, :a, :s, :g, CAST(:k AS jsonb))
+				""").setParameter("p", packId).setParameter("a", result.algorithm()).setParameter("s", result.seed())
+				.setParameter("g", digest).setParameter("k", json.writeValueAsString(result.skipped()))
+				.executeUpdate();
+	}
+
+	private static byte[] sha256(String value) {
+		try {
+			return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+		}
+		catch (NoSuchAlgorithmException ex) {
+			throw new IllegalStateException("SHA-256 is not available", ex);
+		}
 	}
 
 	private void addItem(UUID packId, int position, UUID slotId, UUID templateId, long serial) {

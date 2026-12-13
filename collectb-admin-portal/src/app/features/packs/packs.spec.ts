@@ -6,7 +6,7 @@ import { ConfirmationService } from 'primeng/api';
 import { of } from 'rxjs';
 import { CurrentUserService } from '../../core/current-user.service';
 import { Pack } from '../../core/models';
-import { slotAvailability } from './pack-availability';
+import { shortages } from './pack-availability';
 import { PackDetailsDialog } from './pack-details-dialog';
 import { PackFormDialog } from './pack-form-dialog';
 import { toMajor, toMinor } from './pack-money';
@@ -15,6 +15,14 @@ import { Packs } from './packs';
 
 const ADMIN = ['PACK:READ', 'PACK:CREATE', 'PACK:UPDATE', 'PACK:DELETE', 'PACK:SUBMIT_FOR_REVIEW',
   'PACK:WITHDRAW_FROM_REVIEW', 'PACK:APPROVE', 'PACK:PUBLISH', 'PACK:RETIRE'];
+
+function option(rarityId: string, rarityName: string, weightBp: number, templateCount: number) {
+  return { rarityId, rarityName, weightBp, templateCount };
+}
+
+function slot(itemCount: number, ...options: ReturnType<typeof option>[]) {
+  return { itemCount, options };
+}
 
 const pack = (status: string, extra: Partial<Pack> = {}): Pack => ({
   packDefinitionId: 'p1',
@@ -25,8 +33,9 @@ const pack = (status: string, extra: Partial<Pack> = {}): Pack => ({
   saleStartsAt: null,
   saleEndsAt: null,
   status,
-  packSize: 1,
-  slots: [{ rarity: 'Common', itemCount: 1, templateIds: ['t1'] }],
+  collectionId: 'c1',
+  cardCount: 1,
+  slots: [slot(1, option('r1', 'Common', 10_000, 2))],
   createdByUserId: 'author',
   updatedByUserId: 'author',
   reviewComment: null,
@@ -67,15 +76,16 @@ describe('Pack money', () => {
   });
 });
 
-describe('Pack availability preview', () => {
-  it('counts only published templates against the cards of a slot', () => {
-    const slot = { rarity: null, itemCount: 2, templateIds: ['a', 'b', 'c'] };
+describe('Pack shortages', () => {
+  it('adds up the cards of every slot that can come out as a rarity', () => {
+    const common = option('r1', 'Common', 5_000, 3);
+    const rare = option('r2', 'Rare', 5_000, 1);
 
-    expect(slotAvailability(slot, new Set(['a', 'b', 'c'])).fillable).toBe(true);
-    expect(slotAvailability(slot, new Set(['a'])))
-      .toEqual({ cards: 2, publishedTemplates: 1, poolSize: 3, fillable: false });
-    // enough published, but the API refuses a pool that still holds an unpublished one
-    expect(slotAvailability(slot, new Set(['a', 'b'])).fillable).toBe(false);
+    expect(shortages([slot(2, common), slot(1, common)])).toEqual([]);
+    expect(shortages([slot(3, common), slot(1, common, rare), slot(1, rare)])).toEqual([
+      { rarityName: 'Common', needed: 4, available: 3 },
+      { rarityName: 'Rare', needed: 2, available: 1 },
+    ]);
   });
 });
 
@@ -144,6 +154,7 @@ describe('Pack store', () => {
       .flush('a slot cannot be filled', { status: 409, statusText: 'Conflict' });
     http.expectOne('/api/v1/brands/brand-1/packs/p1').flush(pack('APPROVED', { version: 5 }));
     http.expectOne('/api/v1/brands/brand-1/packs').flush([]);
+    http.expectOne('/api/v1/brands/brand-1/rarities').flush([]);
     http.expectOne('/api/v1/brands/brand-1/collections').flush([]);
 
     expect(store.errorMessage()).toBe('a slot cannot be filled');
@@ -160,39 +171,47 @@ describe('Pack form', () => {
     });
     const store = TestBed.inject(PackStore);
     store.brandId = 'brand-1';
-    store.templates.set([
-      { templateId: 't1', label: 'One', collectionName: 'Base', published: true },
-      { templateId: 't2', label: 'Two', collectionName: 'Base', published: true },
-      { templateId: 't3', label: 'Old', collectionName: 'Base', published: false },
+    store.sets.set([{ collectionId: 'c1', name: 'Base', published: true, counts: { r1: 4, r2: 2 } }]);
+    store.rarities.set([
+      { rarityId: 'r1', name: 'Common', sortOrder: 1 },
+      { rarityId: 'r2', name: 'Rare', sortOrder: 2 },
     ]);
     const fixture = TestBed.createComponent(PackFormDialog);
-    return { store, fixture, form: fixture.componentInstance, http: TestBed.inject(HttpTestingController) };
+    const open = (item: Pack | null) => {
+      store.form.set({ item });
+      TestBed.tick();
+      fixture.detectChanges();
+    };
+    return { store, open, form: fixture.componentInstance, http: TestBed.inject(HttpTestingController) };
   }
 
-  const ids = (groups: { items: { templateId: string }[] }[]) => groups.flatMap((g) => g.items.map((t) => t.templateId));
+  it('sends the set, the card count and the odds in basis points', () => {
+    const { open, form, http } = setup();
+    open(null);
+    Object.assign(form.form, { name: 'Booster', price: '4.99', collectionId: 'c1', cardCount: 3 });
+    form.slots = [
+      { itemCount: 2, options: [{ rarityId: 'r1', percent: 100 }] },
+      { itemCount: 1, options: [{ rarityId: 'r1', percent: 66.67 }, { rarityId: 'r2', percent: 33.33 }] },
+    ];
 
-  it('offers published templates not used elsewhere, and keeps a retired one removable', () => {
-    const { store, fixture, form } = setup();
-    store.form.set({
-      item: pack('DRAFT', {
-        slots: [
-          { rarity: null, itemCount: 1, templateIds: ['t1', 't3'] },
-          { rarity: null, itemCount: 1, templateIds: [] },
-        ],
-      }),
+    form.save();
+
+    expect(form.available('r2')).toBe(2);
+    expect(http.expectOne('/api/v1/brands/brand-1/packs').request.body).toMatchObject({
+      priceMinor: 499,
+      collectionId: 'c1',
+      cardCount: 3,
+      slots: [
+        { itemCount: 2, options: [{ rarityId: 'r1', weightBp: 10_000 }] },
+        { itemCount: 1, options: [{ rarityId: 'r1', weightBp: 6667 }, { rarityId: 'r2', weightBp: 3333 }] },
+      ],
     });
-    TestBed.tick();
-    fixture.detectChanges();
-
-    expect(ids(form.options(form.slots[0]))).toEqual(['t1', 't2', 't3']);
-    expect(ids(form.options(form.slots[1]))).toEqual(['t2']);
   });
 
-  it('sends the price in minor units and the edited version', () => {
-    const { store, fixture, form, http } = setup();
-    store.form.set({ item: pack('DRAFT') });
-    TestBed.tick();
-    fixture.detectChanges();
+  it('opens a stored pack in percent and sends the version it edited', () => {
+    const { open, form, http } = setup();
+    open(pack('DRAFT', { slots: [slot(1, option('r1', 'Common', 7_550, 4), option('r2', 'Rare', 2_450, 2))] }));
+    expect(form.slots[0].options.map((o) => o.percent)).toEqual([75.5, 24.5]);
     form.form.price = '12.50';
 
     form.save();
@@ -202,26 +221,22 @@ describe('Pack form', () => {
     expect(request.request.body).toMatchObject({ priceMinor: 1250, version: 3 });
   });
 
-  it('sends nothing while a slot still holds an unpublished template', () => {
-    const { store, fixture, form, http } = setup();
-    store.templatesLoaded.set(true);
-    store.form.set({ item: pack('DRAFT', { slots: [{ rarity: null, itemCount: 1, templateIds: ['t1', 't3'] }] }) });
-    TestBed.tick();
-    fixture.detectChanges();
+  it('sends nothing while the odds, the card count or the set are wrong', () => {
+    const { open, form, http } = setup();
+    open(null);
+    Object.assign(form.form, { name: 'Booster', price: '4.99', collectionId: 'c1', cardCount: 1 });
+    const line = form.slots[0].options[0];
+    line.rarityId = 'r1';
 
+    for (const percent of [99.99, 0, 100.001, null]) {
+      line.percent = percent;
+      form.save();
+    }
+    line.percent = 100;
+    form.form.cardCount = 2;
     form.save();
-
-    expect(form.slotError(form.slots[0])).toContain('not published');
-    http.expectNone('/api/v1/brands/brand-1/packs/p1');
-  });
-
-  it('sends nothing while a slot has fewer templates than cards', () => {
-    const { store, fixture, form, http } = setup();
-    store.form.set({ item: null });
-    TestBed.tick();
-    fixture.detectChanges();
-    Object.assign(form.form, { name: 'Starter', price: '4.99' });
-
+    form.form.cardCount = 1;
+    form.form.collectionId = '';
     form.save();
 
     http.expectNone('/api/v1/brands/brand-1/packs');
@@ -236,6 +251,7 @@ describe('Packs page', () => {
     fixture.detectChanges();
     http.expectOne('/api/v1/brands/brand-1').flush({ brandId: 'brand-1', name: 'Pokemon', licenseStatus: 'ACTIVE' });
     http.expectOne('/api/v1/brands/brand-1/packs').flush([]);
+    http.expectOne('/api/v1/brands/brand-1/rarities').flush([]);
     http.expectOne('/api/v1/brands/brand-1/collections').flush([]);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -266,8 +282,8 @@ describe('Pack details', () => {
     });
     const store = TestBed.inject(PackStore);
     store.brand.set({ licenseStatus: 'ACTIVE' } as never);
-    store.templates.set([{ templateId: 't1', label: 'One', collectionName: 'Base', published: false }]);
-    store.templatesLoaded.set(true);
+    store.sets.set([{ collectionId: 'c1', name: 'Base set', published: true, counts: {} }]);
+    store.setsLoaded.set(true);
     const fixture = TestBed.createComponent(PackDetailsDialog);
     store.showDetail(shown);
     fixture.detectChanges();
@@ -275,11 +291,13 @@ describe('Pack details', () => {
     return document.body.textContent ?? '';
   }
 
-  it('lets another brand admin review, and warns about a slot that cannot be filled', async () => {
-    const text = await render('reviewer', pack('READY_FOR_REVIEW'));
+  it('lets another brand admin review the odds, and warns about a rarity that runs short', async () => {
+    const text = await render('reviewer',
+      pack('READY_FOR_REVIEW', { slots: [slot(2, option('r1', 'Common', 10_000, 1))] }));
 
-    expect(text).toContain('Some slots cannot be filled');
-    expect(text).toContain('not published');
+    expect(text).toContain('Base set');
+    expect(text).toContain('Common 100%');
+    expect(text).toContain('Not enough Common cards');
     expect(text).toContain('Approve');
   });
 

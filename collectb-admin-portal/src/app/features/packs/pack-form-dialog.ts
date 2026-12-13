@@ -3,27 +3,31 @@ import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
-import { MultiSelectModule } from 'primeng/multiselect';
-import { PackRequest, PackSlot } from '../../core/models';
+import { PackRequest } from '../../core/models';
 import { toMajor, toMinor } from './pack-money';
-import { PackStore, PoolTemplate } from './pack-store';
+import { PackStore } from './pack-store';
 
-interface SlotRow {
-  rarity: string;
-  itemCount: number;
-  templateIds: string[];
+interface OptionRow {
+  rarityId: string;
+  /** As typed, in percent; up to two decimals. */
+  percent: number | null;
 }
 
-/** Create or edit a pack: price, sale window and the slot rules with their template pools. */
+interface SlotRow {
+  itemCount: number;
+  options: OptionRow[];
+}
+
+/** Create or edit a pack: its collection set, size, price, sale window and the odds of each slot. */
 @Component({
   selector: 'app-pack-form-dialog',
-  imports: [FormsModule, ButtonModule, DialogModule, InputTextModule, MultiSelectModule],
+  imports: [FormsModule, ButtonModule, DialogModule, InputTextModule],
   templateUrl: './pack-form-dialog.html',
-  styleUrl: '../catalog/catalog-forms.scss',
+  styleUrls: ['../catalog/catalog-forms.scss', './pack-form-dialog.scss'],
 })
 export class PackFormDialog {
   readonly store = inject(PackStore);
-  form = { name: '', price: '', currency: 'USD', saleStartsAt: '', saleEndsAt: '' };
+  form = { name: '', price: '', currency: 'USD', saleStartsAt: '', saleEndsAt: '', collectionId: '', cardCount: 1 };
   slots: SlotRow[] = [];
   submitted = false;
 
@@ -39,10 +43,15 @@ export class PackFormDialog {
           currency: item?.currency ?? 'USD',
           saleStartsAt: toLocalDateTime(item?.saleStartsAt ?? null),
           saleEndsAt: toLocalDateTime(item?.saleEndsAt ?? null),
+          collectionId: item?.collectionId ?? '',
+          cardCount: item?.cardCount ?? 1,
         };
         this.slots = item
-          ? item.slots.map((s) => ({ rarity: s.rarity ?? '', itemCount: s.itemCount, templateIds: [...s.templateIds] }))
-          : [{ rarity: '', itemCount: 1, templateIds: [] }];
+          ? item.slots.map((s) => ({
+              itemCount: s.itemCount,
+              options: s.options.map((o) => ({ rarityId: o.rarityId, percent: o.weightBp / 100 })),
+            }))
+          : [newSlot()];
       });
     });
   }
@@ -52,32 +61,31 @@ export class PackFormDialog {
   }
 
   addSlot(): void {
-    this.slots = [...this.slots, { rarity: '', itemCount: 1, templateIds: [] }];
+    this.slots = [...this.slots, newSlot()];
   }
 
   removeSlot(index: number): void {
     this.slots = this.slots.filter((_, i) => i !== index);
   }
 
-  /**
-   * The templates a slot may pick, grouped by collection: published ones not used by another slot, plus whatever the
-   * slot already holds, so a template that has since been retired can still be taken out.
-   */
-  options(slot: SlotRow): { label: string; items: PoolTemplate[] }[] {
-    const taken = new Set(this.slots.filter((s) => s !== slot).flatMap((s) => s.templateIds));
-    const chosen = new Set(slot.templateIds);
-    const groups = new Map<string, PoolTemplate[]>();
-    for (const template of this.store.templates()) {
-      if (chosen.has(template.templateId) || (template.published && !taken.has(template.templateId))) {
-        const items = groups.get(template.collectionName) ?? [];
-        items.push(template.published ? template : { ...template, label: `${template.label} — not published` });
-        groups.set(template.collectionName, items);
-      }
-    }
-    return [...groups].map(([label, items]) => ({ label, items }));
+  addOption(slot: SlotRow): void {
+    slot.options = [...slot.options, { rarityId: '', percent: null }];
   }
 
-  /** Total cards in the pack as currently typed. */
+  removeOption(slot: SlotRow, index: number): void {
+    slot.options = slot.options.filter((_, i) => i !== index);
+    if (slot.options.length === 1) {
+      slot.options[0].percent = 100;
+    }
+  }
+
+  /** Published templates of this rarity in the chosen set. */
+  available(rarityId: string): number {
+    const set = this.store.sets().find((s) => s.collectionId === this.form.collectionId);
+    return set?.counts[rarityId] ?? 0;
+  }
+
+  /** Total cards in the slots as currently typed. */
   packSize(): number {
     return this.slots.reduce((total, slot) => total + (Number(slot.itemCount) || 0), 0);
   }
@@ -90,14 +98,26 @@ export class PackFormDialog {
     if (!Number.isInteger(slot.itemCount) || slot.itemCount < 1) {
       return 'Cards must be a whole number of at least 1.';
     }
-    if (slot.templateIds.length < slot.itemCount) {
-      return 'Pick at least as many templates as cards.';
+    if (slot.options.some((o) => !o.rarityId)) {
+      return 'Choose a rarity on every line.';
     }
-    const published = this.store.publishedIds();
-    if (this.store.templatesLoaded() && slot.templateIds.some((id) => !published.has(id))) {
-      return 'Remove the templates that are not published.';
+    if (new Set(slot.options.map((o) => o.rarityId)).size < slot.options.length) {
+      return 'A rarity can appear only once in a slot.';
+    }
+    const weights = slot.options.map((o) => toBasisPoints(o.percent));
+    if (weights.some((w) => w === null)) {
+      return 'Odds must be above 0 and have at most two decimals.';
+    }
+    if (weights.reduce<number>((total, w) => total + w!, 0) !== 10_000) {
+      return 'The odds of a slot must add up to 100%.';
     }
     return null;
+  }
+
+  cardsError(): string | null {
+    return this.packSize() === this.form.cardCount
+      ? null
+      : `The slots hold ${this.packSize()} cards, not ${this.form.cardCount}.`;
   }
 
   windowError(): string | null {
@@ -115,15 +135,16 @@ export class PackFormDialog {
       priceMinor === null ||
       priceMinor <= 0 ||
       this.windowError() ||
+      !this.form.collectionId ||
+      this.cardsError() ||
       this.slots.length === 0 ||
       this.slots.some((slot) => this.slotError(slot))
     ) {
       return;
     }
-    const slots: PackSlot[] = this.slots.map((s) => ({
-      rarity: s.rarity.trim() || null,
+    const slots = this.slots.map((s) => ({
       itemCount: s.itemCount,
-      templateIds: s.templateIds,
+      options: s.options.map((o) => ({ rarityId: o.rarityId, weightBp: toBasisPoints(o.percent)! })),
     }));
     const request: PackRequest = {
       name: this.form.name.trim(),
@@ -131,6 +152,8 @@ export class PackFormDialog {
       currency: this.form.currency,
       saleStartsAt: toInstant(this.form.saleStartsAt),
       saleEndsAt: toInstant(this.form.saleEndsAt),
+      collectionId: this.form.collectionId,
+      cardCount: this.form.cardCount,
       slots,
     };
     this.store.save(this.store.form()?.item ?? null, request).subscribe({
@@ -143,6 +166,19 @@ export class PackFormDialog {
       },
     });
   }
+}
+
+function newSlot(): SlotRow {
+  return { itemCount: 1, options: [{ rarityId: '', percent: 100 }] };
+}
+
+/** Null for anything that is not above zero, at most 100 and exact to two decimals. */
+function toBasisPoints(percent: number | null): number | null {
+  if (percent === null || !(percent > 0 && percent <= 100)) {
+    return null;
+  }
+  const points = Math.round(percent * 100);
+  return Math.abs(percent * 100 - points) < 1e-6 ? points : null;
 }
 
 function toInstant(value: string): string | null {

@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -134,6 +135,21 @@ class RarityApiIT {
 		mockMvc.perform(get(base + "/rarities").with(outsider.http("mfa"))).andExpect(status().isForbidden());
 		assertThat(jdbc.queryForList("SELECT name FROM rarity WHERE brand_id = ?", String.class, brandId))
 				.containsExactly("Rare");
+	}
+
+	@Test
+	void aRarityAPackUsesCannotBeDeleted() throws Exception {
+		String rare = add("Rare");
+		UUID collectionId = fixtures.collection(brandId, "PUBLISHED");
+		UUID definition = fixtures.pack(brandId, collectionId, "DRAFT", null, null);
+		UUID slotId = UUID.randomUUID();
+		jdbc.update("INSERT INTO pack_slot (pack_slot_id, pack_definition_id, slot_order, item_count) "
+				+ "VALUES (?, ?, 1, 1)", slotId, definition);
+		jdbc.update("INSERT INTO pack_slot_rarity (pack_slot_id, rarity_id, weight_bp) VALUES (?, ?::uuid, 10000)",
+				slotId, rare);
+
+		mockMvc.perform(delete(base + "/rarities/" + rare).with(admin.http("pwd"))).andExpect(status().isConflict())
+				.andExpect(content().string("The rarity is used by packs"));
 	}
 
 	@Test

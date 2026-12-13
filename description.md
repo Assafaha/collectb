@@ -938,3 +938,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - Each brand keeps its own ordered rarity list (`rarity` table, `RARITY:*` permissions, Brand Admin writes); templates pick `rarityId` instead of free text, responses still name it.
 - A rarity cannot be renamed once approved or published templates use it, nor deleted while in use. Portal: `/brands/:brandId/rarities` and a picker on the template form. Changelogs 002 and 006 and the dev seed edited in place: **recreate local databases**.
+
+## 2026-12-13 - Packs by collection set and rarity odds (PK-25)
+
+- Owner decision: a pack is one collection set, a card count and slots with rarity odds; templates are no longer picked one by one. Odds are never renormalised: a rarity short of stock makes the pack sold out. Templates are frozen at publish.
+- Draw algorithm `hmac-sha256-weighted-v2`; the draw input is stored once by hash (`pack_draw_input`). v1 and the old pool tables are gone (pre-release, no migration). Changelogs 008 and 009 edited in place.
+- Verified: full backend suite, portal tests and production build, a draw reference vector computed independently. Not clicked through in a running app.
+- Reviews: nothing above minor or low. Fixed: rarity names frozen during review, database error text no longer returned by Catalog, published packs count only still-published cards, reorder waits for the reload, the draw input is stored as the exact hashed text. 348 backend tests (1 skipped), 82 portal tests.
