@@ -1,7 +1,9 @@
 package com.example.collectb.pack.service;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -17,11 +19,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.collectb.pack.entity.PackDefinition;
 import com.example.collectb.pack.entity.PackSlot;
-import com.example.collectb.pack.entity.PackSlotTemplate;
+import com.example.collectb.pack.entity.PackSlotRarity;
+import com.example.collectb.pack.entity.PackTemplate;
 import com.example.collectb.pack.model.PackDefinitionStatus;
 import com.example.collectb.pack.repository.PackDefinitionRepository;
 import com.example.collectb.pack.repository.PackSlotRepository;
-import com.example.collectb.pack.repository.PackSlotTemplateRepository;
+import com.example.collectb.pack.repository.PackSlotRarityRepository;
+import com.example.collectb.pack.repository.PackTemplateRepository;
 
 /**
  * Pack definition lifecycle: DRAFT, review by someone who did not author it, APPROVED, PUBLISHED, RETIRED. Content
@@ -41,15 +45,20 @@ public class PackDefinitionService {
 
 	private final PackDefinitionRepository definitions;
 	private final PackSlotRepository slots;
-	private final PackSlotTemplateRepository members;
+	private final PackSlotRarityRepository odds;
+	private final PackTemplateRepository members;
 	private final PackContentValidator validator;
 	private final PackBrandPolicy brandPolicy;
+	private final PackCatalogPolicy catalog;
 
 	public PackDefinitionService(PackDefinitionRepository definitions, PackSlotRepository slots,
-			PackSlotTemplateRepository members, PackContentValidator validator, PackBrandPolicy brandPolicy) {
+			PackSlotRarityRepository odds, PackTemplateRepository members, PackContentValidator validator,
+			PackBrandPolicy brandPolicy, PackCatalogPolicy catalog) {
 		this.definitions = definitions;
 		this.slots = slots;
+		this.odds = odds;
 		this.members = members;
+		this.catalog = catalog;
 		this.validator = validator;
 		this.brandPolicy = brandPolicy;
 	}
@@ -72,7 +81,8 @@ public class PackDefinitionService {
 		brandPolicy.requireActiveBrand(brandId);
 		validator.validate(brandId, content);
 		PackDefinition pack = definitions.save(PackDefinition.draft(brandId, content.name(), content.priceMinor(),
-				content.currency(), content.saleStartsAt(), content.saleEndsAt(), actor(authentication)));
+				content.currency(), content.saleStartsAt(), content.saleEndsAt(), content.collectionId(),
+				content.cardCount(), actor(authentication)));
 		saveSlots(pack, content);
 		log.info("Created pack packDefinitionId={} brandId={} createdBy={}", pack.getPackDefinitionId(), brandId,
 				pack.getCreatedByUserId());
@@ -89,9 +99,9 @@ public class PackDefinitionService {
 		pack.requireStatus(PackDefinitionStatus.DRAFT, PackDefinitionStatus.CHANGES_REQUESTED);
 		validator.validate(brandId, content);
 		pack.revise(content.name(), content.priceMinor(), content.currency(), content.saleStartsAt(),
-				content.saleEndsAt(), actor(authentication));
+				content.saleEndsAt(), content.collectionId(), content.cardCount(), actor(authentication));
 		definitions.flush();
-		members.deleteByPackDefinitionId(packId);
+		// the database removes their odds with them
 		slots.deleteByPackDefinitionId(packId);
 		saveSlots(pack, content);
 		return view(pack);
@@ -158,7 +168,9 @@ public class PackDefinitionService {
 		PackDefinition pack = find(brandId, packId);
 		requireVersion(pack, expectedVersion);
 		pack.requireStatus(PackDefinitionStatus.APPROVED);
-		requireStillValid(brandId, pack, true);
+		Map<UUID, List<UUID>> pools = requireStillValid(brandId, pack, true);
+		pools.forEach((rarityId, templateIds) -> members.saveAll(
+				templateIds.stream().map(id -> PackTemplate.of(packId, id, rarityId)).toList()));
 		pack.publish(actor(authentication));
 		log.info("Published pack packDefinitionId={} publisher={}", packId, pack.getPublishedByUserId());
 		return flushed(pack);
@@ -184,20 +196,22 @@ public class PackDefinitionService {
 		}
 	}
 
-	/** Stored content that no longer passes is a conflict with the current state, not a bad request. */
-	private void requireStillValid(UUID brandId, PackDefinition pack, boolean forPublish) {
-		PackView view = view(pack);
+	/**
+	 * Stored content that no longer passes is a conflict with the current state, not a bad request.
+	 *
+	 * @return for publish, the templates to freeze; otherwise empty
+	 */
+	private Map<UUID, List<UUID>> requireStillValid(UUID brandId, PackDefinition pack, boolean forPublish) {
 		PackContent content = new PackContent(pack.getName(), pack.getPriceMinor(), pack.getCurrency(),
-				pack.getSaleStartsAt(), pack.getSaleEndsAt(), view.slots().stream()
-						.map(s -> new PackContent.Slot(s.slot().getRarity(), s.slot().getItemCount(), s.templateIds()))
-						.toList());
+				pack.getSaleStartsAt(), pack.getSaleEndsAt(), pack.getCollectionId(), pack.getCardCount(),
+				view(pack).slots().stream().map(s -> new PackContent.Slot(s.slot().getItemCount(), s.options().stream()
+						.map(o -> new PackContent.Option(o.rarityId(), o.weightBp())).toList())).toList());
 		try {
 			if (forPublish) {
-				validator.validateForPublish(brandId, content);
+				return validator.validateForPublish(brandId, content);
 			}
-			else {
-				validator.validate(brandId, content);
-			}
+			validator.validate(brandId, content);
+			return Map.of();
 		}
 		catch (IllegalArgumentException ex) {
 			throw new IllegalStateException(ex.getMessage(), ex);
@@ -207,9 +221,9 @@ public class PackDefinitionService {
 	private void saveSlots(PackDefinition pack, PackContent content) {
 		int order = 1;
 		for (PackContent.Slot requested : content.slots()) {
-			PackSlot slot = slots.save(PackSlot.fixedCount(pack.getPackDefinitionId(), requested.rarity(),
-					requested.itemCount(), order++));
-			members.saveAll(requested.templateIds().stream().map(id -> PackSlotTemplate.of(slot, id)).toList());
+			PackSlot slot = slots.save(PackSlot.of(pack.getPackDefinitionId(), requested.itemCount(), order++));
+			odds.saveAll(requested.options().stream()
+					.map(o -> PackSlotRarity.of(slot, o.rarityId(), o.weightBp())).toList());
 		}
 	}
 
@@ -221,12 +235,34 @@ public class PackDefinitionService {
 
 	private PackView view(PackDefinition pack) {
 		definitions.flush();
-		Map<UUID, List<UUID>> pools = members.findByPackDefinitionId(pack.getPackDefinitionId()).stream()
-				.collect(Collectors.groupingBy(PackSlotTemplate::getPackSlotId,
-						Collectors.mapping(PackSlotTemplate::getTemplateId, Collectors.toList())));
-		return new PackView(pack, slots.findByPackDefinitionIdOrderBySlotOrder(pack.getPackDefinitionId()).stream()
-				.map(slot -> new PackView.SlotView(slot, pools.getOrDefault(slot.getPackSlotId(), List.of())))
+		List<PackSlot> packSlots = slots.findByPackDefinitionIdOrderBySlotOrder(pack.getPackDefinitionId());
+		Map<UUID, List<PackSlotRarity>> options = odds
+				.findByIdPackSlotIdIn(packSlots.stream().map(PackSlot::getPackSlotId).toList()).stream()
+				.collect(Collectors.groupingBy(PackSlotRarity::getPackSlotId));
+		Map<UUID, String> names = catalog.rarities(pack.getBrandId());
+		List<UUID> order = List.copyOf(names.keySet());
+		Map<UUID, Long> counts = templateCounts(pack, options.values().stream().flatMap(List::stream)
+				.map(PackSlotRarity::getRarityId).collect(Collectors.toSet()));
+		return new PackView(pack, packSlots.stream().map(slot -> new PackView.SlotView(slot,
+				options.getOrDefault(slot.getPackSlotId(), List.of()).stream()
+						.sorted(Comparator.comparingInt(o -> order.indexOf(o.getRarityId())))
+						.map(o -> new PackView.OptionView(o.getRarityId(), names.get(o.getRarityId()), o.getWeightBp(),
+								counts.getOrDefault(o.getRarityId(), 0L).intValue()))
+						.toList()))
 				.toList());
+	}
+
+	private Map<UUID, Long> templateCounts(PackDefinition pack, Set<UUID> rarityIds) {
+		if (pack.getStatus() == PackDefinitionStatus.PUBLISHED || pack.getStatus() == PackDefinitionStatus.RETIRED) {
+			// a frozen template that has since been retired is no longer drawn
+			List<PackTemplate> frozen = members.findByIdPackDefinitionId(pack.getPackDefinitionId());
+			Set<UUID> published = catalog.stillPublished(pack.getBrandId(),
+					frozen.stream().map(PackTemplate::getTemplateId).toList());
+			return frozen.stream().filter(t -> published.contains(t.getTemplateId()))
+					.collect(Collectors.groupingBy(PackTemplate::getRarityId, Collectors.counting()));
+		}
+		return catalog.publishedPools(pack.getCollectionId(), rarityIds).entrySet().stream()
+				.collect(Collectors.toMap(Map.Entry::getKey, e -> (long) e.getValue().size()));
 	}
 
 	private static UUID actor(Authentication authentication) {

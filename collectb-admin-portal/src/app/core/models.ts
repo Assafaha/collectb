@@ -74,12 +74,21 @@ export interface CatalogCollectionRequest {
   releaseEndAt: string | null;
 }
 
+/** One level of a brand's rarity list; `sortOrder` 1 is the lowest. */
+export interface Rarity {
+  rarityId: string;
+  name: string;
+  sortOrder: number;
+}
+
 export interface CatalogTemplate {
   templateId: string;
   collectionId: string;
   mediaAssetId: string | null;
   templateCode: string;
   displayName: string;
+  rarityId: string | null;
+  /** The rarity's name, for display. */
   rarity: string | null;
   editionSize: number;
   metadataSchemaVersion: string;
@@ -99,7 +108,7 @@ export interface CatalogTemplate {
 export interface CatalogTemplateRequest {
   templateCode: string;
   displayName: string;
-  rarity: string | null;
+  rarityId: string | null;
   editionSize: number;
   metadataSchemaVersion: string;
   metadataUri: string;
@@ -318,15 +327,21 @@ export interface PackSummary {
   updatedAt: string;
 }
 
+export interface PackOption {
+  rarityId: string;
+  /** Chance in basis points; a slot's options add up to 10000. */
+  weightBp: number;
+}
+
 export interface PackSlot {
-  rarity: string | null;
   itemCount: number;
-  templateIds: string[];
+  options: (PackOption & { rarityName: string; templateCount: number })[];
 }
 
 export interface Pack extends PackSummary {
   brandId: string;
-  packSize: number;
+  collectionId: string;
+  cardCount: number;
   slots: PackSlot[];
   createdByUserId: string;
   updatedByUserId: string | null;
@@ -339,7 +354,9 @@ export interface PackRequest {
   currency: string;
   saleStartsAt: string | null;
   saleEndsAt: string | null;
-  slots: PackSlot[];
+  collectionId: string;
+  cardCount: number;
+  slots: { itemCount: number; options: PackOption[] }[];
   /** Required on update only: the version that was edited. */
   version?: number;
 }

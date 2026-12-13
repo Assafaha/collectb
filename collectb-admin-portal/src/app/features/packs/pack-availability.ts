@@ -1,23 +1,25 @@
 import { PackSlot } from '../../core/models';
 
-export interface SlotAvailability {
-  cards: number;
-  publishedTemplates: number;
-  poolSize: number;
-  fillable: boolean;
+export interface Shortage {
+  rarityName: string;
+  /** Cards that could all come out as this rarity. */
+  needed: number;
+  available: number;
 }
 
 /**
- * What the portal can know before publishing: does each slot have enough templates for its cards, all of them
- * published (the API refuses a pool holding any unpublished one). Serial stock is not included - the API checks it at
- * publish (and checkout stays authoritative).
+ * Rarities without enough published templates in the set: a pack needs one for every card that could come out as the
+ * rarity. Serial stock is not included - the API checks it at publish, and checkout stays authoritative.
  */
-export function slotAvailability(slot: PackSlot, publishedTemplateIds: ReadonlySet<string>): SlotAvailability {
-  const published = slot.templateIds.filter((id) => publishedTemplateIds.has(id)).length;
-  return {
-    cards: slot.itemCount,
-    publishedTemplates: published,
-    poolSize: slot.templateIds.length,
-    fillable: published >= slot.itemCount && published === slot.templateIds.length,
-  };
+export function shortages(slots: PackSlot[]): Shortage[] {
+  const demand = new Map<string, Shortage>();
+  for (const slot of slots) {
+    for (const option of slot.options) {
+      const entry = demand.get(option.rarityId) ??
+        { rarityName: option.rarityName, needed: 0, available: option.templateCount };
+      entry.needed += slot.itemCount;
+      demand.set(option.rarityId, entry);
+    }
+  }
+  return [...demand.values()].filter((entry) => entry.needed > entry.available);
 }

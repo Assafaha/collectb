@@ -6,11 +6,11 @@ import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { TextareaModule } from 'primeng/textarea';
 import { Pack } from '../../core/models';
-import { slotAvailability } from './pack-availability';
+import { shortages } from './pack-availability';
 import { formatPrice } from './pack-money';
 import { PackStore } from './pack-store';
 
-/** Everything in a pack, whether each slot can be filled, and the lifecycle steps the signed-in user may take. */
+/** Everything in a pack, whether its rarities have enough cards, and the lifecycle steps the signed-in user may take. */
 @Component({
   selector: 'app-pack-details-dialog',
   imports: [DatePipe, FormsModule, ButtonModule, DialogModule, TextareaModule],
@@ -38,17 +38,12 @@ export class PackDetailsDialog {
     });
   }
 
-  readonly slots = computed(() => {
-    const published = this.store.publishedIds();
-    const names = new Map(this.store.templates().map((t) => [t.templateId, t.label]));
-    return (this.store.detail()?.slots ?? []).map((slot) => ({
-      rarity: slot.rarity,
-      availability: slotAvailability(slot, published),
-      templates: slot.templateIds.map((id) => ({ id, name: names.get(id) ?? id, published: published.has(id) })),
-    }));
+  readonly setName = computed(() => {
+    const id = this.store.detail()?.collectionId;
+    return this.store.sets().find((set) => set.collectionId === id)?.name ?? '—';
   });
 
-  readonly fillable = computed(() => this.slots().every((slot) => slot.availability.fillable));
+  readonly shortages = computed(() => shortages(this.store.detail()?.slots ?? []));
 
   review(pack: Pack, decision: 'APPROVE' | 'REQUEST_CHANGES'): void {
     const comment = this.comment.trim() || null;

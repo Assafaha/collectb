@@ -7,7 +7,7 @@ import { TemplateFormDialog } from './template-form-dialog';
 
 const existing: CatalogTemplate = {
   templateId: 't1', collectionId: 'c1', mediaAssetId: 'm1', templateCode: 'CHARIZARD', displayName: 'Charizard',
-  rarity: 'Holo Rare', editionSize: 1000, metadataSchemaVersion: '1.0', metadataUri: 'https://x/meta.json',
+  rarityId: 'r1', rarity: 'Holo Rare', editionSize: 1000, metadataSchemaVersion: '1.0', metadataUri: 'https://x/meta.json',
   metadataHash: null, traits: { Type: 'Fire' }, publishStatus: 'DRAFT', createdByUserId: 'u', updatedByUserId: null,
   reviewedByUserId: null, reviewedAt: null, reviewComment: null, createdAt: '', updatedAt: '',
 };
@@ -18,6 +18,7 @@ function setup() {
   const store = {
     templateDialog: signal<TemplateDialog | null>(null),
     mediaAssets: signal<CatalogMediaAsset[]>([asset]),
+    rarities: signal([{ rarityId: 'r1', name: 'Holo Rare', sortOrder: 1 }]),
     thumbnails: { urlFor: () => null },
     saving: signal(false),
     errorMessage: signal<string | null>(null),
@@ -84,7 +85,7 @@ describe('TemplateFormDialog', () => {
     const [dialog, request] = (store.saveTemplate.mock.calls as unknown as [TemplateDialog, Record<string, unknown>][])[0];
     expect(dialog.mode).toBe('edit');
     expect(request).toMatchObject({
-      templateCode: 'CHARIZARD', editionSize: 1000, mediaAssetId: 'm1', traits: { Type: 'Fire', Stage: 'Stage 2' },
+      templateCode: 'CHARIZARD', rarityId: 'r1', editionSize: 1000, mediaAssetId: 'm1', traits: { Type: 'Fire', Stage: 'Stage 2' },
     });
     expect(store.templateDialog()).toBeNull();
   });

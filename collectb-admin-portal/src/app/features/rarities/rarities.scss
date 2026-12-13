@@ -1,0 +1,28 @@
+.rarity-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.rarity-list li,
+.rarity-add,
+.rarity-rename {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rarity-list li {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.rarity-level {
+  width: 2rem;
+  color: var(--text-color-secondary);
+}
+
+.rarity-name,
+.rarity-rename {
+  flex: 1;
+}

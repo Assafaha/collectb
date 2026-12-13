@@ -1,6 +1,7 @@
 package com.example.collectb.commerce;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -22,11 +23,13 @@ public class PackInventoryAdapter implements PackInventoryPort {
 	}
 
 	@Override
-	public UUID hold(UUID packDefinitionId, UUID brandId, List<PackOfferPort.Slot> slots) {
+	public UUID hold(UUID packDefinitionId, UUID brandId, List<PackOfferPort.Slot> slots,
+			Map<UUID, List<UUID>> pools) {
 		try {
 			return packs.hold(packDefinitionId, brandId, slots.stream()
-					.map(slot -> new PackDraw.DrawSlot(slot.packSlotId(), slot.itemCount(), slot.templateIds()))
-					.toList());
+					.map(slot -> new PackDraw.DrawSlot(slot.packSlotId(), slot.itemCount(), slot.options().stream()
+							.map(o -> new PackDraw.Option(o.rarityId(), o.weightBp())).toList()))
+					.toList(), pools);
 		}
 		catch (PackSlotUnfillableException ex) {
 			throw new PackSoldOutException();

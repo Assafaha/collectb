@@ -122,12 +122,22 @@
 				CONSTRAINT ck_pack_slot_item_serial CHECK (serial > 0)
 			);
 			-- How the contents were drawn (PK-22): with the items, enough to reproduce the draw. Never exposed while sealed.
+			-- What draws were made from. Many packs share one input, so it is stored once, by its SHA-256.
+			CREATE TABLE pack_draw_input (
+				input_digest BYTEA NOT NULL CONSTRAINT pk_pack_draw_input PRIMARY KEY,
+				-- TEXT, not jsonb: the digest is over exactly these characters.
+				input TEXT NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT ck_pack_draw_input_digest CHECK (octet_length(input_digest) = 32)
+			);
+
 			CREATE TABLE pack_draw (
 				pack_id UUID NOT NULL CONSTRAINT pk_pack_draw PRIMARY KEY
 					CONSTRAINT fk_pack_draw_pack REFERENCES pack (pack_id) ON DELETE CASCADE,
 				algorithm VARCHAR(60) NOT NULL,
 				seed BYTEA NOT NULL,
-				input JSONB NOT NULL,
+				input_digest BYTEA NOT NULL CONSTRAINT fk_pack_draw_input
+					REFERENCES pack_draw_input (input_digest),
 				skipped JSONB NOT NULL,
 				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 				CONSTRAINT ck_pack_draw_seed CHECK (octet_length(seed) = 32)

@@ -66,7 +66,7 @@ class CatalogMfaEnforcementIT {
 				.header("Authorization", "Bearer " + editor.token())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"templateCode":"MFA-T","displayName":"MFA Template","rarity":"LEGENDARY","editionSize":10,
+						{"templateCode":"MFA-T","displayName":"MFA Template","editionSize":10,
 						 "metadataSchemaVersion":"1.0","metadataUri":"s3://brand-assets/mfa.json",
 						 "metadataHash":"%s","mediaAssetId":null,"traits":{"element":"fire"}}
 						""".formatted(HEX_HASH)))

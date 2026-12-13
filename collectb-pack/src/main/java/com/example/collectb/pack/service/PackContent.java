@@ -6,8 +6,12 @@ import java.util.UUID;
 
 /** The editable content of a pack definition. Slots are ordered by their position in the list. */
 public record PackContent(String name, long priceMinor, String currency, Instant saleStartsAt, Instant saleEndsAt,
-		List<Slot> slots) {
+		UUID collectionId, int cardCount, List<Slot> slots) {
 
-	public record Slot(String rarity, int itemCount, List<UUID> templateIds) {
+	public record Slot(int itemCount, List<Option> options) {
+	}
+
+	/** {@code weightBp} is the chance in basis points; a slot's options add up to 10000. */
+	public record Option(UUID rarityId, int weightBp) {
 	}
 }

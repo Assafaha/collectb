@@ -29,6 +29,8 @@ public class PackOfferAdapter implements PackOfferPort {
 			throw new PackNotOfferableException(offer.offerability().name());
 		}
 		return new Offer(offer.brandId(), offer.priceMinor(), offer.currency(), offer.slots().stream()
-				.map(slot -> new Slot(slot.packSlotId(), slot.itemCount(), slot.templateIds())).toList());
+				.map(slot -> new Slot(slot.packSlotId(), slot.itemCount(), slot.options().stream()
+						.map(o -> new Option(o.rarityId(), o.weightBp())).toList()))
+				.toList(), offer.pools());
 	}
 }

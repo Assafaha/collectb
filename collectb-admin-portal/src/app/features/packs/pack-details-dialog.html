@@ -13,8 +13,10 @@
         <dd>{{ pack.status.replaceAll('_', ' ') }}</dd>
         <dt>Price</dt>
         <dd>{{ formatPrice(pack.priceMinor, pack.currency) }}</dd>
+        <dt>Collection set</dt>
+        <dd>{{ setName() }}</dd>
         <dt>Cards per pack</dt>
-        <dd>{{ pack.packSize }}</dd>
+        <dd>{{ pack.cardCount }}</dd>
         <dt>Sale window</dt>
         <dd>
           {{ pack.saleStartsAt ? (pack.saleStartsAt | date: 'medium') : 'from publication' }} —
@@ -26,31 +28,22 @@
         }
       </dl>
 
-      <h3 class="catalog-section-title">Availability preview</h3>
-      @if (store.templatesFailed()) {
-        <p class="catalog-field-error">The templates could not be loaded, so availability is unknown.</p>
-      } @else if (!store.templatesLoaded()) {
-        <p class="catalog-help">Loading templates…</p>
-      } @else {
-        <p [class.catalog-field-error]="!fillable()">
-          {{ fillable() ? 'Every slot has enough published templates.'
-            : 'Some slots cannot be filled or hold unpublished templates.' }}
-        </p>
-        <p class="catalog-help">Edition stock is not counted here; it is checked when the pack is published.</p>
-        @for (slot of slots(); track $index) {
-          <details>
-            <summary [class.catalog-field-error]="!slot.availability.fillable">
-              Slot {{ $index + 1 }}{{ slot.rarity ? ' · ' + slot.rarity : '' }}: {{ slot.availability.cards }} card(s) from
-              {{ slot.availability.publishedTemplates }} published of {{ slot.availability.poolSize }} template(s)
-            </summary>
-            <ul class="catalog-traits">
-              @for (template of slot.templates; track template.id) {
-                <li>{{ template.name }}{{ template.published ? '' : ' — not published' }}</li>
-              }
-            </ul>
-          </details>
-        }
+      <h3 class="catalog-section-title">Slots and odds</h3>
+      @for (slot of pack.slots; track $index) {
+        <p>Slot {{ $index + 1 }}: {{ slot.itemCount }} card(s)</p>
+        <ul class="catalog-traits">
+          @for (option of slot.options; track option.rarityId) {
+            <li>{{ option.rarityName }} {{ option.weightBp / 100 }}% — from {{ option.templateCount }} card(s)</li>
+          }
+        </ul>
       }
+      @for (shortage of shortages(); track shortage.rarityName) {
+        <p class="catalog-field-error">
+          Not enough {{ shortage.rarityName }} cards: the pack needs {{ shortage.needed }}, the set has
+          {{ shortage.available }}.
+        </p>
+      }
+      <p class="catalog-help">Edition stock is not counted here; it is checked when the pack is published.</p>
 
       @if (store.canReview(pack)) {
         <label class="catalog-comment">Review comment

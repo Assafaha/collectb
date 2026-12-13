@@ -179,7 +179,54 @@
 			<column name="description" value="View media integrity and processing results."/>
 		</insert>
 
+		<insert tableName="permission">
+			<column name="permission_key" value="RARITY:READ"/>
+			<column name="resource_type" value="RARITY"/>
+			<column name="action" value="READ"/>
+			<column name="description" value="See a brand's rarity list."/>
+		</insert>
+		<insert tableName="permission">
+			<column name="permission_key" value="RARITY:CREATE"/>
+			<column name="resource_type" value="RARITY"/>
+			<column name="action" value="CREATE"/>
+			<column name="description" value="Add a rarity to a brand's list."/>
+		</insert>
+		<insert tableName="permission">
+			<column name="permission_key" value="RARITY:UPDATE"/>
+			<column name="resource_type" value="RARITY"/>
+			<column name="action" value="UPDATE"/>
+			<column name="description" value="Rename or reorder rarities."/>
+		</insert>
+		<insert tableName="permission">
+			<column name="permission_key" value="RARITY:DELETE"/>
+			<column name="resource_type" value="RARITY"/>
+			<column name="action" value="DELETE"/>
+			<column name="description" value="Delete an unused rarity."/>
+		</insert>
+
 		<sql>
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id
+			FROM role r
+			CROSS JOIN permission p
+			WHERE r.role_name IN ('BRAND_ADMIN', 'BRAND_EDITOR', 'BRAND_VIEWER')
+			  AND p.permission_key IN ('RARITY:READ')
+			  AND NOT EXISTS (
+				SELECT 1 FROM role_permission rp
+				WHERE rp.role_id = r.role_id AND rp.permission_id = p.permission_id
+			  );
+
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id
+			FROM role r
+			CROSS JOIN permission p
+			WHERE r.role_name IN ('BRAND_ADMIN')
+			  AND p.permission_key IN ('RARITY:CREATE', 'RARITY:UPDATE', 'RARITY:DELETE')
+			  AND NOT EXISTS (
+				SELECT 1 FROM role_permission rp
+				WHERE rp.role_id = r.role_id AND rp.permission_id = p.permission_id
+			  );
+
 			INSERT INTO role_permission (role_id, permission_id)
 			SELECT r.role_id, p.permission_id
 			FROM role r

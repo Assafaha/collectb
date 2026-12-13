@@ -36,6 +36,7 @@ describe('Catalog page', () => {
     http.expectOne('/api/v1/brands/brand-1').flush({ brandId: 'brand-1', name: 'Pokemon', licenseStatus: 'ACTIVE' });
     http.expectOne('/api/v1/brands/brand-1/collections').flush([]);
     http.expectOne('/api/v1/brands/brand-1/media-assets').flush([]);
+    http.expectOne('/api/v1/brands/brand-1/rarities').flush([]);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();

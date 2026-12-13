@@ -1,6 +1,7 @@
 package com.example.collectb.pack.service;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -12,16 +13,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.collectb.pack.entity.PackDefinition;
 import com.example.collectb.pack.entity.PackSlot;
-import com.example.collectb.pack.entity.PackSlotTemplate;
+import com.example.collectb.pack.entity.PackSlotRarity;
+import com.example.collectb.pack.entity.PackTemplate;
 import com.example.collectb.pack.model.PackDefinitionStatus;
 import com.example.collectb.pack.repository.PackDefinitionRepository;
 import com.example.collectb.pack.repository.PackSlotRepository;
-import com.example.collectb.pack.repository.PackSlotTemplateRepository;
+import com.example.collectb.pack.repository.PackSlotRarityRepository;
+import com.example.collectb.pack.repository.PackTemplateRepository;
 
 /**
- * Whether a pack can be offered to collectors now: published, inside its sale window, its brand licensed, every pool
- * template still published, and every slot fillable from templates that have a free serial (held serials are not
- * free). There is no fallback rule.
+ * Whether a pack can be offered to collectors now: published, inside its sale window, its brand licensed, its set still
+ * published, and every rarity with enough frozen templates that are published and have a free serial (held serials are
+ * not free) for all the cards that could come out as it. There is no fallback: odds are never changed to keep a pack on
+ * sale. A retired template just leaves the draw while enough others remain.
  *
  * <p>Internal, with no authorization of its own: it is for checkout and the collector offer list, which decide who may
  * ask. The answer is advisory, because stock moves; creating a hold is the authoritative check.
@@ -35,24 +39,27 @@ public class PackOfferabilityService {
 		NOT_PUBLISHED,
 		OUTSIDE_SALE_WINDOW,
 		BRAND_INACTIVE,
-		/** A pool template was retired or unpublished, or its collection was. */
+		/** The pack's collection set is no longer published. */
 		TEMPLATE_UNAVAILABLE,
-		/** A slot has fewer templates with stock than it has cards. */
+		/** A rarity has fewer templates with stock than the cards that could come out as it. */
 		SOLD_OUT
 	}
 
 	private final PackDefinitionRepository definitions;
 	private final PackSlotRepository slots;
-	private final PackSlotTemplateRepository members;
-	private final PackSlotTemplatePolicy templatePolicy;
+	private final PackSlotRarityRepository odds;
+	private final PackTemplateRepository members;
+	private final PackCatalogPolicy catalog;
 	private final PackBrandPolicy brandPolicy;
 
 	public PackOfferabilityService(PackDefinitionRepository definitions, PackSlotRepository slots,
-			PackSlotTemplateRepository members, PackSlotTemplatePolicy templatePolicy, PackBrandPolicy brandPolicy) {
+			PackSlotRarityRepository odds, PackTemplateRepository members, PackCatalogPolicy catalog,
+			PackBrandPolicy brandPolicy) {
 		this.definitions = definitions;
 		this.slots = slots;
+		this.odds = odds;
 		this.members = members;
-		this.templatePolicy = templatePolicy;
+		this.catalog = catalog;
 		this.brandPolicy = brandPolicy;
 	}
 
@@ -63,32 +70,31 @@ public class PackOfferabilityService {
 
 	/** What a checkout needs, read while the definition is locked. */
 	public record LockedOffer(Offerability offerability, UUID brandId, long priceMinor, String currency,
-			List<OfferSlot> slots) {
+			List<OfferSlot> slots, Map<UUID, List<UUID>> pools) {
 	}
 
-	/** In slot order; template ids sorted, so the same pool always reads the same way. */
-	public record OfferSlot(UUID packSlotId, int itemCount, List<UUID> templateIds) {
+	/** In slot order. */
+	public record OfferSlot(UUID packSlotId, int itemCount, List<OfferOption> options) {
+	}
+
+	public record OfferOption(UUID rarityId, int weightBp) {
 	}
 
 	/**
 	 * For checkout: keeps the definition from being retired until the caller's transaction ends, then evaluates it.
-	 * Price and slots are only filled when the pack is offerable.
+	 * Price, slots and pools are only filled when the pack is offerable.
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public LockedOffer lockOffer(UUID packDefinitionId) {
 		// lock first, then load: the load must see a retire that committed while this waited
 		definitions.lockForShare(packDefinitionId);
 		PackDefinition pack = definitions.findById(packDefinitionId).orElse(null);
-		Offerability offerability = pack == null ? Offerability.NOT_PUBLISHED : evaluate(pack);
-		if (offerability != Offerability.OFFERABLE) {
-			return new LockedOffer(offerability, null, 0, null, List.of());
+		Check check = pack == null ? new Check(Offerability.NOT_PUBLISHED) : check(pack);
+		if (check.offerability() != Offerability.OFFERABLE) {
+			return new LockedOffer(check.offerability(), null, 0, null, List.of(), Map.of());
 		}
-		var pools = pools(pack);
-		var offered = slots.findByPackDefinitionIdOrderBySlotOrder(packDefinitionId).stream()
-				.map(slot -> new OfferSlot(slot.getPackSlotId(), slot.getItemCount(),
-						pools.getOrDefault(slot.getPackSlotId(), List.of()).stream().sorted().toList()))
-				.toList();
-		return new LockedOffer(offerability, pack.getBrandId(), pack.getPriceMinor(), pack.getCurrency(), offered);
+		return new LockedOffer(check.offerability(), pack.getBrandId(), pack.getPriceMinor(), pack.getCurrency(),
+				check.slots(), check.pools());
 	}
 
 	/** Ids of the published packs that can be offered now, newest first; no entity leaves the module. */
@@ -100,38 +106,59 @@ public class PackOfferabilityService {
 	}
 
 	private Offerability evaluate(PackDefinition pack) {
+		return check(pack).offerability();
+	}
+
+	private record Check(Offerability offerability, List<OfferSlot> slots, Map<UUID, List<UUID>> pools) {
+
+		private Check(Offerability offerability) {
+			this(offerability, List.of(), Map.of());
+		}
+	}
+
+	private Check check(PackDefinition pack) {
 		if (pack.getStatus() != PackDefinitionStatus.PUBLISHED) {
-			return Offerability.NOT_PUBLISHED;
+			return new Check(Offerability.NOT_PUBLISHED);
 		}
 		Instant now = Instant.now();
 		if ((pack.getSaleStartsAt() != null && now.isBefore(pack.getSaleStartsAt()))
 				|| (pack.getSaleEndsAt() != null && !now.isBefore(pack.getSaleEndsAt()))) {
-			return Offerability.OUTSIDE_SALE_WINDOW;
+			return new Check(Offerability.OUTSIDE_SALE_WINDOW);
 		}
 		if (!brandPolicy.isBrandActive(pack.getBrandId())) {
-			return Offerability.BRAND_INACTIVE;
+			return new Check(Offerability.BRAND_INACTIVE);
 		}
-		var pools = pools(pack);
-		List<PackSlot> packSlots = slots.findByPackDefinitionIdOrderBySlotOrder(pack.getPackDefinitionId());
-		if (packSlots.isEmpty()) {
-			return Offerability.SOLD_OUT;
+		if (!catalog.isSetOnSale(pack.getBrandId(), pack.getCollectionId())) {
+			return new Check(Offerability.TEMPLATE_UNAVAILABLE);
 		}
-		var eligibility = templatePolicy.evaluate(pack.getBrandId(),
-				pools.values().stream().flatMap(List::stream).collect(Collectors.toSet()));
-		if (eligibility.values().stream().anyMatch(result -> result == PackSlotTemplatePolicy.TemplateEligibility.NOT_PUBLISHED
-				|| result == PackSlotTemplatePolicy.TemplateEligibility.NOT_AVAILABLE)) {
-			return Offerability.TEMPLATE_UNAVAILABLE;
+		List<OfferSlot> offered = offerSlots(pack);
+		if (offered.isEmpty()) {
+			return new Check(Offerability.SOLD_OUT);
 		}
-		// a template appears once per pack, so slots never compete for the same one
-		boolean fillable = packSlots.stream().allMatch(slot -> pools.getOrDefault(slot.getPackSlotId(), List.of())
-				.stream().filter(id -> eligibility.get(id) == PackSlotTemplatePolicy.TemplateEligibility.ELIGIBLE)
-				.count() >= slot.getItemCount());
-		return fillable ? Offerability.OFFERABLE : Offerability.SOLD_OUT;
+		List<PackTemplate> frozen = members.findByIdPackDefinitionId(pack.getPackDefinitionId());
+		var ids = frozen.stream().map(PackTemplate::getTemplateId).toList();
+		var published = catalog.stillPublished(pack.getBrandId(), ids);
+		var inStock = catalog.withFreeSerial(published);
+		Map<UUID, List<UUID>> pools = frozen.stream().filter(t -> inStock.contains(t.getTemplateId()))
+				.collect(Collectors.groupingBy(PackTemplate::getRarityId,
+						Collectors.mapping(PackTemplate::getTemplateId, Collectors.toList())));
+		Map<UUID, Integer> demand = new HashMap<>();
+		offered.forEach(slot -> slot.options()
+				.forEach(option -> demand.merge(option.rarityId(), slot.itemCount(), Integer::sum)));
+		boolean fillable = demand.entrySet().stream()
+				.allMatch(e -> pools.getOrDefault(e.getKey(), List.of()).size() >= e.getValue());
+		return fillable ? new Check(Offerability.OFFERABLE, offered, pools) : new Check(Offerability.SOLD_OUT);
 	}
 
-	private Map<UUID, List<UUID>> pools(PackDefinition pack) {
-		return members.findByPackDefinitionId(pack.getPackDefinitionId()).stream()
-				.collect(Collectors.groupingBy(PackSlotTemplate::getPackSlotId,
-						Collectors.mapping(PackSlotTemplate::getTemplateId, Collectors.toList())));
+	private List<OfferSlot> offerSlots(PackDefinition pack) {
+		List<PackSlot> packSlots = slots.findByPackDefinitionIdOrderBySlotOrder(pack.getPackDefinitionId());
+		Map<UUID, List<PackSlotRarity>> options = odds
+				.findByIdPackSlotIdIn(packSlots.stream().map(PackSlot::getPackSlotId).toList()).stream()
+				.collect(Collectors.groupingBy(PackSlotRarity::getPackSlotId));
+		return packSlots.stream()
+				.map(slot -> new OfferSlot(slot.getPackSlotId(), slot.getItemCount(),
+						options.getOrDefault(slot.getPackSlotId(), List.of()).stream()
+								.map(o -> new OfferOption(o.getRarityId(), o.getWeightBp())).toList()))
+				.toList();
 	}
 }

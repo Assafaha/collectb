@@ -57,8 +57,8 @@ class DevSeedCatalogIT {
 	void theDemoSetHasPublishedTemplatesOfEveryRarityWithProvisionedSerials() {
 		UUID demoSet = UUID.fromString("22222222-2222-2222-2222-222222222223");
 		assertThat(jdbc.queryForList("""
-				select rarity || ':' || count(*) from collectible_template
-				where collection_id = ? and publish_status = 'PUBLISHED' group by rarity
+				select r.name || ':' || count(*) from collectible_template t join rarity r using (rarity_id)
+				where collection_id = ? and publish_status = 'PUBLISHED' group by r.name
 				""", String.class, demoSet))
 				.containsExactlyInAnyOrder("Common:22", "Uncommon:16", "Rare:10", "Holo Rare:6", "Ultra Rare:4",
 						"Secret Rare:2");

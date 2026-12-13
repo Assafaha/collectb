@@ -5,10 +5,11 @@
 	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
 		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
 
-	<!-- Pack context (collectb-pack), decisions PK-01 and PK-03. A slot draws a fixed number of cards from its own
-	     explicit pool of templates; rarity is an optional label on the slot. References to other contexts' tables are
-	     foreign keys on UUID columns; Java code never joins across modules. Money is integer minor units plus an ISO
-	     4217 code. VARCHAR + CHECK; keep in sync with com.example.collectb.pack.model. -->
+	<!-- Pack context (collectb-pack), decisions PK-01 and PK-03, the slot model of PK-25. A pack draws all its cards
+	     from one collection; each slot draws a number of cards and gives odds, in basis points, over the brand's
+	     rarities. The templates a published pack can draw are frozen in pack_template. References to other contexts'
+	     tables are foreign keys on UUID columns; Java code never joins across modules. Money is integer minor units plus
+	     an ISO 4217 code. VARCHAR + CHECK; keep in sync with com.example.collectb.pack.model. -->
 
 	<changeSet id="009-01-pack" author="claude">
 		<sql>
@@ -16,6 +17,9 @@
 				pack_definition_id UUID NOT NULL DEFAULT gen_random_uuid() CONSTRAINT pk_pack_definition PRIMARY KEY,
 				brand_id UUID NOT NULL CONSTRAINT fk_pack_definition_brand REFERENCES brand (brand_id) ON DELETE RESTRICT,
 				name VARCHAR(200) NOT NULL,
+				collection_id UUID NOT NULL CONSTRAINT fk_pack_definition_collection
+					REFERENCES collection (collection_id) ON DELETE RESTRICT,
+				card_count INTEGER NOT NULL,
 				price_minor BIGINT NOT NULL,
 				currency VARCHAR(3) NOT NULL,
 				sale_starts_at TIMESTAMPTZ,
@@ -37,6 +41,7 @@
 					('DRAFT', 'READY_FOR_REVIEW', 'CHANGES_REQUESTED', 'APPROVED', 'PUBLISHED', 'RETIRED')),
 				CONSTRAINT ck_pack_definition_name CHECK (length(btrim(name)) > 0),
 				CONSTRAINT ck_pack_definition_price CHECK (price_minor > 0),
+				CONSTRAINT ck_pack_definition_card_count CHECK (card_count > 0),
 				CONSTRAINT ck_pack_definition_currency CHECK (currency ~ '^[A-Z]{3}$'),
 				CONSTRAINT ck_pack_definition_sale_window CHECK (sale_starts_at IS NULL OR sale_ends_at IS NULL
 					OR sale_ends_at > sale_starts_at),
@@ -58,35 +63,40 @@
 				pack_slot_id UUID NOT NULL DEFAULT gen_random_uuid() CONSTRAINT pk_pack_slot PRIMARY KEY,
 				pack_definition_id UUID NOT NULL CONSTRAINT fk_pack_slot_definition
 					REFERENCES pack_definition (pack_definition_id) ON DELETE CASCADE,
-				slot_type VARCHAR(20) NOT NULL DEFAULT 'FIXED_COUNT',
-				rarity VARCHAR(50),
 				item_count INTEGER NOT NULL,
 				slot_order INTEGER NOT NULL,
 				CONSTRAINT uq_pack_slot_order UNIQUE (pack_definition_id, slot_order),
-				-- Target of the composite foreign key below.
-				CONSTRAINT uq_pack_slot_definition UNIQUE (pack_slot_id, pack_definition_id),
-				CONSTRAINT ck_pack_slot_type CHECK (slot_type IN ('FIXED_COUNT')),
 				CONSTRAINT ck_pack_slot_item_count CHECK (item_count > 0),
-				CONSTRAINT ck_pack_slot_order CHECK (slot_order > 0),
-				CONSTRAINT ck_pack_slot_rarity CHECK (rarity IS NULL OR length(btrim(rarity)) > 0)
+				CONSTRAINT ck_pack_slot_order CHECK (slot_order > 0)
 			);
 
-			CREATE TABLE pack_slot_template (
-				pack_slot_template_id UUID NOT NULL DEFAULT gen_random_uuid() CONSTRAINT pk_pack_slot_template PRIMARY KEY,
-				-- Repeated from the slot so one template can be unique across the whole pack.
-				pack_definition_id UUID NOT NULL,
-				pack_slot_id UUID NOT NULL,
-				template_id UUID NOT NULL CONSTRAINT fk_pack_slot_template_template
-					REFERENCES collectible_template (template_id) ON DELETE RESTRICT,
-				CONSTRAINT uq_pack_slot_template_per_pack UNIQUE (pack_definition_id, template_id),
-				CONSTRAINT fk_pack_slot_template_slot FOREIGN KEY (pack_slot_id, pack_definition_id)
-					REFERENCES pack_slot (pack_slot_id, pack_definition_id) ON DELETE CASCADE
+			-- A slot's odds. That a slot's weights add up to 10000 is checked by the service.
+			CREATE TABLE pack_slot_rarity (
+				pack_slot_id UUID NOT NULL CONSTRAINT fk_pack_slot_rarity_slot
+					REFERENCES pack_slot (pack_slot_id) ON DELETE CASCADE,
+				rarity_id UUID NOT NULL CONSTRAINT fk_pack_slot_rarity_rarity
+					REFERENCES rarity (rarity_id) ON DELETE RESTRICT,
+				weight_bp INTEGER NOT NULL,
+				CONSTRAINT pk_pack_slot_rarity PRIMARY KEY (pack_slot_id, rarity_id),
+				CONSTRAINT ck_pack_slot_rarity_weight CHECK (weight_bp BETWEEN 1 AND 10000)
 			);
-			CREATE INDEX ix_pack_slot_template_slot ON pack_slot_template (pack_slot_id);
-			CREATE INDEX ix_pack_slot_template_template ON pack_slot_template (template_id);
+			CREATE INDEX ix_pack_slot_rarity_rarity ON pack_slot_rarity (rarity_id);
+
+			-- What a published pack can draw: written once, at publish.
+			CREATE TABLE pack_template (
+				pack_definition_id UUID NOT NULL CONSTRAINT fk_pack_template_definition
+					REFERENCES pack_definition (pack_definition_id) ON DELETE CASCADE,
+				template_id UUID NOT NULL CONSTRAINT fk_pack_template_template
+					REFERENCES collectible_template (template_id) ON DELETE RESTRICT,
+				rarity_id UUID NOT NULL CONSTRAINT fk_pack_template_rarity
+					REFERENCES rarity (rarity_id) ON DELETE RESTRICT,
+				CONSTRAINT pk_pack_template PRIMARY KEY (pack_definition_id, template_id)
+			);
+			CREATE INDEX ix_pack_template_template ON pack_template (template_id);
 		</sql>
 		<rollback>
-			DROP TABLE pack_slot_template;
+			DROP TABLE pack_template;
+			DROP TABLE pack_slot_rarity;
 			DROP TABLE pack_slot;
 			DROP TABLE pack_definition;
 		</rollback>

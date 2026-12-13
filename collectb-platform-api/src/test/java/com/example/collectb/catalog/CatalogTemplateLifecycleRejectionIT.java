@@ -234,7 +234,7 @@ class CatalogTemplateLifecycleRejectionIT {
 
 	private static String templateBody(String code, String displayName) {
 		return """
-				{"templateCode":"%s","displayName":"%s","rarity":"LEGENDARY","editionSize":1000,
+				{"templateCode":"%s","displayName":"%s","editionSize":1000,
 				 "metadataSchemaVersion":"1.0","metadataUri":"s3://brand-assets/charizard.json",
 				 "metadataHash":"%s","mediaAssetId":null,"traits":{"element":"fire"}}
 				""".formatted(code, displayName, HEX_HASH);

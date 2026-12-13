@@ -363,7 +363,7 @@ class CatalogCollectionLifecycleRejectionIT {
 
 	private static String templateBody(String code) {
 		return """
-				{"templateCode":"%s","displayName":"Charizard Holographic","rarity":"LEGENDARY","editionSize":1000,
+				{"templateCode":"%s","displayName":"Charizard Holographic","editionSize":1000,
 				 "metadataSchemaVersion":"1.0","metadataUri":"s3://brand-assets/charizard.json",
 				 "metadataHash":"%s","mediaAssetId":null,"traits":{"element":"fire"}}
 				""".formatted(code, HEX_HASH);

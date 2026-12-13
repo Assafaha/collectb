@@ -117,7 +117,7 @@ class IssuabilityServiceTest {
 	private void givenTemplate(TemplateStatus templateStatus, CollectionStatus collectionStatus, int editionSize) {
 		Collection collection = new Collection(BRAND, "SET-1", "Set", null, null, null, ACTOR);
 		collection.transition(collectionStatus, null, Instant.now(), null);
-		CollectibleTemplate template = new CollectibleTemplate(null, null, "CHAR-1", "Charizard", "RARE", editionSize,
+		CollectibleTemplate template = new CollectibleTemplate(null, null, "CHAR-1", "Charizard", null, editionSize,
 				"1.0", "ipfs://meta", null, Map.of(), ACTOR);
 		template.transition(templateStatus, null, Instant.now(), null);
 		when(templates.findById(any())).thenReturn(Optional.of(template));

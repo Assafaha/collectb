@@ -1,6 +1,7 @@
 package com.example.collectb.commerce.service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -10,7 +11,7 @@ import java.util.UUID;
 public interface PackInventoryPort {
 
 	/** @throws PackSoldOutException nothing was reserved; the transaction must roll back */
-	UUID hold(UUID packDefinitionId, UUID brandId, List<PackOfferPort.Slot> slots);
+	UUID hold(UUID packDefinitionId, UUID brandId, List<PackOfferPort.Slot> slots, Map<UUID, List<UUID>> pools);
 
 	void release(UUID packId);
 }

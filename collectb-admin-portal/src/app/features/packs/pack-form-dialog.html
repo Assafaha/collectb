@@ -28,31 +28,68 @@
       </label>
     </div>
 
-    <h3 class="catalog-section-title">Slots ({{ packSize() }} cards per pack)</h3>
-    <p class="catalog-help">Each slot draws its cards from its own pool. A template can be in one slot only.</p>
-    @if (store.templatesLoaded() && store.publishedIds().size === 0) {
-      <p class="catalog-field-error">This brand has no published templates yet, so a pack has nothing to draw from.</p>
+    <div class="catalog-form-grid">
+      <label>Collection set
+        <select name="collectionId" [(ngModel)]="form.collectionId">
+          <option value="">Choose a set</option>
+          @for (set of store.sets(); track set.collectionId) {
+            @if (set.published || set.collectionId === form.collectionId) {
+              <option [value]="set.collectionId">{{ set.name }}{{ set.published ? '' : ' (not published)' }}</option>
+            }
+          }
+        </select>
+        @if (submitted && !form.collectionId) { <small class="catalog-field-error">Choose the set to draw from.</small> }
+      </label>
+      <label>Cards per pack
+        <input pInputText type="number" min="1" max="50" step="1" name="cardCount" [(ngModel)]="form.cardCount" />
+        @if (submitted && cardsError(); as message) { <small class="catalog-field-error">{{ message }}</small> }
+      </label>
+    </div>
+
+    <h3 class="catalog-section-title">Slots ({{ packSize() }} of {{ form.cardCount }} cards)</h3>
+    <p class="catalog-help">
+      Each card of a slot gets one of its rarities, by these odds, then a random card of that rarity from the set. A pack
+      never holds the same card twice.
+    </p>
+    @if (store.setsLoaded() && store.rarities().length === 0) {
+      <p class="catalog-field-error">This brand has no rarities yet. Add them on the Rarities page first.</p>
     }
     @for (slot of slots; track slot; let index = $index) {
-      <fieldset class="catalog-form-grid">
+      <fieldset>
         <legend>Slot {{ index + 1 }}</legend>
-        <label>Rarity label
-          <input pInputText [name]="'rarity' + index" [(ngModel)]="slot.rarity" maxlength="50" />
-        </label>
         <label>Cards
           <input pInputText type="number" min="1" step="1" [name]="'itemCount' + index" [(ngModel)]="slot.itemCount" />
         </label>
-        <label class="catalog-wide">Template pool
-          <p-multiselect [name]="'pool' + index" [ngModel]="slot.templateIds"
-            (ngModelChange)="slot.templateIds = $event ?? []" [options]="options(slot)" [group]="true"
-            optionGroupLabel="label" optionGroupChildren="items" optionLabel="label" optionValue="templateId"
-            [filter]="true" appendTo="body" placeholder="Pick templates"
-            [ariaLabel]="'Template pool of slot ' + (index + 1)" />
-          @if (submitted && slotError(slot); as message) { <small class="catalog-field-error">{{ message }}</small> }
-        </label>
-        @if (slots.length > 1) {
-          <p-button type="button" label="Remove slot" severity="secondary" [text]="true" (onClick)="removeSlot(index)" />
+        @for (option of slot.options; track option; let line = $index) {
+          <div class="pack-option">
+            <select [name]="'rarity' + index + '-' + line" [(ngModel)]="option.rarityId"
+              [attr.aria-label]="'Rarity ' + (line + 1) + ' of slot ' + (index + 1)">
+              <option value="">Choose a rarity</option>
+              @for (rarity of store.rarities(); track rarity.rarityId) {
+                <option [value]="rarity.rarityId">{{ rarity.name }}</option>
+              }
+            </select>
+            <input pInputText type="number" min="0.01" max="100" step="0.01" [name]="'percent' + index + '-' + line"
+              [(ngModel)]="option.percent" [attr.aria-label]="'Odds in percent ' + (line + 1) + ' of slot ' + (index + 1)" />
+            <span>%</span>
+            @if (option.rarityId && form.collectionId) {
+              <small class="catalog-help">{{ available(option.rarityId) }} in the set</small>
+            }
+            @if (slot.options.length > 1) {
+              <p-button type="button" icon="pi pi-times" [text]="true" severity="secondary"
+                [ariaLabel]="'Remove rarity ' + (line + 1) + ' of slot ' + (index + 1)"
+                (onClick)="removeOption(slot, line)" />
+            }
+          </div>
         }
+        @if (submitted && slotError(slot); as message) { <small class="catalog-field-error">{{ message }}</small> }
+        <div>
+          <p-button type="button" label="Add rarity" icon="pi pi-plus" [text]="true"
+            [disabled]="slot.options.length >= 10" (onClick)="addOption(slot)" />
+          @if (slots.length > 1) {
+            <p-button type="button" label="Remove slot" severity="secondary" [text]="true" (onClick)="removeSlot(index)" />
+          }
+        </div>
       </fieldset>
     }
     <div>

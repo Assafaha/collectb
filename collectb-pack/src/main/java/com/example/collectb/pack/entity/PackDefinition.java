@@ -19,8 +19,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 /**
- * A brand's definition of a pack that can be sold: price, sale window and review state. Its slots and their
- * template pools are separate rows referring to it by id. References to other contexts are plain ids.
+ * A brand's definition of a pack that can be sold: the set it draws from, price, sale window and review state. Its
+ * slots, their odds and the frozen templates are separate rows referring to it by id. References to other contexts are plain ids.
  */
 @Entity
 @Table(name = "pack_definition")
@@ -39,6 +39,14 @@ public class PackDefinition {
 
 	@Column(name = "name", nullable = false)
 	private String name;
+
+	/** The set every card of the pack is drawn from. */
+	@Column(name = "collection_id", nullable = false)
+	private UUID collectionId;
+
+	/** Cards in one pack. */
+	@Column(name = "card_count", nullable = false)
+	private int cardCount;
 
 	/** In the currency's minor unit (cents for USD). Never a floating-point amount. */
 	@Column(name = "price_minor", nullable = false)
@@ -99,16 +107,25 @@ public class PackDefinition {
 
 	/** A new draft. A null sale bound means that side of the window is open. */
 	public static PackDefinition draft(UUID brandId, String name, long priceMinor, String currency,
-			Instant saleStartsAt, Instant saleEndsAt, UUID actorUserId) {
+			Instant saleStartsAt, Instant saleEndsAt, UUID collectionId, int cardCount, UUID actorUserId) {
 		Objects.requireNonNull(brandId, "brandId");
 		Objects.requireNonNull(actorUserId, "actorUserId");
 		PackDefinition pack = new PackDefinition();
 		pack.brandId = brandId;
 		pack.apply(name, priceMinor, currency, saleStartsAt, saleEndsAt);
+		pack.drawsFrom(collectionId, cardCount);
 		pack.status = PackDefinitionStatus.DRAFT;
 		pack.createdByUserId = actorUserId;
 		pack.updatedByUserId = actorUserId;
 		return pack;
+	}
+
+	private void drawsFrom(UUID collection, int cards) {
+		if (collection == null || cards < 1) {
+			throw new IllegalArgumentException("a pack needs a collection set and at least one card");
+		}
+		collectionId = collection;
+		cardCount = cards;
 	}
 
 	private void apply(String name, long priceMinor, String currency, Instant saleStartsAt, Instant saleEndsAt) {
@@ -137,9 +154,10 @@ public class PackDefinition {
 	 * version also advances when only the slots changed.
 	 */
 	public void revise(String name, long priceMinor, String currency, Instant saleStartsAt, Instant saleEndsAt,
-			UUID actorUserId) {
+			UUID collectionId, int cardCount, UUID actorUserId) {
 		requireStatus(PackDefinitionStatus.DRAFT, PackDefinitionStatus.CHANGES_REQUESTED);
 		apply(name, priceMinor, currency, saleStartsAt, saleEndsAt);
+		drawsFrom(collectionId, cardCount);
 		updatedByUserId = Objects.requireNonNull(actorUserId, "actorUserId");
 		updatedAt = Instant.now();
 	}
@@ -218,6 +236,14 @@ public class PackDefinition {
 
 	public String getName() {
 		return name;
+	}
+
+	public UUID getCollectionId() {
+		return collectionId;
+	}
+
+	public int getCardCount() {
+		return cardCount;
 	}
 
 	public long getPriceMinor() {

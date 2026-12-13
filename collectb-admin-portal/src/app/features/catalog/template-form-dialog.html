@@ -26,7 +26,12 @@
     } @else {
       <div class="catalog-form-grid">
         <label>Rarity
-          <input pInputText name="rarity" [(ngModel)]="form.rarity" maxlength="50" />
+          <select name="rarityId" [(ngModel)]="form.rarityId">
+            <option value="">No rarity (never drawn into packs)</option>
+            @for (rarity of store.rarities(); track rarity.rarityId) {
+              <option [value]="rarity.rarityId">{{ rarity.name }}</option>
+            }
+          </select>
         </label>
         <label>Edition size
           <input pInputText type="number" name="editionSize" [(ngModel)]="form.editionSize" #editionSize="ngModel"
