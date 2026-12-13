@@ -1,0 +1,16 @@
+package com.example.collectb.commerce.service;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Reserving and giving back a pack's contents, implemented in the Platform API over the ADC module. Commerce only ever
+ * learns the pack id: contents stay hidden. Both run in the caller's transaction.
+ */
+public interface PackInventoryPort {
+
+	/** @throws PackSoldOutException nothing was reserved; the transaction must roll back */
+	UUID hold(UUID packDefinitionId, UUID brandId, List<PackOfferPort.Slot> slots);
+
+	void release(UUID packId);
+}
