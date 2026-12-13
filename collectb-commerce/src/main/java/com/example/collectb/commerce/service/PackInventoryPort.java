@@ -10,8 +10,13 @@ import java.util.UUID;
  */
 public interface PackInventoryPort {
 
-	/** @throws PackSoldOutException nothing was reserved; the transaction must roll back */
-	UUID hold(UUID packDefinitionId, UUID brandId, List<PackOfferPort.Slot> slots, Map<UUID, List<UUID>> pools);
+	/**
+	 * The pack is sealed to this order and buyer.
+	 *
+	 * @throws PackSoldOutException nothing was reserved; the transaction must roll back
+	 */
+	UUID hold(UUID orderId, UUID buyerCollectorId, UUID packDefinitionId, UUID brandId, List<PackOfferPort.Slot> slots,
+			Map<UUID, List<UUID>> pools);
 
 	void release(UUID packId);
 }

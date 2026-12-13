@@ -191,7 +191,11 @@ public final class PackFixtures {
 					+ "ON c.collection_id = t.collection_id WHERE c.brand_id = ?";
 			jdbc.update("DELETE FROM edition_serial WHERE template_id IN (" + templates + ")", brandId);
 			jdbc.update("DELETE FROM edition_counter WHERE template_id IN (" + templates + ")", brandId);
-			jdbc.update("DELETE FROM pack WHERE brand_id = ?", brandId);
+			// the records are write-once, so the test removes them the way only a table owner could
+			String packs = "SELECT pack_id FROM pack WHERE brand_id = '" + brandId + "'";
+			PackRecordForger.run(jdbc, "DELETE FROM pack_draw WHERE pack_id IN (" + packs + ")",
+					"DELETE FROM pack_slot_item WHERE pack_id IN (" + packs + ")",
+					"DELETE FROM pack WHERE brand_id = '" + brandId + "'");
 			jdbc.update("DELETE FROM pack_definition WHERE brand_id = ?", brandId);
 			jdbc.update("DELETE FROM collectible_template WHERE template_id IN (" + templates + ")", brandId);
 			jdbc.update("DELETE FROM collection WHERE brand_id = ?", brandId);

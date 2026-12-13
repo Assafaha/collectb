@@ -97,8 +97,10 @@ public class CheckoutHoldService {
 		}
 		PackOfferPort.Offer offer = offers.lockOffer(packDefinitionId);
 		CheckoutTermsPort.Terms agreed = terms.termsAt(offer.brandId(), now);
-		UUID packId = inventory.hold(packDefinitionId, offer.brandId(), offer.slots(), offer.pools());
-		PurchaseOrder order = orders.saveAndFlush(new PurchaseOrder(buyerCollectorId, key, packDefinitionId,
+		UUID orderId = UUID.randomUUID();
+		UUID packId = inventory.hold(orderId, buyerCollectorId, packDefinitionId, offer.brandId(), offer.slots(),
+				offer.pools());
+		PurchaseOrder order = orders.saveAndFlush(new PurchaseOrder(orderId, buyerCollectorId, key, packDefinitionId,
 				offer.brandId(), packId, offer.priceMinor(), offer.currency(), agreed.termsId(),
 				agreed.platformFeeBps(), now, now.plus(agreed.holdMinutes(), ChronoUnit.MINUTES)));
 		log.info("Held pack orderId={} packDefinitionId={} expiresAt={}", order.getOrderId(), packDefinitionId,

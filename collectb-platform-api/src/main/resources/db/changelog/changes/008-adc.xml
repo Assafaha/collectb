@@ -111,7 +111,7 @@
 				CONSTRAINT ck_pack_status CHECK (pack_status IN ('HELD', 'RELEASED', 'SEALED', 'OPENED', 'VOIDED'))
 			);
 			CREATE TABLE pack_slot_item (
-				pack_id UUID NOT NULL CONSTRAINT fk_pack_slot_item_pack REFERENCES pack (pack_id) ON DELETE CASCADE,
+				pack_id UUID NOT NULL CONSTRAINT fk_pack_slot_item_pack REFERENCES pack (pack_id) ON DELETE RESTRICT,
 				position INTEGER NOT NULL,
 				pack_slot_id UUID NOT NULL,
 				template_id UUID NOT NULL CONSTRAINT fk_pack_slot_item_template
@@ -128,20 +128,53 @@
 				-- TEXT, not jsonb: the digest is over exactly these characters.
 				input TEXT NOT NULL,
 				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-				CONSTRAINT ck_pack_draw_input_digest CHECK (octet_length(input_digest) = 32)
+				CONSTRAINT ck_pack_draw_input_digest CHECK (octet_length(input_digest) = 32),
+				-- a row under a digest that is not its own would block every hold with that input
+				CONSTRAINT ck_pack_draw_input_content CHECK (input_digest = sha256(convert_to(input, 'UTF8')))
 			);
 
 			CREATE TABLE pack_draw (
 				pack_id UUID NOT NULL CONSTRAINT pk_pack_draw PRIMARY KEY
-					CONSTRAINT fk_pack_draw_pack REFERENCES pack (pack_id) ON DELETE CASCADE,
+					CONSTRAINT fk_pack_draw_pack REFERENCES pack (pack_id) ON DELETE RESTRICT,
 				algorithm VARCHAR(60) NOT NULL,
 				seed BYTEA NOT NULL,
 				input_digest BYTEA NOT NULL CONSTRAINT fk_pack_draw_input
 					REFERENCES pack_draw_input (input_digest),
 				skipped JSONB NOT NULL,
+				-- HMAC over the pack, this record and the items, under a key that is not in the database (PK-23).
+				mac_key_id VARCHAR(32) NOT NULL,
+				mac BYTEA NOT NULL,
 				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-				CONSTRAINT ck_pack_draw_seed CHECK (octet_length(seed) = 32)
+				CONSTRAINT ck_pack_draw_seed CHECK (octet_length(seed) = 32),
+				CONSTRAINT ck_pack_draw_mac CHECK (octet_length(mac) = 32)
 			);
+		</sql>
+	</changeSet>
+
+	<!-- The draw record and the items are written once (PK-23). This stops ordinary UPDATE, DELETE and TRUNCATE. It
+	     does not stop whoever owns the tables and can switch triggers off, which today includes the application's own
+	     database user; the keyed seal on pack_draw is what detects that. -->
+	<changeSet id="008-03-pack-record-immutable" author="claude">
+		<sql splitStatements="false">
+			CREATE FUNCTION refuse_pack_record_change() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN
+				RAISE EXCEPTION '% on % is not allowed: the pack draw record is written once', TG_OP, TG_TABLE_NAME
+					USING ERRCODE = 'integrity_constraint_violation';
+			END $$;
+		</sql>
+		<sql>
+			CREATE TRIGGER trg_pack_draw_immutable BEFORE UPDATE OR DELETE ON pack_draw
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_draw_no_truncate BEFORE TRUNCATE ON pack_draw
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_draw_input_immutable BEFORE UPDATE OR DELETE ON pack_draw_input
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_draw_input_no_truncate BEFORE TRUNCATE ON pack_draw_input
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_slot_item_immutable BEFORE UPDATE OR DELETE ON pack_slot_item
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_slot_item_no_truncate BEFORE TRUNCATE ON pack_slot_item
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
 		</sql>
 	</changeSet>
 

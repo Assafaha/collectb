@@ -956,3 +956,20 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Owner asked for a light and dark view. Both portals follow the operating system until the user picks, then remember it per browser. Admin: `ThemeService` toggles `.p-dark` (PrimeNG follows), colours are CSS variables, AG Grid reads them. Collector: tokens use `light-dark()`; the pack-opening prototype stays dark.
 - Verified: 85 admin and 65 collector tests, both production builds; the collector pages viewed in a browser. The signed-in admin screens were not viewed.
 - Review fixes: light-mode buttons and messages use darker shades (`core/theme-preset.ts`; dark unchanged), and the production build no longer inlines critical CSS, which had dropped the dark palette from the first paint.
+
+## 2026-12-13 - Tamper-evident pack draw record (PK-23)
+
+- A pack's items and draw record are now sealed at hold time with HMAC-SHA256 under a key outside the database, checked by `SealedPackReader` (the only way PK-31 may read contents); triggers make the three record tables write-once. The owner chose this over an external append-only store.
+- Production must supply the key; development generates one in `~/.collectb`. Local databases must be recreated (changelog edited in place). Still open: the frozen template list and odds before a hold, and a non-owner database role in production.
+- Review fixes: the seal also covers the order and buyer (a genuine pack cannot be moved onto another order), a draw input must match its own digest, and a key file together with real keys stops startup. Verified: full backend suite, 363 tests, 0 failures, 1 skipped.
+
+## 2026-12-13 - Transactional outbox (E-01)
+
+- New shared module `collectb-outbox`: the `outbox_event` table and an `OutboxWriter` that only works inside the caller's transaction; requests now get a server-made correlation id. A module of its own, so producers (PK-31 first) need no adapter each.
+- No producers or publisher yet; E-02 adds delivery and the 30-day purge.
+- Verified: full backend suite, 373 tests before the review fixes, 0 failures, 1 skipped; then the outbox and filter tests with them.
+
+## 2026-12-13 - Browse-only packs page (PK-53)
+
+- The owner asked for packs in the collector portal before purchase exists: a public read-only list and a `/packs` page with price, size and odds; no stock, no contents, no buying.
+- Public like the catalog (chosen by Claude), cached 30 seconds to bound anonymous load.

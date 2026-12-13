@@ -85,7 +85,7 @@ class PackDrawRecordIT {
 		Set<UUID> everSkipped = new HashSet<>();
 
 		for (int round = 0; round < 15; round++) {
-			UUID packId = tx.execute(status -> packs.hold(definition, brandId, slots, Map.of(common, pool)));
+			UUID packId = tx.execute(status -> packs.hold(UUID.randomUUID(), UUID.randomUUID(), definition, brandId, slots, Map.of(common, pool)));
 
 			Map<String, Object> record = jdbc.queryForMap("""
 					SELECT d.algorithm, d.seed, d.input_digest, d.skipped::text AS skipped, i.input
