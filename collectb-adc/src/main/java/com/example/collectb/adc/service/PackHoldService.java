@@ -1,5 +1,6 @@
 package com.example.collectb.adc.service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.UUID;
@@ -10,6 +11,8 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Reserves the contents of a pack and gives them back (decisions PK-03, PK-04). Internal, with no authorization of its
@@ -24,10 +27,12 @@ public class PackHoldService {
 
 	private final EditionAllocationService editions;
 	private final PackDraw draw;
+	private final JsonMapper json;
 
-	public PackHoldService(EditionAllocationService editions, PackDraw draw) {
+	public PackHoldService(EditionAllocationService editions, PackDraw draw, JsonMapper json) {
 		this.editions = editions;
 		this.draw = draw;
+		this.json = json;
 	}
 
 	/**
@@ -44,26 +49,21 @@ public class PackHoldService {
 				VALUES (:p, :d, :b, 'HELD')
 				""").setParameter("p", packId).setParameter("d", packDefinitionId).setParameter("b", brandId)
 				.executeUpdate();
-		List<List<UUID>> candidates = draw.rank(slots).candidates();
+		PackDraw.Ranking ranking = draw.rank(slots);
+		List<UUID> skipped = new ArrayList<>();
+		List<PackSelection.Pick> picks = PackSelection.select(slots, ranking.candidates(), templateId -> {
+			OptionalLong serial = editions.tryClaim(templateId);
+			if (serial.isEmpty()) {
+				skipped.add(templateId);
+			}
+			return serial;
+		});
 		int position = 1;
-		for (int i = 0; i < slots.size(); i++) {
-			PackDraw.DrawSlot slot = slots.get(i);
-			int taken = 0;
-			for (UUID templateId : candidates.get(i)) {
-				if (taken == slot.count()) {
-					break;
-				}
-				OptionalLong serial = editions.tryClaim(templateId);
-				if (serial.isPresent()) {
-					editions.reserveForPack(templateId, serial.getAsLong(), packId);
-					addItem(packId, position++, slot.packSlotId(), templateId, serial.getAsLong());
-					taken++;
-				}
-			}
-			if (taken < slot.count()) {
-				throw new PackSlotUnfillableException();
-			}
+		for (PackSelection.Pick pick : picks) {
+			editions.reserveForPack(pick.templateId(), pick.serial(), packId);
+			addItem(packId, position++, pick.packSlotId(), pick.templateId(), pick.serial());
 		}
+		recordDraw(packId, ranking, slots, skipped);
 		return packId;
 	}
 
@@ -83,6 +83,19 @@ public class PackHoldService {
 			return;
 		}
 		editions.releasePack(packId);
+	}
+
+	/**
+	 * What is needed to reproduce the draw in a dispute: with the items, it reveals the pack's contents. Written once;
+	 * nothing in the application reads it (PK-04 leaves that to an audited break-glass role, not built yet).
+	 */
+	private void recordDraw(UUID packId, PackDraw.Ranking ranking, List<PackDraw.DrawSlot> slots, List<UUID> skipped) {
+		em.createNativeQuery("""
+				INSERT INTO pack_draw (pack_id, algorithm, seed, input, skipped)
+				VALUES (:p, :a, :s, CAST(:i AS jsonb), CAST(:k AS jsonb))
+				""").setParameter("p", packId).setParameter("a", ranking.algorithm()).setParameter("s", ranking.seed())
+				.setParameter("i", json.writeValueAsString(slots))
+				.setParameter("k", json.writeValueAsString(skipped)).executeUpdate();
 	}
 
 	private void addItem(UUID packId, int position, UUID slotId, UUID templateId, long serial) {

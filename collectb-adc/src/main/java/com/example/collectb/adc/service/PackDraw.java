@@ -14,6 +14,12 @@ public interface PackDraw {
 
 	/** `candidates` has one full ordering of the pool per slot, in the order of the slots given. */
 	record Ranking(String algorithm, byte[] seed, List<List<UUID>> candidates) {
+
+		/** Redacted: the seed and the order give away the pack's contents. */
+		@Override
+		public String toString() {
+			return "Ranking[algorithm=" + algorithm + "]";
+		}
 	}
 
 	Ranking rank(List<DrawSlot> slots);

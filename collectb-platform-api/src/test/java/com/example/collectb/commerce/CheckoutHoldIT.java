@@ -16,6 +16,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -338,15 +339,22 @@ class CheckoutHoldIT {
 		UUID first = template(1);
 		UUID second = template(1);
 		UUID definition = pack(new Slot(1, first, second));
-		// the placeholder draw prefers the smaller id, so lock that one
-		UUID preferred = first.toString().compareTo(second.toString()) < 0 ? first : second;
-		UUID fallback = preferred.equals(first) ? second : first;
-		UUID buyer = buyer();
+		boolean skippedTheLocked = false;
 
-		whileSerialsAreLocked(preferred, () -> hold(buyer, definition));
+		// the draw is random: repeat until it has ranked the locked template first, so the fallback really ran
+		for (int round = 0; round < 40 && !skippedTheLocked; round++) {
+			UUID buyer = buyer();
+			AtomicReference<HoldOrder> held = new AtomicReference<>();
+			whileSerialsAreLocked(first, () -> held.set(hold(buyer, definition)));
 
-		assertThat(free(fallback)).isZero();
-		assertThat(free(preferred)).isEqualTo(1);
+			assertThat(free(second)).isZero();
+			assertThat(free(first)).isEqualTo(1);
+			skippedTheLocked = jdbc.queryForObject("SELECT skipped::text FROM pack_draw WHERE pack_id = ?",
+					String.class, held.get().packId()).contains(first.toString());
+			holds.cancel(held.get().orderId(), buyer);
+		}
+
+		assertThat(skippedTheLocked).isTrue();
 	}
 
 	@Test

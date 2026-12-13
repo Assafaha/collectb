@@ -121,6 +121,17 @@
 				CONSTRAINT uq_pack_slot_item_template UNIQUE (pack_id, template_id),
 				CONSTRAINT ck_pack_slot_item_serial CHECK (serial > 0)
 			);
+			-- How the contents were drawn (PK-22): with the items, enough to reproduce the draw. Never exposed while sealed.
+			CREATE TABLE pack_draw (
+				pack_id UUID NOT NULL CONSTRAINT pk_pack_draw PRIMARY KEY
+					CONSTRAINT fk_pack_draw_pack REFERENCES pack (pack_id) ON DELETE CASCADE,
+				algorithm VARCHAR(60) NOT NULL,
+				seed BYTEA NOT NULL,
+				input JSONB NOT NULL,
+				skipped JSONB NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT ck_pack_draw_seed CHECK (octet_length(seed) = 32)
+			);
 		</sql>
 	</changeSet>
 
