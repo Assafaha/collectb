@@ -73,7 +73,8 @@
     padding: var(--space-3) 0;
   }
 
-  .signOut {
+  /* after the navigation on wide screens: appearance, then sign out */
+  .inner > button {
     order: 1;
   }
 

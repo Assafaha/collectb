@@ -1,8 +1,17 @@
 <!doctype html>
-<html lang="en" class="p-dark">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>Collectb Admin Portal</title>
+  <!-- the appearance is set before the first paint; ThemeService takes over once the app runs -->
+  <script>
+    (function () {
+      var stored = null;
+      try { stored = localStorage.getItem('cb-theme'); } catch (e) {}
+      var dark = stored ? stored === 'dark' : !matchMedia('(prefers-color-scheme: light)').matches;
+      document.documentElement.classList.toggle('p-dark', dark);
+    })();
+  </script>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/x-icon" href="favicon.ico">

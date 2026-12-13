@@ -945,3 +945,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Draw algorithm `hmac-sha256-weighted-v2`; the draw input is stored once by hash (`pack_draw_input`). v1 and the old pool tables are gone (pre-release, no migration). Changelogs 008 and 009 edited in place.
 - Verified: full backend suite, portal tests and production build, a draw reference vector computed independently. Not clicked through in a running app.
 - Reviews: nothing above minor or low. Fixed: rarity names frozen during review, database error text no longer returned by Catalog, published packs count only still-published cards, reorder waits for the reload, the draw input is stored as the exact hashed text. 348 backend tests (1 skipped), 82 portal tests.
+
+## 2026-12-13 - Light and dark appearance in both portals (UI-02)
+
+- Owner asked for a light and dark view. Both portals follow the operating system until the user picks, then remember it per browser. Admin: `ThemeService` toggles `.p-dark` (PrimeNG follows), colours are CSS variables, AG Grid reads them. Collector: tokens use `light-dark()`; the pack-opening prototype stays dark.
+- Verified: 85 admin and 65 collector tests, both production builds; the collector pages viewed in a browser. The signed-in admin screens were not viewed.
+- Review fixes: light-mode buttons and messages use darker shades (`core/theme-preset.ts`; dark unchanged), and the production build no longer inlines critical CSS, which had dropped the dark palette from the first paint.

@@ -13,7 +13,7 @@ import {
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
-import { registerAgGridDarkTheme } from '../../core/ag-grid-theme';
+import { registerAgGridTheme } from '../../core/ag-grid-theme';
 import { defaultColDef } from '../../core/grid-defaults';
 import { CatalogCollection } from '../../core/models';
 import { collectionActions } from './catalog-actions';
@@ -21,7 +21,7 @@ import { RowActionsCell, lifecycleStatusRenderer } from './catalog-grid-cells';
 import { CatalogStore } from './catalog-store';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-registerAgGridDarkTheme();
+registerAgGridTheme();
 
 export const STATUS_FILTER_OPTIONS = [
   { label: 'All statuses', value: null },

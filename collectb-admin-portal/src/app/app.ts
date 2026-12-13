@@ -1,7 +1,8 @@
-import { Component, HostListener, signal } from '@angular/core';
+import { Component, HostListener, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth.service';
 import { CurrentUserService } from './core/current-user.service';
+import { ThemeService } from './core/theme.service';
 
 @Component({
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
@@ -11,6 +12,7 @@ import { CurrentUserService } from './core/current-user.service';
 })
 export class App {
   readonly profileOpen = signal(false);
+  protected readonly theme = inject(ThemeService);
 
   constructor(
     protected readonly authService: AuthService,

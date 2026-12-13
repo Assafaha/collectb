@@ -20,10 +20,10 @@ interface BrandRoleActionsParams extends ICellRendererParams<BrandUserRow> {
   styles: [`
     :host { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.25rem 0; }
     button {
-      background: transparent; color: #f87171; border: 1px solid #f8717155;
+      background: transparent; color: var(--cb-danger-text); border: 1px solid color-mix(in srgb, var(--cb-danger-text) 33%, transparent);
       border-radius: 6px; padding: 0.25rem 0.65rem; cursor: pointer;
     }
-    button:hover { background: #ef44441f; border-color: #ef4444; }
+    button:hover { background: var(--cb-danger-soft); border-color: var(--cb-danger); }
   `],
 })
 export class BrandRoleActionsCellRenderer implements ICellRendererAngularComp {

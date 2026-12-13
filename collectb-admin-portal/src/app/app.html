@@ -49,6 +49,12 @@
       <header class="topbar">
         <div class="topbar-spacer"></div>
         <div class="topbar-actions">
+          <button type="button" class="profile-btn" (click)="theme.toggle()"
+            [title]="theme.appearance() === 'dark' ? 'Switch to light' : 'Switch to dark'"
+            [attr.aria-label]="theme.appearance() === 'dark' ? 'Switch to light' : 'Switch to dark'">
+            <i class="pi" [class.pi-sun]="theme.appearance() === 'dark'" [class.pi-moon]="theme.appearance() === 'light'"
+              aria-hidden="true"></i>
+          </button>
           <div class="profile">
             <button type="button" class="profile-btn" (click)="toggleProfile()" title="My profile" aria-label="My profile">
               <i class="pi pi-user"></i>
