@@ -249,6 +249,8 @@ For sealed packs the per-ADC salt of PK-04 applies to `issuanceHash`, and A-10 a
 
 Sealed-pack contents stay hidden from every audience (PK-04).
 
+**Outbox (E-01, built).** `collectb-outbox` owns `outbox_event` and `OutboxWriter.append(type, aggregateId, payload)`, which only runs inside the caller's transaction, so an event exists exactly when its change does. An event type is a dotted name plus an integer version; a removed, renamed or re-meant field needs a new version. Every request gets a server-made correlation id (`X-Correlation-Id`, client values ignored). Events are thin (ids and states), at most 8 KiB, and never carry secrets, payment or personal data, or anything about what a sealed pack holds; each producer pins its event's fields with a test. Nothing produces events yet (PK-31 will be first). Left to E-02: the poller, idempotent consumers, a maximum number of attempts, what to do with unknown versions, and the 30-day purge.
+
 ### Decision PK-24 (2026-12-13): packs are a set, a card count and rarity odds
 
 **Decided by the owner in chat.** Picking templates one by one does not scale to sets with hundreds per rarity, so a pack is defined in general terms and drawn when a collector buys it: it takes all its cards from **one collection set**, has a card count, and each slot says which rarities it can give, **with odds**. Every brand has its own rarity list. This replaces the slot model of PK-01 (explicit template pools).
