@@ -2,10 +2,10 @@ import { Component } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter, withRouterConfig } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { inject } from '@angular/core';
-import { routes } from '../../app.routes';
+import { provideAppRouter, routes } from '../../app.routes';
 import { BrandShell } from './brand-shell';
 
 /** Stands in for a section, showing the brand id it receives from its parent route. */
@@ -22,16 +22,13 @@ describe('BrandShell', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter(
-          [
-            {
-              path: 'brands/:brandId',
-              component: BrandShell,
-              children: sections.map((section) => ({ path: section.path, component: Section })),
-            },
-          ],
-          withRouterConfig({ paramsInheritanceStrategy: 'always' }),
-        ),
+        provideAppRouter([
+          {
+            path: 'brands/:brandId',
+            component: BrandShell,
+            children: sections.map((section) => ({ path: section.path, component: Section })),
+          },
+        ]),
       ],
     });
     const harness = await RouterTestingHarness.create(url);
