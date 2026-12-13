@@ -133,6 +133,19 @@
 				expires_at TIMESTAMPTZ NOT NULL,
 				created_at TIMESTAMPTZ NOT NULL,
 				updated_at TIMESTAMPTZ NOT NULL,
+				-- Payment and fill (PK-31). Once capture has been asked for, money may move: the hold is then only
+				-- released when the provider says definitively that the payment failed.
+				transaction_id UUID CONSTRAINT fk_purchase_order_transaction
+					REFERENCES transaction (transaction_id) ON DELETE RESTRICT,
+				capture_requested_at TIMESTAMPTZ,
+				paid_at TIMESTAMPTZ,
+				fill_attempts INTEGER NOT NULL DEFAULT 0,
+				fill_blocked_reason VARCHAR(40),
+				last_recovery_at TIMESTAMPTZ,
+				CONSTRAINT uq_purchase_order_transaction UNIQUE (transaction_id),
+				CONSTRAINT ck_purchase_order_capture CHECK (capture_requested_at IS NULL
+					OR (transaction_id IS NOT NULL AND status NOT IN ('HELD', 'EXPIRED', 'CANCELLED'))),
+				CONSTRAINT ck_purchase_order_fill_attempts CHECK (fill_attempts >= 0),
 				CONSTRAINT uq_purchase_order_key UNIQUE (buyer_collector_id, idempotency_key),
 				CONSTRAINT uq_purchase_order_pack UNIQUE (pack_id),
 				CONSTRAINT fk_purchase_order_definition FOREIGN KEY (pack_definition_id, brand_id)
@@ -148,6 +161,7 @@
 			);
 			CREATE INDEX ix_purchase_order_open ON purchase_order (expires_at)
 				WHERE status IN ('HELD', 'PAYMENT_PENDING');
+			CREATE INDEX ix_purchase_order_paid ON purchase_order (updated_at) WHERE status = 'PAID';
 		</sql>
 	</changeSet>
 </databaseChangeLog>

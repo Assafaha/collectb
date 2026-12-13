@@ -114,6 +114,9 @@ public class CheckoutHoldService {
 		PurchaseOrder order = orders.lockById(orderId)
 				.filter(found -> found.getBuyerCollectorId().equals(buyerCollectorId))
 				.orElseThrow(() -> new OrderNotFoundException(orderId));
+		if (order.getStatus().isOpen() && order.getCaptureRequestedAt() != null) {
+			throw new OrderNotCancellableException(orderId);
+		}
 		return release(order, OrderStatus.CANCELLED);
 	}
 
@@ -124,12 +127,20 @@ public class CheckoutHoldService {
 		return release(order, OrderStatus.FAILED);
 	}
 
+	/** The hold ran out before payment could be taken. */
+	@Transactional
+	public HoldOrder expire(UUID orderId) {
+		PurchaseOrder order = orders.lockById(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+		return release(order, OrderStatus.EXPIRED);
+	}
+
 	/** Releases holds that ran out, each in its own transaction so one bad order does not stop the rest. */
 	public void releaseExpired(Instant now) {
 		for (UUID orderId : orders.findExpiredIds(now, Limit.of(SWEEP_BATCH))) {
 			try {
 				transactions.executeWithoutResult(status -> orders.lockByIdIfFree(orderId)
-						.filter(order -> order.getStatus().isOpen() && !order.getExpiresAt().isAfter(now))
+						.filter(order -> order.getStatus().isOpen() && order.getCaptureRequestedAt() == null
+								&& !order.getExpiresAt().isAfter(now))
 						.ifPresent(order -> release(order, OrderStatus.EXPIRED)));
 			}
 			catch (RuntimeException ex) {

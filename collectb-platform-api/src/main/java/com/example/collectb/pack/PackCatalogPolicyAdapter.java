@@ -35,6 +35,11 @@ public class PackCatalogPolicyAdapter implements PackCatalogPolicy {
 	}
 
 	@Override
+	public boolean isSetReleased(UUID brandId, UUID collectionId) {
+		return sets.isReleasedCollection(brandId, collectionId);
+	}
+
+	@Override
 	public Map<UUID, String> rarities(UUID brandId) {
 		return sets.rarityNames(brandId);
 	}

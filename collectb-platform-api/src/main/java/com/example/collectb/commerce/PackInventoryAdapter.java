@@ -1,5 +1,9 @@
 package com.example.collectb.commerce;
 
+import com.example.collectb.adc.service.PackFillException;
+import com.example.collectb.adc.service.PackFillService;
+import com.example.collectb.adc.service.PackIntegrityException;
+import com.example.collectb.commerce.service.PackFillRejectedException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,9 +21,11 @@ import com.example.collectb.commerce.service.PackSoldOutException;
 public class PackInventoryAdapter implements PackInventoryPort {
 
 	private final PackHoldService packs;
+	private final PackFillService fills;
 
-	public PackInventoryAdapter(PackHoldService packs) {
+	public PackInventoryAdapter(PackHoldService packs, PackFillService fills) {
 		this.packs = packs;
+		this.fills = fills;
 	}
 
 	@Override
@@ -39,5 +45,20 @@ public class PackInventoryAdapter implements PackInventoryPort {
 	@Override
 	public void release(UUID packId) {
 		packs.release(packId);
+	}
+
+	@Override
+	public void fill(UUID packId, UUID orderId, UUID buyerCollectorId) {
+		try {
+			fills.fill(packId, orderId, buyerCollectorId);
+		}
+		catch (PackIntegrityException ex) {
+			// a missing key can be put back; everything else needs a person
+			throw new PackFillRejectedException(ex.reason().name(),
+					ex.reason() != PackIntegrityException.Reason.UNKNOWN_KEY, ex);
+		}
+		catch (PackFillException ex) {
+			throw new PackFillRejectedException(ex.reason().name(), true, ex);
+		}
 	}
 }

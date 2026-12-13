@@ -14,6 +14,9 @@ import jakarta.persistence.LockModeType;
 
 public interface PaymentAttemptRepository extends JpaRepository<PaymentAttempt, UUID> {
 
+	/** One attempt per transaction. */
+	Optional<PaymentAttempt> findByTransactionId(UUID transactionId);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select a from PaymentAttempt a where a.attemptId = :id")
 	Optional<PaymentAttempt> lockById(@Param("id") UUID id);

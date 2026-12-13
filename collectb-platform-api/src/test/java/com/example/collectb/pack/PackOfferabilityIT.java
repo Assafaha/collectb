@@ -110,6 +110,20 @@ class PackOfferabilityIT {
 	}
 
 	@Test
+	void aSetNotYetReleasedCannotBeSold() {
+		UUID packId = published(new Slot(1, template(3)));
+		jdbc.update("UPDATE collection SET release_start_at = now() + interval '1 day' WHERE collection_id = ?",
+				collectionId);
+
+		assertThat(offers.evaluate(packId)).isEqualTo(PackOfferabilityService.Offerability.OUTSIDE_SALE_WINDOW);
+		assertThat(offers.listOfferable()).doesNotContain(packId);
+
+		jdbc.update("UPDATE collection SET release_start_at = now() - interval '1 minute' WHERE collection_id = ?",
+				collectionId);
+		assertThat(offers.evaluate(packId)).isEqualTo(OFFERABLE);
+	}
+
+	@Test
 	void oneExhaustedSlotPoolHidesTheWholePack() {
 		UUID sold = template(1);
 		UUID packId = published(new Slot(1, template(3)), new Slot(1, sold));

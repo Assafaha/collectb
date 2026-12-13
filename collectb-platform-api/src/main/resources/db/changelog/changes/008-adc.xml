@@ -178,6 +178,26 @@
 		</sql>
 	</changeSet>
 
+	<!-- Which ADC was made from which card of a pack (PK-31). Separate because pack_slot_item is written once. Written
+	     once too. An ADC listed here stays hidden until its pack is opened (PK-04). -->
+	<changeSet id="008-08-pack-adc" author="claude">
+		<sql splitStatements="true">
+			CREATE TABLE pack_adc (
+				pack_id UUID NOT NULL,
+				position INTEGER NOT NULL,
+				adc_id UUID NOT NULL CONSTRAINT fk_pack_adc_adc REFERENCES adc (adc_id) ON DELETE RESTRICT,
+				CONSTRAINT pk_pack_adc PRIMARY KEY (pack_id, position),
+				CONSTRAINT uq_pack_adc_adc UNIQUE (adc_id),
+				CONSTRAINT fk_pack_adc_item FOREIGN KEY (pack_id, position)
+					REFERENCES pack_slot_item (pack_id, position) ON DELETE RESTRICT
+			);
+			CREATE TRIGGER trg_pack_adc_immutable BEFORE UPDATE OR DELETE ON pack_adc
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_adc_no_truncate BEFORE TRUNCATE ON pack_adc
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+		</sql>
+	</changeSet>
+
 	<!-- Pool of pre-allocated serials for limited editions (D-01): FREE -> RESERVED -> CONFIRMED, claimed with
 	     FOR UPDATE SKIP LOCKED, released to FREE on cancel, a CONFIRMED serial is never reused. A failed issuance
 	     stays RESERVED so a retry keeps its serial. -->

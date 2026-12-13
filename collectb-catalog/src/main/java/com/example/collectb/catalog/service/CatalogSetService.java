@@ -1,5 +1,6 @@
 package com.example.collectb.catalog.service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -39,6 +40,13 @@ public class CatalogSetService {
 	public boolean isPublishedCollection(UUID brandId, UUID collectionId) {
 		return collections.findById(collectionId).filter(c -> c.getBrandId().equals(brandId)
 				&& c.getReleaseStatus() == CollectionStatus.PUBLISHED).isPresent();
+	}
+
+	/** Published and past its release date: a set can be packed before then, but not sold. */
+	public boolean isReleasedCollection(UUID brandId, UUID collectionId) {
+		return collections.findById(collectionId).filter(c -> c.getBrandId().equals(brandId)
+				&& c.getReleaseStatus() == CollectionStatus.PUBLISHED
+				&& (c.getReleaseStartAt() == null || !c.getReleaseStartAt().isAfter(Instant.now()))).isPresent();
 	}
 
 	/** Id to name, lowest rarity first. */
