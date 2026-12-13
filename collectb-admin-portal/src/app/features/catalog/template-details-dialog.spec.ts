@@ -6,7 +6,7 @@ import { TemplateDetailsDialog } from './template-details-dialog';
 
 const published: CatalogTemplate = {
   templateId: 't1', collectionId: 'c1', mediaAssetId: 'm1', templateCode: 'CHARIZARD-004', displayName: 'Charizard (4/102)',
-  rarity: 'Holo Rare', editionSize: 1000, metadataSchemaVersion: '1.0',
+  rarityId: 'r1', rarity: 'Holo Rare', editionSize: 1000, metadataSchemaVersion: '1.0',
   metadataUri: 'https://example.com/dev-seed/charizard-cel25c-004.json', metadataHash: null,
   traits: { Type: 'Fire', HP: '120' }, publishStatus: 'PUBLISHED', createdByUserId: 'u', updatedByUserId: null,
   reviewedByUserId: 'r', reviewedAt: '2026-12-03T10:00:00Z', reviewComment: 'Looks good', createdAt: '2026-12-03T09:00:00Z',

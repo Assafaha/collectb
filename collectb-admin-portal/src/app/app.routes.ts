@@ -48,6 +48,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/catalog/catalog').then((m) => m.Catalog),
   },
   {
+    path: 'brands/:brandId/rarities',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/rarities/rarities').then((m) => m.Rarities),
+  },
+  {
     path: 'brands/:brandId/packs',
     canActivate: [authGuard],
     loadComponent: () => import('./features/packs/packs').then((m) => m.Packs),

@@ -15,7 +15,7 @@ interface TraitRow {
 interface TemplateForm {
   templateCode: string;
   displayName: string;
-  rarity: string;
+  rarityId: string;
   editionSize: number;
   metadataSchemaVersion: string;
   metadataUri: string;
@@ -110,7 +110,7 @@ export class TemplateFormDialog {
     const request: CatalogTemplateRequest = {
       templateCode: this.form.templateCode,
       displayName: this.form.displayName,
-      rarity: this.form.rarity || null,
+      rarityId: this.form.rarityId || null,
       editionSize: Number(this.form.editionSize),
       metadataSchemaVersion: this.form.metadataSchemaVersion,
       metadataUri: this.form.metadataUri,
@@ -152,7 +152,7 @@ export class TemplateFormDialog {
     this.form = {
       templateCode: template.templateCode,
       displayName: template.displayName,
-      rarity: template.rarity ?? '',
+      rarityId: template.rarityId ?? '',
       editionSize: template.editionSize,
       metadataSchemaVersion: template.metadataSchemaVersion,
       metadataUri: template.metadataUri,
@@ -166,7 +166,7 @@ export class TemplateFormDialog {
     return {
       templateCode: '',
       displayName: '',
-      rarity: '',
+      rarityId: '',
       editionSize: 1,
       metadataSchemaVersion: '1.0',
       metadataUri: '',

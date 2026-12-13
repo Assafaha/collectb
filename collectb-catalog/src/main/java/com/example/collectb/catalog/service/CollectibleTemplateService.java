@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.collectb.catalog.entity.Collection;
 import com.example.collectb.catalog.entity.CollectibleTemplate;
+import com.example.collectb.catalog.entity.Rarity;
+import com.example.collectb.catalog.repository.RarityRepository;
 import com.example.collectb.catalog.model.CollectionStatus;
 import com.example.collectb.catalog.model.TemplateStatus;
 import com.example.collectb.catalog.repository.CollectionRepository;
@@ -41,15 +43,18 @@ public class CollectibleTemplateService {
 	private final MediaAssetService mediaAssetService;
 	private final BrandCatalogPolicy brandCatalogPolicy;
 	private final TemplateApprovalHook templateApprovalHook;
+	private final RarityRepository rarityRepository;
 
 	public CollectibleTemplateService(CollectibleTemplateRepository templateRepository,
 			CollectionRepository collectionRepository, MediaAssetService mediaAssetService,
-			BrandCatalogPolicy brandCatalogPolicy, TemplateApprovalHook templateApprovalHook) {
+			BrandCatalogPolicy brandCatalogPolicy, TemplateApprovalHook templateApprovalHook,
+			RarityRepository rarityRepository) {
 		this.templateRepository = templateRepository;
 		this.collectionRepository = collectionRepository;
 		this.mediaAssetService = mediaAssetService;
 		this.brandCatalogPolicy = brandCatalogPolicy;
 		this.templateApprovalHook = templateApprovalHook;
+		this.rarityRepository = rarityRepository;
 	}
 
 	@PreAuthorize(BRAND_READ)
@@ -73,7 +78,7 @@ public class CollectibleTemplateService {
 		brandCatalogPolicy.requireActiveBrand(brandId);
 		Collection collection = findCollection(brandId, collectionId);
 		requireCollectionAllowsTemplateChanges(collection);
-		TemplateFields fields = validate(request.templateCode(), request.displayName(), request.rarity(),
+		TemplateFields fields = validate(request.templateCode(), request.displayName(),
 				request.editionSize(), request.metadataSchemaVersion(), request.metadataUri(), request.metadataHash(),
 				request.traits());
 		if (templateRepository.existsByCollectionIdAndTemplateCode(collectionId, fields.code())) {
@@ -82,7 +87,7 @@ public class CollectibleTemplateService {
 		validateMediaAsset(brandId, request.mediaAssetId());
 		UUID actorId = CatalogActor.userId(authentication);
 		CollectibleTemplate template = new CollectibleTemplate(collectionId, request.mediaAssetId(), fields.code(),
-				fields.displayName(), fields.rarity(), fields.editionSize(), fields.metadataSchemaVersion(),
+				fields.displayName(), rarity(brandId, request.rarityId()), fields.editionSize(), fields.metadataSchemaVersion(),
 				fields.metadataUri(), fields.metadataHash(), fields.traits(), actorId);
 		CollectibleTemplate saved = templateRepository.save(template);
 		log.info("Created template templateId={} collectionId={} brandId={} createdBy={}", saved.getTemplateId(),
@@ -99,7 +104,7 @@ public class CollectibleTemplateService {
 		requireCollectionAllowsTemplateChanges(collection);
 		CollectibleTemplate template = find(collectionId, templateId);
 		requireStatus(template, TemplateStatus.DRAFT, TemplateStatus.CHANGES_REQUESTED);
-		TemplateFields fields = validate(request.templateCode(), request.displayName(), request.rarity(),
+		TemplateFields fields = validate(request.templateCode(), request.displayName(),
 				request.editionSize(), request.metadataSchemaVersion(), request.metadataUri(), request.metadataHash(),
 				request.traits());
 		if (templateRepository.existsByCollectionIdAndTemplateCodeAndTemplateIdNot(collectionId, fields.code(),
@@ -107,8 +112,8 @@ public class CollectibleTemplateService {
 			throw new IllegalArgumentException("templateCode already in use for this collection: " + fields.code());
 		}
 		validateMediaAsset(brandId, request.mediaAssetId());
-		template.update(request.mediaAssetId(), fields.code(), fields.displayName(), fields.rarity(),
-				fields.editionSize(), fields.metadataSchemaVersion(), fields.metadataUri(), fields.metadataHash(),
+		template.update(request.mediaAssetId(), fields.code(), fields.displayName(),
+				rarity(brandId, request.rarityId()), fields.editionSize(), fields.metadataSchemaVersion(), fields.metadataUri(), fields.metadataHash(),
 				fields.traits(), CatalogActor.userId(authentication));
 		return templateRepository.save(template);
 	}
@@ -138,7 +143,7 @@ public class CollectibleTemplateService {
 		}
 		UUID actorId = CatalogActor.userId(authentication);
 		return templateRepository.save(new CollectibleTemplate(collectionId, source.getMediaAssetId(), code, name,
-				source.getRarity(), source.getEditionSize(), source.getMetadataSchemaVersion(), source.getMetadataUri(),
+				source.getRarityLevel(), source.getEditionSize(), source.getMetadataSchemaVersion(), source.getMetadataUri(),
 				source.getMetadataHash(), source.getTraits(), actorId));
 	}
 
@@ -274,11 +279,19 @@ public class CollectibleTemplateService {
 				+ " does not allow this operation");
 	}
 
-	private static TemplateFields validate(String code, String name, String rarity, int editionSize,
+	/** Another brand's rarity is indistinguishable from one that does not exist. */
+	private Rarity rarity(UUID brandId, UUID rarityId) {
+		if (rarityId == null) {
+			return null;
+		}
+		return rarityRepository.findByRarityIdAndBrandId(rarityId, brandId)
+				.orElseThrow(() -> new IllegalArgumentException("rarity is not available: " + rarityId));
+	}
+
+	private static TemplateFields validate(String code, String name, int editionSize,
 			String metadataSchemaVersion, String metadataUri, String metadataHash, Map<String, String> traits) {
 		String normalizedCode = required(code, "templateCode", 80);
 		String normalizedName = required(name, "displayName", 200);
-		String normalizedRarity = optional(rarity, "rarity", 50);
 		String normalizedSchema = required(metadataSchemaVersion, "metadataSchemaVersion", 20);
 		String normalizedUri = required(metadataUri, "metadataUri", 2048);
 		validateHttpsUri(normalizedUri);
@@ -294,7 +307,7 @@ public class CollectibleTemplateService {
 						|| entry.getValue() == null || entry.getValue().isBlank())) {
 			throw new IllegalArgumentException("trait names and values must not be blank");
 		}
-		return new TemplateFields(normalizedCode, normalizedName, normalizedRarity, editionSize, normalizedSchema,
+		return new TemplateFields(normalizedCode, normalizedName, editionSize, normalizedSchema,
 				normalizedUri, normalizedHash, traits);
 	}
 
@@ -337,7 +350,7 @@ public class CollectibleTemplateService {
 		return comment == null || comment.isBlank() ? null : comment.trim();
 	}
 
-	private record TemplateFields(String code, String displayName, String rarity, int editionSize,
+	private record TemplateFields(String code, String displayName, int editionSize,
 			String metadataSchemaVersion, String metadataUri, String metadataHash, Map<String, String> traits) {
 	}
 }

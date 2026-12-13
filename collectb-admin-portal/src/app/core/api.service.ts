@@ -19,6 +19,7 @@ import {
   Pack,
   PackRequest,
   PackSummary,
+  Rarity,
 } from './models';
 
 /** Typed client for the brand portal's JSON REST API (see BrandPortalController/BrandController
@@ -212,6 +213,27 @@ export class BrandPortalApiService {
     request: CatalogMediaAssetRequest,
   ): Observable<CatalogMediaAsset> {
     return this.http.post<CatalogMediaAsset>(`/api/v1/brands/${brandId}/media-assets`, request);
+  }
+
+  getRarities(brandId: string): Observable<Rarity[]> {
+    return this.http.get<Rarity[]>(`/api/v1/brands/${brandId}/rarities`);
+  }
+
+  createRarity(brandId: string, name: string): Observable<Rarity> {
+    return this.http.post<Rarity>(`/api/v1/brands/${brandId}/rarities`, { name });
+  }
+
+  renameRarity(brandId: string, rarityId: string, name: string): Observable<Rarity> {
+    return this.http.put<Rarity>(`/api/v1/brands/${brandId}/rarities/${rarityId}`, { name });
+  }
+
+  deleteRarity(brandId: string, rarityId: string): Observable<void> {
+    return this.http.delete<void>(`/api/v1/brands/${brandId}/rarities/${rarityId}`);
+  }
+
+  /** `rarityIds` is the whole list, lowest first. */
+  reorderRarities(brandId: string, rarityIds: string[]): Observable<Rarity[]> {
+    return this.http.put<Rarity[]>(`/api/v1/brands/${brandId}/rarity-order`, { rarityIds });
   }
 
   getPacks(brandId: string): Observable<PackSummary[]> {

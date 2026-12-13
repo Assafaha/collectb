@@ -1,0 +1,60 @@
+<a [routerLink]="['/brands', brandId]" class="cb-back-link">
+  <i class="pi pi-arrow-left"></i> Back to brand
+</a>
+
+<div class="cb-page-header">
+  <h1>Rarities</h1>
+  <p>This brand's rarity levels, lowest first. Templates pick one, and pack slots draw by them.</p>
+</div>
+
+<div role="status" aria-live="polite">
+  @if (errorMessage(); as message) {
+    <p-message severity="error" role="alert">{{ message }}</p-message>
+  }
+</div>
+
+<section class="cb-card">
+  @if (!loading() && rarities().length === 0) {
+    <p class="cb-empty-state">No rarities yet.</p>
+  } @else {
+    <ol class="rarity-list">
+      @for (rarity of rarities(); track rarity.rarityId; let index = $index, first = $first, last = $last) {
+        <li>
+          <span class="rarity-level">{{ index + 1 }}</span>
+          @if (editingId() === rarity.rarityId) {
+            <form class="rarity-rename" (ngSubmit)="saveName(rarity)">
+              <input pInputText name="name" [(ngModel)]="editName" maxlength="50" required
+                [attr.aria-label]="'New name for ' + rarity.name" />
+              <p-button type="submit" label="Save" size="small" [disabled]="busy()"></p-button>
+              <p-button label="Cancel" size="small" [text]="true" (onClick)="editingId.set(null)"></p-button>
+            </form>
+          } @else {
+            <span class="rarity-name">{{ rarity.name }}</span>
+            @if (can('RARITY:UPDATE')) {
+              <p-button icon="pi pi-arrow-up" [text]="true" [ariaLabel]="'Move ' + rarity.name + ' lower in the list'"
+                title="Make less rare" [disabled]="first || busy()" (onClick)="move(index, -1)"></p-button>
+              <p-button icon="pi pi-arrow-down" [text]="true" [ariaLabel]="'Move ' + rarity.name + ' higher in the list'"
+                title="Make rarer" [disabled]="last || busy()" (onClick)="move(index, 1)"></p-button>
+              <p-button icon="pi pi-pencil" [text]="true" [ariaLabel]="'Rename ' + rarity.name"
+                [disabled]="busy()" (onClick)="edit(rarity)"></p-button>
+            }
+            @if (can('RARITY:DELETE')) {
+              <p-button icon="pi pi-trash" severity="danger" [text]="true" [ariaLabel]="'Delete ' + rarity.name"
+                [disabled]="busy()" (onClick)="remove(rarity)"></p-button>
+            }
+          }
+        </li>
+      }
+    </ol>
+  }
+
+  @if (can('RARITY:CREATE')) {
+    <form class="rarity-add" (ngSubmit)="add()">
+      <input pInputText name="newName" [(ngModel)]="newName" maxlength="50" placeholder="e.g. Ultra Rare"
+        aria-label="Name of the new rarity" />
+      <p-button type="submit" label="Add rarity" icon="pi pi-plus" [disabled]="busy() || !newName.trim()"></p-button>
+    </form>
+  }
+</section>
+
+<p-confirmdialog />

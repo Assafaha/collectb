@@ -30,9 +30,9 @@ public final class PackFixtures {
 		this.editions = editions;
 	}
 
-	record Actor(UUID userId, UUID brandId, String role) {
+	public record Actor(UUID userId, UUID brandId, String role) {
 
-		/** The role's pack permissions as the seed grants them. */
+		/** The role's pack, rarity and template permissions as the seed grants them. */
 		List<GrantedAuthority> authorities() {
 			List<String> actions = new ArrayList<>(List.of("READ"));
 			if (!role.equals("BRAND_VIEWER")) {
@@ -41,7 +41,15 @@ public final class PackFixtures {
 			if (role.equals("BRAND_ADMIN")) {
 				actions.addAll(List.of("APPROVE", "PUBLISH", "RETIRE"));
 			}
-			return actions.stream().<GrantedAuthority>map(a -> new SimpleGrantedAuthority("PACK:" + a)).toList();
+			List<String> permissions = new ArrayList<>(actions.stream().map(a -> "PACK:" + a).toList());
+			permissions.addAll(List.of("RARITY:READ", "TEMPLATE:READ"));
+			if (!role.equals("BRAND_VIEWER")) {
+				permissions.addAll(List.of("TEMPLATE:CREATE", "TEMPLATE:UPDATE"));
+			}
+			if (role.equals("BRAND_ADMIN")) {
+				permissions.addAll(List.of("RARITY:CREATE", "RARITY:UPDATE", "RARITY:DELETE"));
+			}
+			return permissions.stream().<GrantedAuthority>map(SimpleGrantedAuthority::new).toList();
 		}
 
 		private Map<String, Object> claims(String authStrength) {
@@ -61,7 +69,7 @@ public final class PackFixtures {
 			return new JwtAuthenticationToken(token, authorities());
 		}
 
-		RequestPostProcessor http(String authStrength) {
+		public RequestPostProcessor http(String authStrength) {
 			return jwt().jwt(builder -> builder.subject(userId.toString())
 					.claims(c -> c.putAll(claims(authStrength)))).authorities(authorities());
 		}
@@ -75,7 +83,7 @@ public final class PackFixtures {
 		return id;
 	}
 
-	Actor actor(UUID brandId, String role) {
+	public Actor actor(UUID brandId, String role) {
 		return new Actor(user(), brandId, role);
 	}
 

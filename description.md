@@ -933,3 +933,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - A new `pack_draw` table keeps the seed, inputs and skipped templates so a draw can be reproduced in a dispute. Nothing exposes it. Changelog 008 edited in place: **recreate local databases**.
 - Security review: no prediction, bias or application-level leak. Open before checkout: tamper evidence for the record, database read limits, odds disclosure (design doc).
 - Verified: known-answer, fairness and property tests, a record replay IT, and the full backend suite (the S3 LocalStack class rerun on its own after a connection error). The test JVM crashed twice in the JDK 27 C2 compiler; the passing run used `-XX:TieredStopAtLevel=1`.
+
+## 2026-12-13 - Brand rarity lists (PK-24)
+
+- Each brand keeps its own ordered rarity list (`rarity` table, `RARITY:*` permissions, Brand Admin writes); templates pick `rarityId` instead of free text, responses still name it.
+- A rarity cannot be renamed once approved or published templates use it, nor deleted while in use. Portal: `/brands/:brandId/rarities` and a picker on the template form. Changelogs 002 and 006 and the dev seed edited in place: **recreate local databases**.

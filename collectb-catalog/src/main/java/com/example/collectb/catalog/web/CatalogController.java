@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,6 +29,8 @@ import com.example.collectb.catalog.service.CollectionService;
 import com.example.collectb.catalog.service.CollectibleTemplateService;
 import com.example.collectb.catalog.service.MediaAssetNotFoundException;
 import com.example.collectb.catalog.service.MediaAssetService;
+import com.example.collectb.catalog.service.RarityNotFoundException;
+import com.example.collectb.catalog.service.RarityService;
 import com.example.collectb.catalog.service.MediaObjectNotFoundException;
 import com.example.collectb.catalog.service.MediaStorageException;
 import com.example.collectb.catalog.service.MediaDownloadNotSupportedException;
@@ -43,12 +46,42 @@ public class CatalogController {
 	private final CollectionService collectionService;
 	private final CollectibleTemplateService templateService;
 	private final MediaAssetService mediaAssetService;
+	private final RarityService rarityService;
 
 	public CatalogController(CollectionService collectionService, CollectibleTemplateService templateService,
-			MediaAssetService mediaAssetService) {
+			MediaAssetService mediaAssetService, RarityService rarityService) {
 		this.collectionService = collectionService;
 		this.templateService = templateService;
 		this.mediaAssetService = mediaAssetService;
+		this.rarityService = rarityService;
+	}
+
+	@GetMapping("/rarities")
+	public List<RarityResponse> listRarities(@PathVariable UUID brandId) {
+		return rarityService.list(brandId).stream().map(RarityResponse::from).toList();
+	}
+
+	@PostMapping("/rarities")
+	public ResponseEntity<RarityResponse> createRarity(@PathVariable UUID brandId, @RequestBody RarityRequest request) {
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(RarityResponse.from(rarityService.create(brandId, request.name())));
+	}
+
+	@PutMapping("/rarities/{rarityId}")
+	public RarityResponse renameRarity(@PathVariable UUID brandId, @PathVariable UUID rarityId,
+			@RequestBody RarityRequest request) {
+		return RarityResponse.from(rarityService.rename(brandId, rarityId, request.name()));
+	}
+
+	@DeleteMapping("/rarities/{rarityId}")
+	public ResponseEntity<Void> deleteRarity(@PathVariable UUID brandId, @PathVariable UUID rarityId) {
+		rarityService.delete(brandId, rarityId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@PutMapping("/rarity-order")
+	public List<RarityResponse> reorderRarities(@PathVariable UUID brandId, @RequestBody RarityOrderRequest request) {
+		return rarityService.reorder(brandId, request.rarityIds()).stream().map(RarityResponse::from).toList();
 	}
 
 	@GetMapping("/collections")
@@ -213,7 +246,7 @@ public class CatalogController {
 	}
 
 	@ExceptionHandler({CollectionNotFoundException.class, TemplateNotFoundException.class,
-			MediaAssetNotFoundException.class, MediaObjectNotFoundException.class})
+			MediaAssetNotFoundException.class, MediaObjectNotFoundException.class, RarityNotFoundException.class})
 	public ResponseEntity<String> handleNotFound(RuntimeException ex) {
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
 	}
@@ -236,9 +269,16 @@ public class CatalogController {
 		return ResponseEntity.badRequest().body(ex.getMessage());
 	}
 
-	@ExceptionHandler({IllegalStateException.class, DataIntegrityViolationException.class})
-	public ResponseEntity<String> handleConflict(RuntimeException ex) {
+	@ExceptionHandler(IllegalStateException.class)
+	public ResponseEntity<String> handleConflict(IllegalStateException ex) {
 		log.warn("Catalog state conflict: {}", ex.getMessage());
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
+	}
+
+	/** Lost races against a constraint; the database message is not echoed. */
+	@ExceptionHandler(DataIntegrityViolationException.class)
+	public ResponseEntity<String> handleConstraint(DataIntegrityViolationException ex) {
+		log.warn("Catalog constraint conflict", ex);
+		return ResponseEntity.status(HttpStatus.CONFLICT).body("The change conflicts with the current data; reload and try again");
 	}
 }

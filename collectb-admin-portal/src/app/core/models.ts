@@ -74,12 +74,21 @@ export interface CatalogCollectionRequest {
   releaseEndAt: string | null;
 }
 
+/** One level of a brand's rarity list; `sortOrder` 1 is the lowest. */
+export interface Rarity {
+  rarityId: string;
+  name: string;
+  sortOrder: number;
+}
+
 export interface CatalogTemplate {
   templateId: string;
   collectionId: string;
   mediaAssetId: string | null;
   templateCode: string;
   displayName: string;
+  rarityId: string | null;
+  /** The rarity's name, for display. */
   rarity: string | null;
   editionSize: number;
   metadataSchemaVersion: string;
@@ -99,7 +108,7 @@ export interface CatalogTemplate {
 export interface CatalogTemplateRequest {
   templateCode: string;
   displayName: string;
-  rarity: string | null;
+  rarityId: string | null;
   editionSize: number;
   metadataSchemaVersion: string;
   metadataUri: string;

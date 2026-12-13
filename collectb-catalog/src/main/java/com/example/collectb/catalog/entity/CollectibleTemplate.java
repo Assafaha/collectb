@@ -11,6 +11,9 @@ import com.example.collectb.catalog.model.TemplateStatus;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
@@ -40,8 +43,10 @@ public class CollectibleTemplate {
 	@Column(name = "display_name", nullable = false)
 	private String displayName;
 
-	@Column(name = "rarity")
-	private String rarity;
+	/** Eager, so responses built after the transaction can name it. */
+	@ManyToOne(fetch = FetchType.EAGER)
+	@JoinColumn(name = "rarity_id")
+	private Rarity rarity;
 
 	@Column(name = "edition_size", nullable = false)
 	private int editionSize;
@@ -88,7 +93,7 @@ public class CollectibleTemplate {
 	}
 
 	public CollectibleTemplate(UUID collectionId, UUID mediaAssetId, String templateCode, String displayName,
-			String rarity, int editionSize, String metadataSchemaVersion, String metadataUri, String metadataHash,
+			Rarity rarity, int editionSize, String metadataSchemaVersion, String metadataUri, String metadataHash,
 			Map<String, String> traits, UUID actorId) {
 		this.collectionId = collectionId;
 		this.mediaAssetId = mediaAssetId;
@@ -117,7 +122,7 @@ public class CollectibleTemplate {
 		updatedAt = Instant.now();
 	}
 
-	public void update(UUID mediaAssetId, String templateCode, String displayName, String rarity, int editionSize,
+	public void update(UUID mediaAssetId, String templateCode, String displayName, Rarity rarity, int editionSize,
 			String metadataSchemaVersion, String metadataUri, String metadataHash, Map<String, String> traits,
 			UUID actorId) {
 		this.mediaAssetId = mediaAssetId;
@@ -144,7 +149,11 @@ public class CollectibleTemplate {
 	public UUID getMediaAssetId() { return mediaAssetId; }
 	public String getTemplateCode() { return templateCode; }
 	public String getDisplayName() { return displayName; }
-	public String getRarity() { return rarity; }
+	public String getRarity() { return rarity == null ? null : rarity.getName(); }
+
+	public UUID getRarityId() { return rarity == null ? null : rarity.getRarityId(); }
+
+	public Rarity getRarityLevel() { return rarity; }
 	public int getEditionSize() { return editionSize; }
 	public String getMetadataSchemaVersion() { return metadataSchemaVersion; }
 	public String getMetadataUri() { return metadataUri; }

@@ -28,4 +28,9 @@ public interface CollectibleTemplateRepository extends JpaRepository<Collectible
 	boolean existsByCollectionId(UUID collectionId);
 
 	boolean existsByCollectionIdAndPublishStatus(UUID collectionId, TemplateStatus publishStatus);
+
+	boolean existsByRarity_RarityId(UUID rarityId);
+
+	boolean existsByRarity_RarityIdAndPublishStatusIn(UUID rarityId,
+			java.util.Collection<com.example.collectb.catalog.model.TemplateStatus> statuses);
 }
