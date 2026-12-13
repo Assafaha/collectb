@@ -1,10 +1,5 @@
-<a [routerLink]="['/brands', brandId]" class="cb-back-link">
-  <i class="pi pi-arrow-left"></i> Back to brand
-</a>
-
 @if (store.brand(); as b) {
   <div class="cb-page-header">
-    <h1>{{ b.name }} catalog</h1>
     <p>Manage collections, collectible templates and media for this brand.</p>
     @if (b.licenseStatus !== 'ACTIVE') {
       <p-message severity="warn">Catalog changes require an active brand license.</p-message>

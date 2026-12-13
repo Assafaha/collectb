@@ -946,6 +946,11 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Verified: full backend suite, portal tests and production build, a draw reference vector computed independently. Not clicked through in a running app.
 - Reviews: nothing above minor or low. Fixed: rarity names frozen during review, database error text no longer returned by Catalog, published packs count only still-published cards, reorder waits for the reload, the draw input is stored as the exact hashed text. 348 backend tests (1 skipped), 82 portal tests.
 
+## 2026-12-13 - Brand pages share a header with section tabs (UI-01)
+
+- Owner asked for better navigation than three links: the brand screens are now child routes of one `BrandShell` (breadcrumb, name, status, tabs Catalog / Rarities / Packs / Team access). Addresses are unchanged; the router inherits `brandId` from the parent.
+- Verified: portal tests (85) and production build. Not viewed in a browser.
+
 ## 2026-12-13 - Light and dark appearance in both portals (UI-02)
 
 - Owner asked for a light and dark view. Both portals follow the operating system until the user picks, then remember it per browser. Admin: `ThemeService` toggles `.p-dark` (PrimeNG follows), colours are CSS variables, AG Grid reads them. Collector: tokens use `light-dark()`; the pack-opening prototype stays dark.

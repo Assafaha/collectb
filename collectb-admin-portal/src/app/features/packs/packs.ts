@@ -1,5 +1,5 @@
 import { Component, OnInit, inject } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { AgGridAngular } from 'ag-grid-angular';
 import { ColDef, RowClickedEvent } from 'ag-grid-community';
 import { ConfirmationService } from 'primeng/api';
@@ -19,7 +19,6 @@ import { PackStore } from './pack-store';
 @Component({
   selector: 'app-packs',
   imports: [
-    RouterLink,
     AgGridAngular,
     ButtonModule,
     ConfirmDialogModule,

@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -15,7 +15,7 @@ import { Rarity } from '../../core/models';
 /** A brand's rarity list, lowest first. Brand Admins change it; the API stays the authority. */
 @Component({
   selector: 'app-rarities',
-  imports: [FormsModule, RouterLink, ButtonModule, ConfirmDialogModule, InputTextModule, MessageModule],
+  imports: [FormsModule, ButtonModule, ConfirmDialogModule, InputTextModule, MessageModule],
   providers: [ConfirmationService],
   templateUrl: './rarities.html',
   styleUrl: './rarities.scss',
