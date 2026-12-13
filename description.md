@@ -962,3 +962,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - A pack's items and draw record are now sealed at hold time with HMAC-SHA256 under a key outside the database, checked by `SealedPackReader` (the only way PK-31 may read contents); triggers make the three record tables write-once. The owner chose this over an external append-only store.
 - Production must supply the key; development generates one in `~/.collectb`. Local databases must be recreated (changelog edited in place). Still open: the frozen template list and odds before a hold, and a non-owner database role in production.
 - Review fixes: the seal also covers the order and buyer (a genuine pack cannot be moved onto another order), a draw input must match its own digest, and a key file together with real keys stops startup. Verified: full backend suite, 363 tests, 0 failures, 1 skipped.
+
+## 2026-12-13 - Transactional outbox (E-01)
+
+- New shared module `collectb-outbox`: the `outbox_event` table and an `OutboxWriter` that only works inside the caller's transaction; requests now get a server-made correlation id. A module of its own, so producers (PK-31 first) need no adapter each.
+- No producers or publisher yet; E-02 adds delivery and the 30-day purge.
+- Verified: full backend suite, 373 tests before the review fixes, 0 failures, 1 skipped; then the outbox and filter tests with them.

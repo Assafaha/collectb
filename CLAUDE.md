@@ -24,6 +24,7 @@ Maven multi-module modular monolith (`pom.xml` is the reactor; Spring Boot 4.1, 
 | `collectb-adc` | ADC and ownership context: owns the `adc`, `edition_serial` and `edition_counter` tables, the `Adc` entity and its status guard; serial allocation, issuance, ownership, passport and registry entries are still to come |
 | `collectb-pack` (planned, E13) | Pack definitions, slot rules, template pools, the review/MFA lifecycle and the "can every slot be filled" offerability port. Owns no pack instances or serials |
 | `collectb-commerce` (planned, E13) | Checkout holds (purchase orders), payments, transactions, settlement and the brand payout ledger, purchase orchestration, `PaymentPort` with the mock adapter. Money lives here, not in Brand |
+| `collectb-outbox` | Shared transactional outbox (E-01): the `outbox_event` table and `OutboxWriter`; no business logic, no sibling dependencies |
 | `collectb-platform-api` | The Spring Boot app: composes modules, cross-context endpoints (`users`, `brandportal`, `admin`), adapters (e.g. `catalog/BrandCatalogPolicyAdapter`), **all Liquibase changelogs**, config, and **all integration tests** |
 | `collectb-admin-portal` | Angular 22 SPA (PrimeNG, AG Grid, angular-oauth2-oidc, Vitest). Separate deployment; talks only to Platform API |
 | `collectb-collector-portal` | Next.js 16 app (React 19, oidc-client-ts, Vitest), the public landing and collector surface (D-12, R-05). Own OAuth client `collectb-collector`; separate deployment; talks only to Platform API. Not a Maven module; read its `AGENTS.md` before changing it |
