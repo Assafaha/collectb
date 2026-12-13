@@ -222,7 +222,7 @@ class PackSealIT {
 
 		for (String sql : List.of("UPDATE pack_draw SET algorithm = 'x'", "UPDATE pack_slot_item SET serial = 2",
 				"UPDATE pack_draw_input SET input = 'x'", "DELETE FROM pack_draw", "DELETE FROM pack_slot_item",
-				"DELETE FROM pack_draw_input", "TRUNCATE pack_draw", "TRUNCATE pack_slot_item",
+				"DELETE FROM pack_draw_input", "TRUNCATE pack_draw", "TRUNCATE pack_slot_item CASCADE",
 				"TRUNCATE pack_draw_input CASCADE")) {
 			assertThatThrownBy(() -> jdbc.execute(sql)).as(sql).hasMessageContaining("written once");
 		}

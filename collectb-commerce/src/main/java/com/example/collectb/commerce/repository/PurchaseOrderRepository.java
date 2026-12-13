@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -35,7 +36,44 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
 			where o.status in (com.example.collectb.commerce.model.OrderStatus.HELD,
 				com.example.collectb.commerce.model.OrderStatus.PAYMENT_PENDING)
 			  and o.expiresAt <= :now
+			  and o.captureRequestedAt is null
 			order by o.expiresAt
 			""")
 	List<UUID> findExpiredIds(@Param("now") Instant now, Limit limit);
+
+	/** The order a provider's report is about, found by its reference or by our attempt id echoed back. */
+	@Query("""
+			select o.orderId from PurchaseOrder o, PaymentAttempt a
+			where a.transactionId = o.transactionId and a.provider = :provider
+			  and (a.providerRef = :providerRef or a.attemptId = :attemptId)
+			""")
+	Optional<UUID> findIdByPayment(@Param("provider") String provider, @Param("providerRef") String providerRef,
+			@Param("attemptId") UUID attemptId);
+
+	/** Paid and still owed their pack. */
+	@Query("""
+			select o.orderId from PurchaseOrder o
+			where o.status = com.example.collectb.commerce.model.OrderStatus.PAID
+			  and o.fillBlockedReason is null and o.transactionId is not null
+			order by o.lastRecoveryAt nulls first, o.updatedAt
+			""")
+	List<UUID> findUnfilledIds(Limit limit);
+
+	/** Authorized money that still needs a capture, or a void because the hold ended. */
+	@Query("""
+			select o.orderId from PurchaseOrder o, PaymentAttempt a
+			where a.transactionId = o.transactionId
+			  and a.status = com.example.collectb.commerce.model.AttemptStatus.AUTHORIZED
+			  and o.status in (com.example.collectb.commerce.model.OrderStatus.PAYMENT_PENDING,
+				com.example.collectb.commerce.model.OrderStatus.EXPIRED,
+				com.example.collectb.commerce.model.OrderStatus.CANCELLED,
+				com.example.collectb.commerce.model.OrderStatus.FAILED)
+			order by o.lastRecoveryAt nulls first, o.updatedAt
+			""")
+	List<UUID> findAuthorizedIds(Limit limit);
+
+	/** Puts the order at the back of the recovery queue, whatever comes of this turn. */
+	@Modifying
+	@Query("update PurchaseOrder o set o.lastRecoveryAt = :now where o.orderId = :id")
+	void stampRecovery(@Param("id") UUID orderId, @Param("now") Instant now);
 }

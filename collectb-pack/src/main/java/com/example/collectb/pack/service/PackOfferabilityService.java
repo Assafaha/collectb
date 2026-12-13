@@ -100,6 +100,13 @@ public class PackOfferabilityService {
 				check.slots(), check.pools());
 	}
 
+	/** Whether the pack's set is still published and released, for the checks before payment is taken. */
+	@Transactional(readOnly = true)
+	public boolean isSetAvailable(UUID packDefinitionId) {
+		return definitions.findById(packDefinitionId)
+				.filter(pack -> catalog.isSetReleased(pack.getBrandId(), pack.getCollectionId())).isPresent();
+	}
+
 	/** Ids of the published packs that can be offered now, newest first; no entity leaves the module. */
 	@Transactional(readOnly = true)
 	public List<UUID> listOfferable() {
@@ -172,6 +179,9 @@ public class PackOfferabilityService {
 		}
 		if (!catalog.isSetOnSale(pack.getBrandId(), pack.getCollectionId())) {
 			return new Check(Offerability.TEMPLATE_UNAVAILABLE);
+		}
+		if (!catalog.isSetReleased(pack.getBrandId(), pack.getCollectionId())) {
+			return new Check(Offerability.OUTSIDE_SALE_WINDOW);
 		}
 		List<OfferSlot> offered = offerSlots(pack);
 		if (offered.isEmpty()) {

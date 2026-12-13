@@ -640,9 +640,12 @@ sequenceDiagram
     Commerce->>Pay: Authorize (or create payment)
     Pay-->>Commerce: Confirmation (webhook or poll), deduplicated by provider event id
     Commerce->>DB: Order lock, then PAID
+    Commerce->>Commerce: Re-check buyer, brand, set and held templates
+    Commerce->>Pay: Capture (intent stored first)
+    Pay-->>Commerce: Capture confirmed: transaction SETTLED, order PAID
+    Commerce->>Pay: Look up the payment (our rows are not proof of money)
     Commerce->>ADC: Fill: create ADCs on the held serials, ownership to buyer, pack SEALED
-    Commerce->>Pay: Capture (if authorize/capture is supported)
-    Commerce->>DB: transaction, settlement record, payout accrual, outbox row "mint batch requested"
+    Commerce->>DB: order FULFILLED + outbox "purchase confirmed" and "mint requested"
     Commerce-->>API: Purchase status (confirming)
     Note over Commerce,Chain: later, from the outbox
     Commerce->>Chain: One mint batch for the whole pack (placeholder metadata, salted hashes)
@@ -773,4 +776,28 @@ Behavior of the already-built user-administration screens and APIs, kept here so
 
 - One payment attempt per transaction, written before the provider is called. State changes only through verified provider events, deduplicated on (provider, event id) in the same database transaction as the change.
 - A refund shows on the settlement record (`REFUNDED`); the transaction stays `SETTLED`. Gross is the price without tax, the fee is the brand's rate rounded down.
-- Obligations for later tasks: PK-31 derives brand, terms, price and fee on the server and does fill and outbox work inside the same database transaction as event handling; PK-36 reconciles `CONFLICT` events; PK-41 pays out nothing for a transaction with an unresolved one.
+- Obligations for later tasks: PK-31 derives brand, terms, price and fee on the server (the fill runs after the event's transaction, see purchase notes); PK-36 reconciles `CONFLICT` events; PK-41 pays out nothing for a transaction with an unresolved one.
+
+## Implemented behavior notes (purchase, PK-31)
+
+`PurchaseService` (commerce, internal, no HTTP until PK-50) takes a held pack to the buyer's ADCs. Decisions taken by Claude on 2026-12-13 from the architect's recommendations, open to the owner's change:
+
+- **Capture before fill.** A failed capture then leaves nothing to take back (there is no ADC void until PK-35). PK-61's provider must support authorize and capture.
+- **Paid is owed.** After capture nothing is re-checked: a brand suspended or template retired meanwhile does not stop the fill.
+- **No sale before release.** A pack of a set whose `releaseStartAt` is in the future is not offerable (it can still be defined and published). `releaseEndAt` stays ignored, as in the public catalog.
+- **Paid but unfillable** stays `PAID` with its serials reserved, raises an `ALERT` log line and is refunded by hand until PK-35.
+
+| From | To | When |
+|---|---|---|
+| `HELD` | `PAYMENT_PENDING` | `pay`: re-check, sale and attempt stored, then authorize |
+| `PAYMENT_PENDING` | `capture_requested_at` set | authorized, not expired, re-check passes; then capture |
+| `PAYMENT_PENDING` | `FAILED` | re-check fails before capture (void), or the provider says failed or voided |
+| `HELD`, `PAYMENT_PENDING` | `EXPIRED`, `CANCELLED` | only while capture was not requested; an authorization is voided |
+| `HELD`, `PAYMENT_PENDING` | `PAID` | attempt captured and transaction settled |
+| `PAID` | `FULFILLED` | provider confirms order id and amount, then fill and two outbox rows in one transaction |
+
+- **Work after a crash.** The provider event commits first (`PAID` is the durable work item); `PurchaseRecoveryJob` (30 s) finishes unfilled paid orders and authorized-but-not-captured or not-voided ones. Provider calls repeat with the same idempotency key. A capture or void with no report is looked up at the provider and its final answer applied like a report. A fill that fails for a passing reason is retried without limit (alert from 5 tries); only a failure retrying cannot cure blocks the order. Recovery takes orders least recently tried first.
+- **Lock order:** order, payment attempt, transaction, pack, serials.
+- **Sealed.** `pack_adc` (write-once) links ADCs to pack cards; the vault hides them until the pack is `OPENED`. Outbox payloads name the order, pack, brand and definition only. ADCs are created `PENDING_ISSUANCE`; registry entry, passport, wallet and issuance confirmation are PK-34's.
+- **Logs.** Failed writes are logged by exception class only and the datasource sets `logServerErrorDetail=false`, so a database error cannot name a held template or serial. A refund seen inside the fill transaction stops the fill.
+- **Left for later:** PK-41 pays out only `FULFILLED` orders (money captured for a released hold has a `SETTLED` record and only an alert); PK-50 (buyer from the token, rate limit, something that delivers mock events in the running app), PK-34 (consume `pack.mint-requested`), PK-36 (conflicting or lost events, refunding money captured for a released hold, authorizations abandoned by a lost answer), PK-33 (refuse transfer of one ADC from a sealed pack). Of the PK-23 obligations, protecting `pack_template` and odds, limiting reads of the draw tables, the non-owner database role and real alerting are still open.

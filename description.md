@@ -973,3 +973,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - The owner asked for packs in the collector portal before purchase exists: a public read-only list and a `/packs` page with price, size and odds; no stock, no contents, no buying.
 - Public like the catalog (chosen by Claude), cached 30 seconds to bound anonymous load.
+
+## 2026-12-13 - Purchase flow: payment, fill and mint request (PK-31)
+
+- `PurchaseService` authorizes, re-checks, captures, then turns the held pack into the buyer's ADCs and writes the two outbox events; a 30-second job finishes what a crash interrupted. No HTTP yet (PK-50) and nothing consumes the events yet.
+- Decided by Claude from the architect's recommendations: capture before fill, a paid pack is filled whatever changes afterwards, a hold with a capture in flight is never released by expiry or cancel, and sets cannot be sold before their release date.
+- Sealed ADCs are hidden from the vault through the new write-once `pack_adc` table. Verified by `PurchaseFlowIT` (duplicates, concurrency, crashes, failures, tampering) and the full backend suite; review results are in the PR.

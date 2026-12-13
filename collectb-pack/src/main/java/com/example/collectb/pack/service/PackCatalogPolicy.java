@@ -12,6 +12,9 @@ public interface PackCatalogPolicy {
 	/** The brand's own published collection; another brand's is indistinguishable from a missing one. */
 	boolean isSetOnSale(UUID brandId, UUID collectionId);
 
+	/** As {@link #isSetOnSale}, and past its release date. */
+	boolean isSetReleased(UUID brandId, UUID collectionId);
+
 	/** The brand's rarity ids and names, lowest first. */
 	Map<UUID, String> rarities(UUID brandId);
 

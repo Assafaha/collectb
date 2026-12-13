@@ -169,6 +169,30 @@ public class EditionAllocationService {
 		}
 	}
 
+	/**
+	 * Gives a serial that a pack reserved to the ADC made from it. Counter editions have no row; their serial only has to
+	 * have been handed out.
+	 *
+	 * @throws PackFillException the serial is not the pack's; no template or serial is named
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void attachFromPack(UUID templateId, long serial, UUID packId, UUID adcId) {
+		int updated = em.createNativeQuery("""
+				UPDATE edition_serial SET adc_id = :a, updated_at = now()
+				WHERE template_id = :t AND serial = :s AND pack_id = :p AND status = 'RESERVED' AND adc_id IS NULL
+				""").setParameter("a", adcId).setParameter("t", templateId).setParameter("s", serial)
+				.setParameter("p", packId).executeUpdate();
+		if (updated == 1) {
+			return;
+		}
+		boolean handedOut = !em.createNativeQuery(
+				"SELECT 1 FROM edition_counter WHERE template_id = :t AND next_serial > :s")
+				.setParameter("t", templateId).setParameter("s", serial).getResultList().isEmpty();
+		if (!handedOut) {
+			throw new PackFillException(packId, PackFillException.Reason.SERIAL_NOT_RESERVED);
+		}
+	}
+
 	/** The ADC was issued: its pool serial is permanently taken and never reused. No-op for counter editions. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void confirm(UUID adcId) {

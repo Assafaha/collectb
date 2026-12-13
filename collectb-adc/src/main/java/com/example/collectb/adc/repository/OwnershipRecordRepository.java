@@ -27,15 +27,19 @@ public interface OwnershipRecordRepository extends JpaRepository<OwnershipRecord
 
 	List<OwnershipRecord> findByAdcIdOrderByValidFromAscCreatedAtAsc(UUID adcId);
 
-	/** The collector's open intervals with their ADCs. The id tie-break keeps pages stable. */
+	/** The collector's open intervals with their ADCs, leaving out what is still in a sealed pack (PK-04). The id tie-break keeps pages stable. */
 	@Query(value = """
 			select new com.example.collectb.adc.service.VaultItem(a.adcId, o.ownershipId, a.templateId, a.brandId,
 					a.serial, a.issuanceStatus, a.assetStatus, o.status, o.acquisitionType, o.validFrom)
 			from OwnershipRecord o, Adc a
 			where a.adcId = o.adcId and o.collectorId = :collectorId and o.validTo is null
+			  and not exists (select 1 from PackAdc pa, PackRecord p
+					where pa.adcId = o.adcId and p.packId = pa.packId and p.status <> 'OPENED')
 			order by o.validFrom desc, o.ownershipId
 			""", countQuery = """
 			select count(o) from OwnershipRecord o where o.collectorId = :collectorId and o.validTo is null
+			  and not exists (select 1 from PackAdc pa, PackRecord p
+					where pa.adcId = o.adcId and p.packId = pa.packId and p.status <> 'OPENED')
 			""")
 	Page<VaultItem> findVaultItems(@Param("collectorId") UUID collectorId, Pageable pageable);
 }

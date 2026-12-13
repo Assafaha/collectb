@@ -1,5 +1,7 @@
 package com.example.collectb.commerce.mock;
 
+import java.util.Optional;
+import com.example.collectb.commerce.model.AttemptStatus;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -42,6 +44,8 @@ public class MockPaymentProvider implements PaymentPort {
 	private final Map<UUID, RawProviderEvent> overtaken = new HashMap<>();
 	private final List<RawProviderEvent> ready = new ArrayList<>();
 	private final List<RawProviderEvent> delayed = new ArrayList<>();
+	private final Map<String, PaymentState> states = new HashMap<>();
+	private final List<Runnable> unconfirmed = new ArrayList<>();
 
 	public MockPaymentProvider() {
 		new SecureRandom().nextBytes(key);
@@ -60,6 +64,8 @@ public class MockPaymentProvider implements PaymentPort {
 
 	/** Lets delayed confirmations arrive. */
 	public synchronized void release() {
+		unconfirmed.forEach(Runnable::run);
+		unconfirmed.clear();
 		ready.addAll(delayed);
 		delayed.clear();
 	}
@@ -73,8 +79,16 @@ public class MockPaymentProvider implements PaymentPort {
 	public synchronized PaymentSubmission authorize(AuthorizeCommand command) {
 		PaymentEventType type = scenario(command.attemptId()) == MockScenario.FAILURE ? PaymentEventType.FAILED
 				: PaymentEventType.AUTHORIZED;
-		return submit(command.idempotencyKey(), command.attemptId(), "mock_" + command.attemptId(), type,
-				command.amountMinor(), command.currency());
+		String reference = "mock_" + command.attemptId();
+		states.putIfAbsent(reference, new PaymentState(AttemptStatus.CREATED, command.orderId(),
+				command.amountMinor(), command.currency()));
+		return submit(command.idempotencyKey(), command.attemptId(), reference, type, command.amountMinor(),
+				command.currency());
+	}
+
+	@Override
+	public synchronized Optional<PaymentState> lookup(String providerRef) {
+		return Optional.ofNullable(states.get(providerRef));
 	}
 
 	@Override
@@ -123,6 +137,14 @@ public class MockPaymentProvider implements PaymentPort {
 		}
 		PaymentSubmission submission = new PaymentSubmission(providerRef, null);
 		submissions.put(idempotencyKey, submission);
+		Runnable confirm = () -> states.computeIfPresent(providerRef, (ref, state) -> new PaymentState(
+				AttemptStatus.valueOf(type.name()), state.orderId(), state.amountMinor(), state.currency()));
+		if (scenario(attemptId) == MockScenario.DELAYED) {
+			unconfirmed.add(confirm);
+		}
+		else {
+			confirm.run();
+		}
 		RawProviderEvent event = forge(UUID.randomUUID().toString(), attemptId, type, amountMinor, currency);
 		switch (scenario(attemptId)) {
 			case DELAYED -> delayed.add(event);

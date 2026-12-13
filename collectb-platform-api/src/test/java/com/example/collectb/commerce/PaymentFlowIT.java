@@ -106,7 +106,7 @@ class PaymentFlowIT {
 	}
 
 	private PaymentSubmission authorize(OpenedSale sale) {
-		PaymentSubmission submission = provider.authorize(new AuthorizeCommand(sale.attemptId(), sale.amountMinor(),
+		PaymentSubmission submission = provider.authorize(new AuthorizeCommand(sale.attemptId(), UUID.randomUUID(), sale.amountMinor(),
 				sale.currency(), sale.attemptId() + ":authorize"));
 		ledger.markSubmitted(sale.attemptId(), submission.providerRef());
 		return submission;
