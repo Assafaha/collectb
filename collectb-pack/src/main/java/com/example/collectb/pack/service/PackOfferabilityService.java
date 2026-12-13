@@ -2,10 +2,12 @@ package com.example.collectb.pack.service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.collectb.pack.entity.PackDefinition;
@@ -59,6 +61,36 @@ public class PackOfferabilityService {
 		return definitions.findById(packDefinitionId).map(this::evaluate).orElse(Offerability.NOT_PUBLISHED);
 	}
 
+	/** What a checkout needs, read while the definition is locked. */
+	public record LockedOffer(Offerability offerability, UUID brandId, long priceMinor, String currency,
+			List<OfferSlot> slots) {
+	}
+
+	/** In slot order; template ids sorted, so the same pool always reads the same way. */
+	public record OfferSlot(UUID packSlotId, int itemCount, List<UUID> templateIds) {
+	}
+
+	/**
+	 * For checkout: keeps the definition from being retired until the caller's transaction ends, then evaluates it.
+	 * Price and slots are only filled when the pack is offerable.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public LockedOffer lockOffer(UUID packDefinitionId) {
+		// lock first, then load: the load must see a retire that committed while this waited
+		definitions.lockForShare(packDefinitionId);
+		PackDefinition pack = definitions.findById(packDefinitionId).orElse(null);
+		Offerability offerability = pack == null ? Offerability.NOT_PUBLISHED : evaluate(pack);
+		if (offerability != Offerability.OFFERABLE) {
+			return new LockedOffer(offerability, null, 0, null, List.of());
+		}
+		var pools = pools(pack);
+		var offered = slots.findByPackDefinitionIdOrderBySlotOrder(packDefinitionId).stream()
+				.map(slot -> new OfferSlot(slot.getPackSlotId(), slot.getItemCount(),
+						pools.getOrDefault(slot.getPackSlotId(), List.of()).stream().sorted().toList()))
+				.toList();
+		return new LockedOffer(offerability, pack.getBrandId(), pack.getPriceMinor(), pack.getCurrency(), offered);
+	}
+
 	/** Ids of the published packs that can be offered now, newest first; no entity leaves the module. */
 	@Transactional(readOnly = true)
 	public List<UUID> listOfferable() {
@@ -79,9 +111,7 @@ public class PackOfferabilityService {
 		if (!brandPolicy.isBrandActive(pack.getBrandId())) {
 			return Offerability.BRAND_INACTIVE;
 		}
-		var pools = members.findByPackDefinitionId(pack.getPackDefinitionId()).stream()
-				.collect(Collectors.groupingBy(PackSlotTemplate::getPackSlotId,
-						Collectors.mapping(PackSlotTemplate::getTemplateId, Collectors.toList())));
+		var pools = pools(pack);
 		List<PackSlot> packSlots = slots.findByPackDefinitionIdOrderBySlotOrder(pack.getPackDefinitionId());
 		if (packSlots.isEmpty()) {
 			return Offerability.SOLD_OUT;
@@ -97,5 +127,11 @@ public class PackOfferabilityService {
 				.stream().filter(id -> eligibility.get(id) == PackSlotTemplatePolicy.TemplateEligibility.ELIGIBLE)
 				.count() >= slot.getItemCount());
 		return fillable ? Offerability.OFFERABLE : Offerability.SOLD_OUT;
+	}
+
+	private Map<UUID, List<UUID>> pools(PackDefinition pack) {
+		return members.findByPackDefinitionId(pack.getPackDefinitionId()).stream()
+				.collect(Collectors.groupingBy(PackSlotTemplate::getPackSlotId,
+						Collectors.mapping(PackSlotTemplate::getTemplateId, Collectors.toList())));
 	}
 }

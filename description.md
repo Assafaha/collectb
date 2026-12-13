@@ -919,3 +919,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - New `PackOfferabilityService` in `collectb-pack`: a pack is offered only if it is published, inside its sale window, its brand licence is active, no pool template is unpublished, and every slot has enough templates with a free serial. It answers with a reason. No REST endpoint yet (PK-50); the answer is advisory until a hold is created (PK-21).
 - Loop choice: kept the existing `PackSlotTemplatePolicy` instead of the `IssuabilityPolicy` port named on the card. Same published rule, in bulk and without throwing inside a transaction.
 - Verified: full backend suite, 318 tests (1 skipped), including 10 new in `PackOfferabilityIT`.
+
+## 2026-12-13 - PK-21: checkout hold for primary pack sales
+
+- A buyer can now hold one pack: serials for every card are reserved all or nothing, the price and brand terms are snapshotted, and repeating the idempotency key returns the same order. Commerce owns `purchase_order`; ADC owns `pack`, `pack_slot_item` and the reservation. Internal service, no REST yet.
+- Changelogs 008 and 011 edited in place (new tables, `edition_serial.pack_id`): **recreate local databases**.
+- Loop-chosen defaults (3 open holds and, after the security review, 10 unpaid holds a day per buyer, default 10 minutes without terms, retire keeps open holds, counter numbers not returned) are recorded in the design doc. The draw is a non-random placeholder until PK-22; do not expose checkout before it.
+- Verified: `CheckoutHoldIT` (race for the last pack, replay, expiry, all-or-nothing, retire race) and the full backend suite (334 tests, 1 skipped).

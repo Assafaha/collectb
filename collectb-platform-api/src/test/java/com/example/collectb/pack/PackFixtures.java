@@ -18,14 +18,14 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import com.example.collectb.adc.service.EditionAllocationService;
 
 /** Brands, published templates with serial stock, and tokens for the pack tests. */
-final class PackFixtures {
+public final class PackFixtures {
 
 	private final JdbcTemplate jdbc;
 	private final EditionAllocationService editions;
 	private final List<UUID> brands = new ArrayList<>();
 	private final List<UUID> users = new ArrayList<>();
 
-	PackFixtures(JdbcTemplate jdbc, EditionAllocationService editions) {
+	public PackFixtures(JdbcTemplate jdbc, EditionAllocationService editions) {
 		this.jdbc = jdbc;
 		this.editions = editions;
 	}
@@ -67,7 +67,7 @@ final class PackFixtures {
 		}
 	}
 
-	UUID user() {
+	public UUID user() {
 		UUID id = UUID.randomUUID();
 		jdbc.update("INSERT INTO platform_user (user_id, email, display_name) VALUES (?, ?, 'Pack test')", id,
 				"pack-" + id + "@example.test");
@@ -79,7 +79,7 @@ final class PackFixtures {
 		return new Actor(user(), brandId, role);
 	}
 
-	UUID brand() {
+	public UUID brand() {
 		UUID id = UUID.randomUUID();
 		jdbc.update("""
 				INSERT INTO brand (brand_id, brand_code, name, license_status, created_by_user_id)
@@ -89,7 +89,7 @@ final class PackFixtures {
 		return id;
 	}
 
-	UUID collection(UUID brandId, String status) {
+	public UUID collection(UUID brandId, String status) {
 		UUID id = UUID.randomUUID();
 		jdbc.update("""
 				INSERT INTO collection (collection_id, brand_id, collection_code, name, release_status,
@@ -100,7 +100,7 @@ final class PackFixtures {
 	}
 
 	/** A template with {@code stock} free serials. */
-	UUID template(UUID collectionId, String status, int stock) {
+	public UUID template(UUID collectionId, String status, int stock) {
 		UUID id = UUID.randomUUID();
 		jdbc.update("""
 				INSERT INTO collectible_template (template_id, collection_id, template_code, display_name, edition_size,
@@ -113,13 +113,15 @@ final class PackFixtures {
 		return id;
 	}
 
-	void cleanUp() {
+	public void cleanUp() {
 		for (UUID brandId : brands) {
-			jdbc.update("DELETE FROM pack_definition WHERE brand_id = ?", brandId);
+			jdbc.update("DELETE FROM purchase_order WHERE brand_id = ?", brandId);
 			String templates = "SELECT t.template_id FROM collectible_template t JOIN collection c "
 					+ "ON c.collection_id = t.collection_id WHERE c.brand_id = ?";
 			jdbc.update("DELETE FROM edition_serial WHERE template_id IN (" + templates + ")", brandId);
 			jdbc.update("DELETE FROM edition_counter WHERE template_id IN (" + templates + ")", brandId);
+			jdbc.update("DELETE FROM pack WHERE brand_id = ?", brandId);
+			jdbc.update("DELETE FROM pack_definition WHERE brand_id = ?", brandId);
 			jdbc.update("DELETE FROM collectible_template WHERE template_id IN (" + templates + ")", brandId);
 			jdbc.update("DELETE FROM collection WHERE brand_id = ?", brandId);
 			jdbc.update("DELETE FROM brand WHERE brand_id = ?", brandId);

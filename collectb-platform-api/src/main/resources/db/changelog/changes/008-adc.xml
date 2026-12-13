@@ -95,6 +95,35 @@
 		</sql>
 	</changeSet>
 
+	<!-- A pack's contents, reserved when a checkout hold is placed (PK-21) and hidden until the pack is opened. The
+	     foreign keys to the pack definition and slot are added in 011, after those tables exist. Items are kept when a
+	     hold is released, so (template_id, serial) is deliberately not unique: a released serial is used again. Items
+	     are the record of the serial for counter editions, which have no edition_serial row. -->
+	<changeSet id="008-03-pack" author="claude">
+		<sql>
+			CREATE TABLE pack (
+				pack_id UUID NOT NULL CONSTRAINT pk_pack PRIMARY KEY,
+				pack_definition_id UUID NOT NULL,
+				brand_id UUID NOT NULL CONSTRAINT fk_pack_brand REFERENCES brand (brand_id) ON DELETE RESTRICT,
+				pack_status VARCHAR(20) NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT ck_pack_status CHECK (pack_status IN ('HELD', 'RELEASED', 'SEALED', 'OPENED', 'VOIDED'))
+			);
+			CREATE TABLE pack_slot_item (
+				pack_id UUID NOT NULL CONSTRAINT fk_pack_slot_item_pack REFERENCES pack (pack_id) ON DELETE CASCADE,
+				position INTEGER NOT NULL,
+				pack_slot_id UUID NOT NULL,
+				template_id UUID NOT NULL CONSTRAINT fk_pack_slot_item_template
+					REFERENCES collectible_template (template_id) ON DELETE RESTRICT,
+				serial BIGINT NOT NULL,
+				CONSTRAINT pk_pack_slot_item PRIMARY KEY (pack_id, position),
+				CONSTRAINT uq_pack_slot_item_template UNIQUE (pack_id, template_id),
+				CONSTRAINT ck_pack_slot_item_serial CHECK (serial > 0)
+			);
+		</sql>
+	</changeSet>
+
 	<!-- Pool of pre-allocated serials for limited editions (D-01): FREE -> RESERVED -> CONFIRMED, claimed with
 	     FOR UPDATE SKIP LOCKED, released to FREE on cancel, a CONFIRMED serial is never reused. A failed issuance
 	     stays RESERVED so a retry keeps its serial. -->
@@ -110,6 +139,8 @@
 				<constraints nullable="false"/>
 			</column>
 			<column name="adc_id" type="UUID"/>
+			<!-- Set while a pack holds the serial, before any ADC exists (PK-21). -->
+			<column name="pack_id" type="UUID"/>
 			<column name="updated_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
 				<constraints nullable="false"/>
 			</column>
@@ -119,13 +150,18 @@
 			referencedTableName="collectible_template" referencedColumnNames="template_id" onDelete="RESTRICT"/>
 		<addForeignKeyConstraint baseTableName="edition_serial" baseColumnNames="adc_id" constraintName="fk_edition_serial_adc"
 			referencedTableName="adc" referencedColumnNames="adc_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="edition_serial" baseColumnNames="pack_id" constraintName="fk_edition_serial_pack"
+			referencedTableName="pack" referencedColumnNames="pack_id" onDelete="RESTRICT"/>
 		<addUniqueConstraint tableName="edition_serial" columnNames="adc_id" constraintName="uq_edition_serial_adc"/>
 		<sql>
 			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_serial_positive CHECK (serial > 0);
 			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_status
 				CHECK (status IN ('FREE', 'RESERVED', 'CONFIRMED'));
 			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_adc
-				CHECK ((status = 'FREE') = (adc_id IS NULL));
+				CHECK ((status = 'FREE') = (adc_id IS NULL AND pack_id IS NULL));
+			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_confirmed_adc
+				CHECK (status &lt;&gt; 'CONFIRMED' OR adc_id IS NOT NULL);
+			CREATE INDEX ix_edition_serial_pack ON edition_serial (pack_id) WHERE pack_id IS NOT NULL;
 			-- Serves the claim query: ORDER BY serial LIMIT 1 FOR UPDATE SKIP LOCKED.
 			CREATE INDEX ix_edition_serial_free ON edition_serial (template_id, serial) WHERE status = 'FREE';
 		</sql>

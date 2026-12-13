@@ -1,0 +1,40 @@
+package com.example.collectb.commerce;
+
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.stereotype.Component;
+
+import com.example.collectb.adc.service.PackDraw;
+import com.example.collectb.adc.service.PackHoldService;
+import com.example.collectb.adc.service.PackSlotUnfillableException;
+import com.example.collectb.commerce.service.PackInventoryPort;
+import com.example.collectb.commerce.service.PackOfferPort;
+import com.example.collectb.commerce.service.PackSoldOutException;
+
+@Component
+public class PackInventoryAdapter implements PackInventoryPort {
+
+	private final PackHoldService packs;
+
+	public PackInventoryAdapter(PackHoldService packs) {
+		this.packs = packs;
+	}
+
+	@Override
+	public UUID hold(UUID packDefinitionId, UUID brandId, List<PackOfferPort.Slot> slots) {
+		try {
+			return packs.hold(packDefinitionId, brandId, slots.stream()
+					.map(slot -> new PackDraw.DrawSlot(slot.packSlotId(), slot.itemCount(), slot.templateIds()))
+					.toList());
+		}
+		catch (PackSlotUnfillableException ex) {
+			throw new PackSoldOutException();
+		}
+	}
+
+	@Override
+	public void release(UUID packId) {
+		packs.release(packId);
+	}
+}
