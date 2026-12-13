@@ -926,3 +926,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Changelogs 008 and 011 edited in place (new tables, `edition_serial.pack_id`): **recreate local databases**.
 - Loop-chosen defaults (3 open holds and, after the security review, 10 unpaid holds a day per buyer, default 10 minutes without terms, retire keeps open holds, counter numbers not returned) are recorded in the design doc. The draw is a non-random placeholder until PK-22; do not expose checkout before it.
 - Verified: `CheckoutHoldIT` (race for the last pack, replay, expiry, all-or-nothing, retire race) and the full backend suite (334 tests, 1 skipped).
+
+## 2026-12-13 - PK-22: secure, recorded pack draw
+
+- Pack contents are now drawn from a secure random seed, uniform per template, without duplicates; the placeholder draw is gone.
+- A new `pack_draw` table keeps the seed, inputs and skipped templates so a draw can be reproduced in a dispute. Nothing exposes it. Changelog 008 edited in place: **recreate local databases**.
+- Security review: no prediction, bias or application-level leak. Open before checkout: tamper evidence for the record, database read limits, odds disclosure (design doc).
+- Verified: known-answer, fairness and property tests, a record replay IT, and the full backend suite (the S3 LocalStack class rerun on its own after a connection error). The test JVM crashed twice in the JDK 27 C2 compiler; the passing run used `-XX:TieredStopAtLevel=1`.
