@@ -12,10 +12,10 @@ import { Brand } from '../../../core/models';
 import { BrandUserRow, groupBrandUsers } from '../../../core/brand-user-rows';
 import { BrandRoleActionsCellRenderer } from '../../brand-detail/brand-role-actions-cell-renderer';
 import { defaultColDef } from '../../../core/grid-defaults';
-import { registerAgGridDarkTheme } from '../../../core/ag-grid-theme';
+import { registerAgGridTheme } from '../../../core/ag-grid-theme';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-registerAgGridDarkTheme();
+registerAgGridTheme();
 
 /** Mirrors com.example.collectb.catalog.model.BrandLicenseStatus. */
 const LICENSE_STATUSES = ['DRAFT', 'ACTIVE', 'SUSPENDED', 'REVOKED'];

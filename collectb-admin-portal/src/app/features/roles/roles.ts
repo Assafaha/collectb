@@ -11,10 +11,10 @@ import { CurrentUserService } from '../../core/current-user.service';
 import { RolesApiService } from '../../core/roles-api.service';
 import { Role } from '../../core/models';
 import { defaultColDef } from '../../core/grid-defaults';
-import { registerAgGridDarkTheme } from '../../core/ag-grid-theme';
+import { registerAgGridTheme } from '../../core/ag-grid-theme';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-registerAgGridDarkTheme();
+registerAgGridTheme();
 
 /** Table of the role catalog, for PLATFORM_ADMIN and BRAND_EDITOR. Platform admins
  *  (PLATFORM_IDENTITY:MANAGE) can also add a new role; its permissions are then mapped on the

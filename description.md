@@ -950,3 +950,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - Owner asked for better navigation than three links: the brand screens are now child routes of one `BrandShell` (breadcrumb, name, status, tabs Catalog / Rarities / Packs / Team access). Addresses are unchanged; the router inherits `brandId` from the parent.
 - Verified: portal tests (85) and production build. Not viewed in a browser.
+
+## 2026-12-13 - Light and dark appearance in both portals (UI-02)
+
+- Owner asked for a light and dark view. Both portals follow the operating system until the user picks, then remember it per browser. Admin: `ThemeService` toggles `.p-dark` (PrimeNG follows), colours are CSS variables, AG Grid reads them. Collector: tokens use `light-dark()`; the pack-opening prototype stays dark.
+- Verified: 85 admin and 65 collector tests, both production builds; the collector pages viewed in a browser. The signed-in admin screens were not viewed.
+- Review fixes: light-mode buttons and messages use darker shades (`core/theme-preset.ts`; dark unchanged), and the production build no longer inlines critical CSS, which had dropped the dark palette from the first paint.

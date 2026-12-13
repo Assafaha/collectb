@@ -1,8 +1,9 @@
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { BRAND_PORTAL_URL } from "@/lib/config";
 import styles from "./landing.module.css";
 
 /**
- * Public landing page. A server component: it renders without login and without any client code.
+ * Public landing page. A server component: it renders without login; the appearance button is its only client code.
  * "Collect" starts the collector sign-in; "For brands" goes to the brand portal (the brand
  * application workflow, D-08, plugs in there later).
  */
@@ -11,6 +12,7 @@ export default function Landing() {
     <main className="container">
       <header className={styles.header}>
         <span className={styles.logo}>Collectb</span>
+        <ThemeToggle />
       </header>
 
       <section className={styles.hero}>

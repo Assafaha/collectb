@@ -22,10 +22,10 @@ import {
 } from '../../core/models';
 import { ViewDetailsCellRenderer } from './view-details-cell-renderer';
 import { defaultColDef } from '../../core/grid-defaults';
-import { registerAgGridDarkTheme } from '../../core/ag-grid-theme';
+import { registerAgGridTheme } from '../../core/ag-grid-theme';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-registerAgGridDarkTheme();
+registerAgGridTheme();
 
 /** Admin dashboard "Users" screen: a single aggregated table of platform users. A PLATFORM_ADMIN
  *  sees every registered user at least once (including ones with only a PLATFORM-scoped role, or

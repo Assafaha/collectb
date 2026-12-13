@@ -1,7 +1,43 @@
 /* You can add global styles to this file, and also import other style files */
 @import 'primeicons/primeicons.css';
 
+/* Light is the base; ThemeService adds .p-dark (which PrimeNG follows too) for dark. */
 :root {
+  color-scheme: light;
+  --cb-bg: #f4f6fb;
+  --cb-bg-elevated: #ffffff;
+  --cb-surface: #ffffff;
+  --cb-surface-alt: #eef1f8;
+  --cb-border: #d3d9e6;
+  --cb-border-soft: #e3e7f1;
+  --cb-text: #111827;
+  --cb-text-muted: #4b5568;
+  --cb-text-faint: #64748b;
+  --cb-accent: #4f46e5;
+  --cb-accent-hover: #4338ca;
+  --cb-accent-soft: #4f46e51a;
+  --cb-success: #166534;
+  --cb-success-soft: #16a34a1f;
+  --cb-warning: #92400e;
+  --cb-warning-soft: #f59e0b29;
+  --cb-danger: #b91c1c;
+  --cb-danger-soft: #dc26261a;
+  --cb-danger-text: #b91c1c;
+  --cb-info: #2563eb;
+  --cb-info-soft: #2563eb1a;
+  --cb-info-text: #1d4ed8;
+  --cb-hover: #0f172a0d;
+  --cb-badge-neutral-bg: #0f172a12;
+  --cb-row-odd: #f8f9fd;
+  --cb-row-hover: #eef1fb;
+  --cb-row-selected: #4f46e524;
+  --cb-radius: 10px;
+  --cb-radius-sm: 6px;
+  --cb-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+}
+
+:root.p-dark {
+  color-scheme: dark;
   --cb-bg: #10131f;
   --cb-bg-elevated: #161b2c;
   --cb-surface: #1b2136;
@@ -20,8 +56,15 @@
   --cb-warning-soft: #f59e0b1f;
   --cb-danger: #ef4444;
   --cb-danger-soft: #ef44441f;
-  --cb-radius: 10px;
-  --cb-radius-sm: 6px;
+  --cb-danger-text: #f87171;
+  --cb-info: #60a5fa;
+  --cb-info-soft: #60a5fa1f;
+  --cb-info-text: #60a5fa;
+  --cb-hover: #ffffff0a;
+  --cb-badge-neutral-bg: #ffffff14;
+  --cb-row-odd: #181e30;
+  --cb-row-hover: #1f2740;
+  --cb-row-selected: #26305499;
   --cb-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 
@@ -117,7 +160,7 @@ a {
 }
 
 .cb-badge-neutral {
-  background: #ffffff14;
+  background: var(--cb-badge-neutral-bg);
   color: var(--cb-text-muted);
 }
 
@@ -149,7 +192,7 @@ a {
   letter-spacing: 0.03em;
 }
 
-/* AG Grid: the shared dark theme (core/ag-grid-theme.ts) handles cell/row/header colors; these
+/* AG Grid: the shared theme (core/ag-grid-theme.ts) handles cell/row/header colors; these
    overrides just remove the default light wrapper border AG Grid otherwise renders. */
 .ag-root-wrapper {
   border-radius: var(--cb-radius-sm) !important;
@@ -157,5 +200,5 @@ a {
 
 /* Catalog: highlight the selected collection row in the AG Grid (the grid lives inside a component, so this is global). */
 .catalog-row-selected {
-  background-color: #26305499 !important;
+  background-color: var(--cb-row-selected) !important;
 }

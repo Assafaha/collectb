@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { logout } from "@/lib/auth";
+import { ThemeToggle } from "./ThemeToggle";
 import styles from "./AppShell.module.css";
 
 /** Only destinations that exist; packs and verification join when their pages are built. */
@@ -32,6 +33,7 @@ export function AppShell({ current, children }: { current: Destination; children
           <a className={styles.logo} href="/home">
             Collectb
           </a>
+          <ThemeToggle />
           <button className={styles.signOut} type="button" onClick={signOut}>
             Sign out
           </button>

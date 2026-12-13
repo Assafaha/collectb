@@ -8,5 +8,6 @@ export const metadata: Metadata = {
 
 /** R-12 throwaway prototype: kept out of search results and out of the navigation. */
 export default function PrototypeLayout({ children }: { children: ReactNode }) {
-  return children;
+  // the reveal effects are drawn for a dark stage
+  return <div data-always-dark>{children}</div>;
 }

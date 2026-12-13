@@ -2,24 +2,26 @@
  * Design tokens. Components read these variables and never hard-code colours, spacing or type, so
  * a theme (e.g. a brand skin or the rarity effects planned for pack opening) changes tokens only.
  */
+/* light-dark(light, dark) follows color-scheme: the operating system, or the pick in data-theme (lib/theme.ts). */
 :root {
-  --color-bg: #0f1115;
-  --color-surface: #181b22;
-  --color-surface-raised: #20242d;
-  --color-border: #2c313c;
-  --color-text: #eef0f4;
-  --color-text-muted: #a3a9b8;
-  --color-accent: #f5b942;
-  --color-accent-contrast: #1a1405;
-  --color-focus: #7db4ff;
-  --color-good: #5fd39a;
-  --color-wait: #f5b942;
-  --color-danger: #ff7a7a;
+  color-scheme: light dark;
+  --color-bg: light-dark(#f6f7f9, #0f1115);
+  --color-surface: light-dark(#ffffff, #181b22);
+  --color-surface-raised: light-dark(#eef0f4, #20242d);
+  --color-border: light-dark(#d5d9e2, #2c313c);
+  --color-text: light-dark(#14171f, #eef0f4);
+  --color-text-muted: light-dark(#545c6e, #a3a9b8);
+  --color-accent: light-dark(#855700, #f5b942);
+  --color-accent-contrast: light-dark(#ffffff, #1a1405);
+  --color-focus: light-dark(#1d5fd0, #7db4ff);
+  --color-good: light-dark(#12714a, #5fd39a);
+  --color-wait: light-dark(#855700, #f5b942);
+  --color-danger: light-dark(#b42318, #ff7a7a);
 
-  --rarity-common: #6b7385;
-  --rarity-rare: #5fb8ff;
-  --rarity-epic: #c18cff;
-  --rarity-legendary: #f5b942;
+  --rarity-common: light-dark(#5b6274, #6b7385);
+  --rarity-rare: light-dark(#1769b0, #5fb8ff);
+  --rarity-epic: light-dark(#7a3fc4, #c18cff);
+  --rarity-legendary: light-dark(#855700, #f5b942);
   --foil: linear-gradient(115deg, transparent 20%, #ff5fd2 36%, #5fe8ff 48%, #fff58a 60%, transparent 76%);
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -42,6 +44,16 @@
   --radius-md: 0.75rem;
   --radius-pill: 999px;
   --content-width: 64rem;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* screens drawn for a dark stage keep it, whatever the pick */
+:root[data-theme="dark"],
+:root:has([data-always-dark]) {
+  color-scheme: dark;
 }
 
 * {

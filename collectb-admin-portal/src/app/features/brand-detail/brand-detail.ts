@@ -11,10 +11,10 @@ import { BrandPortalApiService } from '../../core/api.service';
 import { BrandUserRow, groupBrandUsers } from '../../core/brand-user-rows';
 import { BrandRoleActionsCellRenderer } from './brand-role-actions-cell-renderer';
 import { defaultColDef } from '../../core/grid-defaults';
-import { registerAgGridDarkTheme } from '../../core/ag-grid-theme';
+import { registerAgGridTheme } from '../../core/ag-grid-theme';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-registerAgGridDarkTheme();
+registerAgGridTheme();
 
 /** Team access tab of a brand: the "users with access" table + a grant-access form.
  *  Only reachable/actionable for a caller who is the brand's own BRAND_ADMIN (or a platform

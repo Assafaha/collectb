@@ -9,10 +9,10 @@ import { MessageModule } from 'primeng/message';
 import { AdminApiService } from '../../../core/admin-api.service';
 import { Brand } from '../../../core/models';
 import { defaultColDef, licenseStatusCellRenderer } from '../../../core/grid-defaults';
-import { registerAgGridDarkTheme } from '../../../core/ag-grid-theme';
+import { registerAgGridTheme } from '../../../core/ag-grid-theme';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-registerAgGridDarkTheme();
+registerAgGridTheme();
 
 /** Admin dashboard landing screen: lists every brand on the platform (not just ones the caller
  *  has access to) and lets a PLATFORM_ADMIN create a new one. Only reachable via {@code

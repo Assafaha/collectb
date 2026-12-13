@@ -20,10 +20,10 @@ import { MediaThumbnailService } from './media-thumbnails';
   `,
   styles: [`
     :host { display: inline-flex; align-items: center; justify-content: center; width: var(--thumb-size, 40px); height: var(--thumb-size, 40px);
-      border-radius: 6px; overflow: hidden; background: #1b2136; border: 1px solid #2a3350; vertical-align: middle; }
+      border-radius: 6px; overflow: hidden; background: var(--cb-surface); border: 1px solid var(--cb-border); vertical-align: middle; }
     img { width: 100%; height: 100%; object-fit: cover; }
     img.zoomable { cursor: zoom-in; }
-    .thumb-placeholder { color: #64748b; }
+    .thumb-placeholder { color: var(--cb-text-faint); }
   `],
 })
 export class MediaThumb {
