@@ -262,7 +262,7 @@ describe('Packs page', () => {
   it('lets an editor create a pack', async () => {
     const root = await render(['PACK:READ', 'PACK:CREATE']);
 
-    expect(root.querySelector('h1')?.textContent).toContain('Pokemon packs');
+    expect(root.textContent).toContain('Sealed packs collectors can buy');
     expect(root.textContent).toContain('No packs yet.');
     expect(root.textContent).toContain('New pack');
   });

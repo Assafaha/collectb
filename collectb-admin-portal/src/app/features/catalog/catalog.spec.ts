@@ -49,7 +49,7 @@ describe('Catalog page', () => {
   it('organises the page into collections, media and (for approvers) a review queue', async () => {
     const root = await render(['COLLECTION:APPROVE']);
 
-    expect(root.querySelector('h1')?.textContent).toContain('Pokemon catalog');
+    expect(root.textContent).toContain('Manage collections, collectible templates and media');
     expect(tabs(root)).toEqual(['Collections & templates', 'Media (0)', 'Review queue (0)']);
   });
 

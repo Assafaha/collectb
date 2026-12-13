@@ -39,23 +39,26 @@ export const routes: Routes = [
   {
     path: 'brands/:brandId',
     canActivate: [authGuard],
-    loadComponent: () =>
-      import('./features/brand-detail/brand-detail').then((m) => m.BrandDetail),
-  },
-  {
-    path: 'brands/:brandId/catalog',
-    canActivate: [authGuard],
-    loadComponent: () => import('./features/catalog/catalog').then((m) => m.Catalog),
-  },
-  {
-    path: 'brands/:brandId/rarities',
-    canActivate: [authGuard],
-    loadComponent: () => import('./features/rarities/rarities').then((m) => m.Rarities),
-  },
-  {
-    path: 'brands/:brandId/packs',
-    canActivate: [authGuard],
-    loadComponent: () => import('./features/packs/packs').then((m) => m.Packs),
+    loadComponent: () => import('./features/brand-shell/brand-shell').then((m) => m.BrandShell),
+    children: [
+      {
+        path: '',
+        loadComponent: () =>
+          import('./features/brand-detail/brand-detail').then((m) => m.BrandDetail),
+      },
+      {
+        path: 'catalog',
+        loadComponent: () => import('./features/catalog/catalog').then((m) => m.Catalog),
+      },
+      {
+        path: 'rarities',
+        loadComponent: () => import('./features/rarities/rarities').then((m) => m.Rarities),
+      },
+      {
+        path: 'packs',
+        loadComponent: () => import('./features/packs/packs').then((m) => m.Packs),
+      },
+    ],
   },
   {
     path: 'admin/brands',
