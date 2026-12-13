@@ -763,6 +763,10 @@ Behavior of the already-built user-administration screens and APIs, kept here so
 - Artwork is reachable only through a visible template; no route accepts a media asset id or object key.
 - Before public launch: signed CloudFront URLs (delivery URLs are currently permanent there), a rate limit at the edge, and a decision on whether uploaded file names may appear in delivery URLs.
 
+## Implemented behavior notes (public packs, PK-53)
+
+- `GET /api/v1/catalog/packs` is anonymous, like the public catalog: packs that can be filled now, with brand, set, price, card count and odds per slot. No template ids and no stock. At most 50, kept for 30 seconds (`collectb.catalog.public-packs-cache`) because working it out reads every frozen template. The collector portal shows it at `/packs`; there is no buying yet, and PK-50 still adds the signed-in checkout API. Before public launch: a refresh checks every published pack, sold-out ones included, when fewer than 50 are on sale, so stock and publication need aggregate queries.
+
 ## Implemented behavior notes (payments, PK-30)
 
 - One payment attempt per transaction, written before the provider is called. State changes only through verified provider events, deduplicated on (provider, event id) in the same database transaction as the change.

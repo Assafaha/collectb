@@ -1,11 +1,14 @@
 package com.example.collectb.pack.service;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -103,6 +106,45 @@ public class PackOfferabilityService {
 		return definitions.findByStatusOrderByCreatedAtDesc(PackDefinitionStatus.PUBLISHED).stream()
 				.filter(pack -> evaluate(pack) == Offerability.OFFERABLE).map(PackDefinition::getPackDefinitionId)
 				.toList();
+	}
+
+	/** What a buyer may know about a pack on sale. No template ids and no stock. */
+	public record Offer(UUID packId, UUID brandId, UUID collectionId, String name, long priceMinor, String currency,
+			int cardCount, Instant saleEndsAt, List<OfferedSlot> slots) {
+	}
+
+	public record OfferedSlot(int cards, List<OfferedRarity> odds) {
+	}
+
+	/** Most likely first. */
+	public record OfferedRarity(String rarity, int weightBp) {
+	}
+
+	/**
+	 * The first `limit` packs that can be offered now, newest first.
+	 *
+	 * @param visibleSet whether the caller may show this set; asked first, so hidden packs take no place in the limit
+	 */
+	@Transactional(readOnly = true)
+	public List<Offer> offers(int limit, Predicate<UUID> visibleSet) {
+		return definitions.findByStatusOrderByCreatedAtDesc(PackDefinitionStatus.PUBLISHED).stream()
+				.filter(pack -> visibleSet.test(pack.getCollectionId()))
+				.flatMap(pack -> {
+					Check check = check(pack);
+					return check.offerability() == Offerability.OFFERABLE ? Stream.of(offer(pack, check.slots()))
+							: Stream.empty();
+				}).limit(limit).toList();
+	}
+
+	private Offer offer(PackDefinition pack, List<OfferSlot> offered) {
+		Map<UUID, String> names = catalog.rarities(pack.getBrandId());
+		return new Offer(pack.getPackDefinitionId(), pack.getBrandId(), pack.getCollectionId(), pack.getName(),
+				pack.getPriceMinor(), pack.getCurrency(), pack.getCardCount(), pack.getSaleEndsAt(),
+				offered.stream().map(slot -> new OfferedSlot(slot.itemCount(),
+						slot.options().stream()
+								.sorted(Comparator.comparingInt(OfferOption::weightBp).reversed())
+								.map(o -> new OfferedRarity(names.get(o.rarityId()), o.weightBp())).toList()))
+						.toList());
 	}
 
 	private Offerability evaluate(PackDefinition pack) {
