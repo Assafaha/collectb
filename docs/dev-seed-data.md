@@ -97,6 +97,29 @@ template.
 | Mew (#151) | Secret Rare | 3 of 10 |
 | Gyarados (#130, pending) | Holo Rare | 56 of 100 |
 
+## Sample packs (Pokemon brand)
+
+Also development-only (context `dev-seed`, `014-seed-pack-demo.xml` + `pack-demo.sql`). Pack ids are
+`77777777-0000-0000-0000-000000000NNN`, where `NNN` is the number below. Packs 1 to 7 are on sale.
+
+| # | Pack | Cards | Price | State | Odds |
+|---|---|---|---|---|---|
+| 1 | Kanto Mini Pack | 3 | $1.99 | Published | 2 Common; 1 Uncommon 80% / Rare 20% |
+| 2 | Kanto Booster | 5 | $4.99 | Published | 3 Common; 1 Uncommon; 1 Rare 70% / Holo 25% / Ultra 5% |
+| 3 | Kanto Classic Booster | 10 | $9.99 | Published | 6 Common; 3 Uncommon; 1 Rare 65% / Holo 25% / Ultra 8% / Secret 2% |
+| 4 | Kanto Jumbo Box | 20 | $17.99 | Published | 12 Common; 5 Uncommon; 2 Rare; 1 Holo 90% / Ultra 10% |
+| 5 | Kanto Premium Pack | 5 | $19.99 | Published | 2 Uncommon; 2 Rare; 1 Holo 70% / Ultra 25% / Secret 5% |
+| 6 | Ultra Chase Card | 1 | $29.99 | Published | Ultra 80% / Secret 20% |
+| 7 | Celebrations Charizard | 1 | $14.99 | Published | Holo (the Celebrations set) |
+| 8 | Kanto Holiday Pack (coming soon) | 5 | $7.99 | Published, sale starts 30 days after seeding | 4 Common; 1 Holo |
+| 9 | Kanto Evolution Pack (draft) | 5 | $5.99 | Draft | 3 Uncommon; 2 Rare |
+| 10 | Kanto Starter Pack (in review) | 3 | $2.99 | Ready for review | 3 Common 70% / Uncommon 30% |
+| 11 | Kanto Collector Pack (approved) | 6 | $12.99 | Approved, not published | 5 Uncommon 80% / Rare 20%; 1 Ultra |
+
+Secret Rare templates have 10 copies each and Ultra Rare 50, so packs that can draw them sell out first. The brand
+also gets commercial terms (10 minute hold, 15% platform fee, monthly payout), without which a held pack cannot be
+paid for. Packs can be browsed at the collector portal's `/packs`; there is no buying from the portal yet.
+
 ## Other seeded data
 
 | What | Value |

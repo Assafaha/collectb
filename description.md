@@ -980,6 +980,11 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Decided by Claude from the architect's recommendations: capture before fill, a paid pack is filled whatever changes afterwards, a hold with a capture in flight is never released by expiry or cancel, and sets cannot be sold before their release date.
 - Sealed ADCs are hidden from the vault through the new write-once `pack_adc` table. Verified by `PurchaseFlowIT` (duplicates, concurrency, crashes, failures, tampering) and the full backend suite; review results are in the PR.
 
+## 2026-12-13 - Sample packs in the development seed
+
+- The owner asked for test packs of different sizes and rarities: eleven packs over the demo sets (1 to 20 cards, several odds, draft/review/approved/coming-soon states) and commercial terms for the seeded brand, in a new dev-only changelog.
+- `DevSeedPackIT` checks them against the same content and offerability rules the portal uses.
+
 ## 2026-12-13 - Same appearance switch in both portals (UI-03)
 
 - The owner noticed the collector portal used a text button where the admin portal has a sun/moon icon; the collector portal now uses the same round icon button.
