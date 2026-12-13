@@ -66,10 +66,10 @@ public class PurchaseOrder {
 	protected PurchaseOrder() {
 	}
 
-	public PurchaseOrder(UUID buyerCollectorId, String idempotencyKey, UUID packDefinitionId, UUID brandId,
+	public PurchaseOrder(UUID orderId, UUID buyerCollectorId, String idempotencyKey, UUID packDefinitionId, UUID brandId,
 			UUID packId, long priceMinor, String currency, UUID brandTermsId, Integer platformFeeBps, Instant createdAt,
 			Instant expiresAt) {
-		this.orderId = UUID.randomUUID();
+		this.orderId = orderId;
 		this.buyerCollectorId = buyerCollectorId;
 		this.idempotencyKey = idempotencyKey;
 		this.packDefinitionId = packDefinitionId;
