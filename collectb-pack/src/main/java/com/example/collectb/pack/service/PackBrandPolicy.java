@@ -6,4 +6,7 @@ import java.util.UUID;
 public interface PackBrandPolicy {
 
 	void requireActiveBrand(UUID brandId);
+
+	/** The same rule, as a question. */
+	boolean isBrandActive(UUID brandId);
 }

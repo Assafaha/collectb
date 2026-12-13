@@ -1,17 +1,3 @@
-@if (brand(); as b) {
-  <a routerLink="/my-brands" class="cb-back-link"><i class="pi pi-arrow-left"></i> Back to my brands</a>
-  <div class="cb-page-header">
-    <h1>{{ b.name }} <span class="cb-badge" [class.cb-badge-success]="b.licenseStatus === 'ACTIVE'"
-        [class.cb-badge-neutral]="b.licenseStatus === 'DRAFT'"
-        [class.cb-badge-warning]="b.licenseStatus === 'SUSPENDED'"
-        [class.cb-badge-danger]="b.licenseStatus === 'REVOKED' || b.licenseStatus === 'TERMINATED'">{{ b.licenseStatus }}</span></h1>
-    <p>Code: {{ b.brandCode }}</p>
-    <a class="cb-action-link" [routerLink]="['/brands', b.brandId, 'catalog']">
-      <i class="pi pi-box"></i> Collections &amp; templates
-    </a>
-  </div>
-}
-
 @if (successMessage()) {
   <p-message severity="success">{{ successMessage() }}</p-message>
 }

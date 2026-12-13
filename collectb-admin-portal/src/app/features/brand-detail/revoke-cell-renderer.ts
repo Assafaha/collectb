@@ -23,8 +23,8 @@ export interface RevokeCellRendererParams extends ICellRendererParams {
     `
       .revoke-btn {
         background: transparent;
-        color: #f87171;
-        border: 1px solid #f8717155;
+        color: var(--cb-danger-text);
+        border: 1px solid color-mix(in srgb, var(--cb-danger-text) 33%, transparent);
         border-radius: 6px;
         padding: 0.25rem 0.65rem;
         font-size: 0.8rem;
@@ -33,8 +33,8 @@ export interface RevokeCellRendererParams extends ICellRendererParams {
         transition: background 0.12s ease, border-color 0.12s ease;
       }
       .revoke-btn:hover {
-        background: #ef44441f;
-        border-color: #ef4444;
+        background: var(--cb-danger-soft);
+        border-color: var(--cb-danger);
       }
     `,
   ],

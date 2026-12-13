@@ -2,6 +2,7 @@ package com.example.collectb.adc.service;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -81,13 +82,29 @@ public class EditionAllocationService {
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public long claim(UUID templateId) {
+		OptionalLong serial = tryClaim(templateId);
+		if (serial.isPresent()) {
+			return serial.getAsLong();
+		}
+		if (isProvisioned(templateId)) {
+			throw new EditionSoldOutException(templateId);
+		}
+		throw new EditionNotProvisionedException(templateId);
+	}
+
+	/**
+	 * As {@link #claim}, but answers "none" instead of throwing, so a caller can try another template without its
+	 * transaction being marked for rollback.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public OptionalLong tryClaim(UUID templateId) {
 		List<?> free = em.createNativeQuery("""
 				SELECT serial FROM edition_serial
 				WHERE template_id = :t AND status = 'FREE'
 				ORDER BY serial LIMIT 1 FOR UPDATE SKIP LOCKED
 				""").setParameter("t", templateId).getResultList();
 		if (!free.isEmpty()) {
-			return ((Number) free.get(0)).longValue();
+			return OptionalLong.of(((Number) free.get(0)).longValue());
 		}
 		List<?> counted = em.createNativeQuery("""
 				UPDATE edition_counter SET next_serial = next_serial + 1, updated_at = now()
@@ -95,12 +112,49 @@ public class EditionAllocationService {
 				RETURNING next_serial - 1
 				""").setParameter("t", templateId).getResultList();
 		if (!counted.isEmpty()) {
-			return ((Number) counted.get(0)).longValue();
+			return OptionalLong.of(((Number) counted.get(0)).longValue());
 		}
-		if (isProvisioned(templateId)) {
-			throw new EditionSoldOutException(templateId);
+		return OptionalLong.empty();
+	}
+
+	/**
+	 * Locks the counters of these templates in id order. A caller that takes several serials does this first, so two
+	 * such callers cannot deadlock on counter rows. Pool rows never wait (SKIP LOCKED).
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lockCounters(Collection<UUID> templateIds) {
+		if (templateIds.isEmpty()) {
+			return;
 		}
-		throw new EditionNotProvisionedException(templateId);
+		em.createNativeQuery("""
+				SELECT template_id FROM edition_counter WHERE template_id IN (:ids)
+				ORDER BY template_id FOR UPDATE
+				""", UUID.class).setParameter("ids", templateIds).getResultList();
+	}
+
+	/** Reserves a claimed pool serial for a held pack, before any ADC exists. No-op for counter editions. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void reserveForPack(UUID templateId, long serial, UUID packId) {
+		int updated = em.createNativeQuery("""
+				UPDATE edition_serial SET status = 'RESERVED', pack_id = :p, updated_at = now()
+				WHERE template_id = :t AND serial = :s AND status = 'FREE'
+				""").setParameter("p", packId).setParameter("t", templateId).setParameter("s", serial).executeUpdate();
+		if (updated == 0 && !counterExists(templateId)) {
+			// no template or serial in the message: pack contents are hidden
+			throw new IllegalStateException("A claimed serial is no longer free");
+		}
+	}
+
+	/**
+	 * Returns the pool serials a pack holds and no ADC has taken. Counter editions never get a number back, so their
+	 * capacity shrinks (D-01 allows gaps).
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void releasePack(UUID packId) {
+		em.createNativeQuery("""
+				UPDATE edition_serial SET status = 'FREE', pack_id = NULL, updated_at = now()
+				WHERE pack_id = :p AND status = 'RESERVED' AND adc_id IS NULL
+				""").setParameter("p", packId).executeUpdate();
 	}
 
 	/** Reserves a claimed pool serial for the ADC (the ADC row must already be flushed). No-op for counter editions. */
@@ -128,7 +182,7 @@ public class EditionAllocationService {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void release(UUID adcId) {
 		em.createNativeQuery("""
-				UPDATE edition_serial SET status = 'FREE', adc_id = NULL, updated_at = now()
+				UPDATE edition_serial SET status = 'FREE', adc_id = NULL, pack_id = NULL, updated_at = now()
 				WHERE adc_id = :a AND status = 'RESERVED'
 				""").setParameter("a", adcId).executeUpdate();
 	}

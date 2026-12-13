@@ -11,6 +11,7 @@ import {
   CatalogMediaAsset,
   CatalogTemplate,
   CatalogTemplateRequest,
+  Rarity,
 } from '../../core/models';
 import { MediaThumbnailService } from './media-thumbnails';
 
@@ -48,6 +49,8 @@ export class CatalogStore {
   /** Templates of every collection (review queue and media usage). */
   readonly allTemplates = signal<TemplateEntry[]>([]);
   readonly mediaAssets = signal<CatalogMediaAsset[]>([]);
+  /** The brand's rarity list, lowest first. */
+  readonly rarities = signal<Rarity[]>([]);
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly errorMessage = signal<string | null>(null);
@@ -84,6 +87,10 @@ export class CatalogStore {
     });
     this.refresh();
     this.loadMediaAssets();
+    this.api.getRarities(brandId).subscribe({
+      next: (rarities) => this.rarities.set(rarities),
+      error: (error: HttpErrorResponse) => this.fail(error),
+    });
   }
 
   // ---- permissions ------------------------------------------------------------------------------------

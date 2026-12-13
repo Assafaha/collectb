@@ -1,0 +1,90 @@
+<p-dialog [header]="store.detail()?.name ?? ''" [modal]="true" [visible]="store.detail() !== null"
+  (visibleChange)="$event || store.closeDetail()" [style]="{ width: '720px' }" [draggable]="false">
+  @if (store.detail(); as pack) {
+    <div class="catalog-form">
+      @if (store.errorMessage(); as message) {
+        <p class="catalog-form-error" role="alert">{{ message }}</p>
+      }
+      @if (store.successMessage(); as message) {
+        <p role="status">{{ message }}</p>
+      }
+      <dl class="catalog-details">
+        <dt>Status</dt>
+        <dd>{{ pack.status.replaceAll('_', ' ') }}</dd>
+        <dt>Price</dt>
+        <dd>{{ formatPrice(pack.priceMinor, pack.currency) }}</dd>
+        <dt>Collection set</dt>
+        <dd>{{ setName() }}</dd>
+        <dt>Cards per pack</dt>
+        <dd>{{ pack.cardCount }}</dd>
+        <dt>Sale window</dt>
+        <dd>
+          {{ pack.saleStartsAt ? (pack.saleStartsAt | date: 'medium') : 'from publication' }} —
+          {{ pack.saleEndsAt ? (pack.saleEndsAt | date: 'medium') : 'no end' }}
+        </dd>
+        @if (pack.reviewComment) {
+          <dt>Last review comment</dt>
+          <dd class="catalog-break">{{ pack.reviewComment }}</dd>
+        }
+      </dl>
+
+      <h3 class="catalog-section-title">Slots and odds</h3>
+      @for (slot of pack.slots; track $index) {
+        <p>Slot {{ $index + 1 }}: {{ slot.itemCount }} card(s)</p>
+        <ul class="catalog-traits">
+          @for (option of slot.options; track option.rarityId) {
+            <li>{{ option.rarityName }} {{ option.weightBp / 100 }}% — from {{ option.templateCount }} card(s)</li>
+          }
+        </ul>
+      }
+      @for (shortage of shortages(); track shortage.rarityName) {
+        <p class="catalog-field-error">
+          Not enough {{ shortage.rarityName }} cards: the pack needs {{ shortage.needed }}, the set has
+          {{ shortage.available }}.
+        </p>
+      }
+      <p class="catalog-help">Edition stock is not counted here; it is checked when the pack is published.</p>
+
+      @if (store.canReview(pack)) {
+        <label class="catalog-comment">Review comment
+          <textarea pTextarea rows="3" name="reviewComment" [(ngModel)]="comment"
+            placeholder="Optional when approving; required when requesting changes"></textarea>
+        </label>
+      } @else if (pack.status === 'READY_FOR_REVIEW' && store.isOwnContent(pack)) {
+        <p class="catalog-help">Waiting for another brand admin: you cannot review a pack you wrote or last edited.</p>
+      }
+
+      <div class="catalog-form-actions">
+        @if (store.canDelete(pack)) {
+          <p-button type="button" label="Delete" severity="danger" [text]="true" [disabled]="store.saving()"
+            (onClick)="confirmDelete(pack)"></p-button>
+        }
+        @if (store.canEdit(pack)) {
+          <p-button type="button" label="Edit" severity="secondary" [disabled]="store.saving()"
+            (onClick)="store.openForm(pack)"></p-button>
+        }
+        @if (store.canSubmit(pack)) {
+          <p-button type="button" label="Submit for review" [disabled]="store.saving()"
+            (onClick)="store.submit(pack)"></p-button>
+        }
+        @if (store.canWithdraw(pack)) {
+          <p-button type="button" [label]="pack.status === 'APPROVED' ? 'Back to draft' : 'Withdraw from review'"
+            severity="secondary" [disabled]="store.saving()"
+            (onClick)="store.withdraw(pack)"></p-button>
+        }
+        @if (store.canReview(pack)) {
+          <p-button type="button" label="Request changes" severity="warn" [disabled]="!comment.trim() || store.saving()"
+            (onClick)="review(pack, 'REQUEST_CHANGES')"></p-button>
+          <p-button type="button" label="Approve" [disabled]="store.saving()" (onClick)="review(pack, 'APPROVE')"></p-button>
+        }
+        @if (store.canPublish(pack)) {
+          <p-button type="button" label="Publish" [disabled]="store.saving()" (onClick)="store.publish(pack)"></p-button>
+        }
+        @if (store.canRetire(pack)) {
+          <p-button type="button" label="Retire" severity="warn" [disabled]="store.saving()"
+            (onClick)="confirmRetire(pack)"></p-button>
+        }
+      </div>
+    </div>
+  }
+</p-dialog>

@@ -906,3 +906,53 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - Owner wants to validate before `master`: `/loop` now branches from and merges into `release`, keeps one `release` to `master` PR open and never merges it.
 - CI also runs on pushes to `release`. Cards stay in `review` until `release` reaches `master`.
+
+## 2026-12-12 - PK-13 portal pack screens
+
+- New `/brands/:brandId/packs` page in the admin portal: pack list, create/edit with slot rules and template pools, and a details dialog with submit, withdraw, review, publish, retire and delete. Review and publish send the version that was read.
+- Loop choice: the availability preview counts published templates per slot only. Edition stock is still checked by the API at publish; a live stock check is PK-20.
+- Verified: `npx ng test --watch=false` (80 tests) and `npm run build`. Not walked through in a browser (ports 3000/8080 were in use by the main checkout).
+- Review fixes: an approved pack can go back to draft, and the preview and form reject a pool holding an unpublished template, as the API does.
+
+## 2026-12-12 - PK-20 pack offerability check
+
+- New `PackOfferabilityService` in `collectb-pack`: a pack is offered only if it is published, inside its sale window, its brand licence is active, no pool template is unpublished, and every slot has enough templates with a free serial. It answers with a reason. No REST endpoint yet (PK-50); the answer is advisory until a hold is created (PK-21).
+- Loop choice: kept the existing `PackSlotTemplatePolicy` instead of the `IssuabilityPolicy` port named on the card. Same published rule, in bulk and without throwing inside a transaction.
+- Verified: full backend suite, 318 tests (1 skipped), including 10 new in `PackOfferabilityIT`.
+
+## 2026-12-13 - PK-21: checkout hold for primary pack sales
+
+- A buyer can now hold one pack: serials for every card are reserved all or nothing, the price and brand terms are snapshotted, and repeating the idempotency key returns the same order. Commerce owns `purchase_order`; ADC owns `pack`, `pack_slot_item` and the reservation. Internal service, no REST yet.
+- Changelogs 008 and 011 edited in place (new tables, `edition_serial.pack_id`): **recreate local databases**.
+- Loop-chosen defaults (3 open holds and, after the security review, 10 unpaid holds a day per buyer, default 10 minutes without terms, retire keeps open holds, counter numbers not returned) are recorded in the design doc. The draw is a non-random placeholder until PK-22; do not expose checkout before it.
+- Verified: `CheckoutHoldIT` (race for the last pack, replay, expiry, all-or-nothing, retire race) and the full backend suite (334 tests, 1 skipped).
+
+## 2026-12-13 - PK-22: secure, recorded pack draw
+
+- Pack contents are now drawn from a secure random seed, uniform per template, without duplicates; the placeholder draw is gone.
+- A new `pack_draw` table keeps the seed, inputs and skipped templates so a draw can be reproduced in a dispute. Nothing exposes it. Changelog 008 edited in place: **recreate local databases**.
+- Security review: no prediction, bias or application-level leak. Open before checkout: tamper evidence for the record, database read limits, odds disclosure (design doc).
+- Verified: known-answer, fairness and property tests, a record replay IT, and the full backend suite (the S3 LocalStack class rerun on its own after a connection error). The test JVM crashed twice in the JDK 27 C2 compiler; the passing run used `-XX:TieredStopAtLevel=1`.
+
+## 2026-12-13 - Brand rarity lists (PK-24)
+
+- Each brand keeps its own ordered rarity list (`rarity` table, `RARITY:*` permissions, Brand Admin writes); templates pick `rarityId` instead of free text, responses still name it.
+- A rarity cannot be renamed once approved or published templates use it, nor deleted while in use. Portal: `/brands/:brandId/rarities` and a picker on the template form. Changelogs 002 and 006 and the dev seed edited in place: **recreate local databases**.
+
+## 2026-12-13 - Packs by collection set and rarity odds (PK-25)
+
+- Owner decision: a pack is one collection set, a card count and slots with rarity odds; templates are no longer picked one by one. Odds are never renormalised: a rarity short of stock makes the pack sold out. Templates are frozen at publish.
+- Draw algorithm `hmac-sha256-weighted-v2`; the draw input is stored once by hash (`pack_draw_input`). v1 and the old pool tables are gone (pre-release, no migration). Changelogs 008 and 009 edited in place.
+- Verified: full backend suite, portal tests and production build, a draw reference vector computed independently. Not clicked through in a running app.
+- Reviews: nothing above minor or low. Fixed: rarity names frozen during review, database error text no longer returned by Catalog, published packs count only still-published cards, reorder waits for the reload, the draw input is stored as the exact hashed text. 348 backend tests (1 skipped), 82 portal tests.
+
+## 2026-12-13 - Brand pages share a header with section tabs (UI-01)
+
+- Owner asked for better navigation than three links: the brand screens are now child routes of one `BrandShell` (breadcrumb, name, status, tabs Catalog / Rarities / Packs / Team access). Addresses are unchanged; the router inherits `brandId` from the parent.
+- Verified: portal tests (85) and production build. Not viewed in a browser.
+
+## 2026-12-13 - Light and dark appearance in both portals (UI-02)
+
+- Owner asked for a light and dark view. Both portals follow the operating system until the user picks, then remember it per browser. Admin: `ThemeService` toggles `.p-dark` (PrimeNG follows), colours are CSS variables, AG Grid reads them. Collector: tokens use `light-dark()`; the pack-opening prototype stays dark.
+- Verified: 85 admin and 65 collector tests, both production builds; the collector pages viewed in a browser. The signed-in admin screens were not viewed.
+- Review fixes: light-mode buttons and messages use darker shades (`core/theme-preset.ts`; dark unchanged), and the production build no longer inlines critical CSS, which had dropped the dark palette from the first paint.

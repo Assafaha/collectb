@@ -85,9 +85,9 @@ class PublicCatalogIT {
 		UUID id = UUID.randomUUID();
 		jdbc.update("""
 				insert into collectible_template (template_id, collection_id, media_asset_id, template_code,
-						display_name, rarity, edition_size, metadata_schema_version, metadata_uri, publish_status,
+						display_name, edition_size, metadata_schema_version, metadata_uri, publish_status,
 						created_by_user_id)
-				values (?, ?, ?, ?, 'Card', 'RARE', 10, '1', 'urn:internal', ?, (select user_id from platform_user limit 1))
+				values (?, ?, ?, ?, 'Card', 10, '1', 'urn:internal', ?, (select user_id from platform_user limit 1))
 				""", id, collectionId, mediaAssetId, "t-" + id, publishStatus);
 		return id;
 	}

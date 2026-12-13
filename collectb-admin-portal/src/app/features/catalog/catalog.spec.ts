@@ -36,6 +36,7 @@ describe('Catalog page', () => {
     http.expectOne('/api/v1/brands/brand-1').flush({ brandId: 'brand-1', name: 'Pokemon', licenseStatus: 'ACTIVE' });
     http.expectOne('/api/v1/brands/brand-1/collections').flush([]);
     http.expectOne('/api/v1/brands/brand-1/media-assets').flush([]);
+    http.expectOne('/api/v1/brands/brand-1/rarities').flush([]);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -48,7 +49,7 @@ describe('Catalog page', () => {
   it('organises the page into collections, media and (for approvers) a review queue', async () => {
     const root = await render(['COLLECTION:APPROVE']);
 
-    expect(root.querySelector('h1')?.textContent).toContain('Pokemon catalog');
+    expect(root.textContent).toContain('Manage collections, collectible templates and media');
     expect(tabs(root)).toEqual(['Collections & templates', 'Media (0)', 'Review queue (0)']);
   });
 

@@ -1,5 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { MessageModule } from 'primeng/message';
@@ -25,7 +25,6 @@ type CatalogTab = 'catalog' | 'media' | 'review';
 @Component({
   selector: 'app-catalog',
   imports: [
-    RouterLink,
     MessageModule,
     TabsModule,
     ConfirmDialogModule,

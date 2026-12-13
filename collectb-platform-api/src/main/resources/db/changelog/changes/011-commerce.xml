@@ -108,4 +108,46 @@
 			);
 		</sql>
 	</changeSet>
+
+	<!-- Checkout hold (PK-21). Also ties the ADC module's pack tables to the pack definition. -->
+	<changeSet id="011-02-purchase-order" author="claude">
+		<sql>
+			ALTER TABLE pack ADD CONSTRAINT fk_pack_definition FOREIGN KEY (pack_definition_id, brand_id)
+				REFERENCES pack_definition (pack_definition_id, brand_id) ON DELETE RESTRICT;
+			ALTER TABLE pack_slot_item ADD CONSTRAINT fk_pack_slot_item_slot FOREIGN KEY (pack_slot_id)
+				REFERENCES pack_slot (pack_slot_id) ON DELETE RESTRICT;
+
+			CREATE TABLE purchase_order (
+				order_id UUID NOT NULL CONSTRAINT pk_purchase_order PRIMARY KEY,
+				buyer_collector_id UUID NOT NULL CONSTRAINT fk_purchase_order_buyer
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				idempotency_key VARCHAR(100) NOT NULL,
+				pack_definition_id UUID NOT NULL,
+				brand_id UUID NOT NULL,
+				pack_id UUID NOT NULL CONSTRAINT fk_purchase_order_pack REFERENCES pack (pack_id) ON DELETE RESTRICT,
+				price_minor BIGINT NOT NULL,
+				currency VARCHAR(3) NOT NULL,
+				brand_terms_id UUID,
+				platform_fee_bps INTEGER,
+				status VARCHAR(30) NOT NULL,
+				expires_at TIMESTAMPTZ NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL,
+				updated_at TIMESTAMPTZ NOT NULL,
+				CONSTRAINT uq_purchase_order_key UNIQUE (buyer_collector_id, idempotency_key),
+				CONSTRAINT uq_purchase_order_pack UNIQUE (pack_id),
+				CONSTRAINT fk_purchase_order_definition FOREIGN KEY (pack_definition_id, brand_id)
+					REFERENCES pack_definition (pack_definition_id, brand_id) ON DELETE RESTRICT,
+				CONSTRAINT fk_purchase_order_terms FOREIGN KEY (brand_terms_id, brand_id)
+					REFERENCES brand_commercial_terms (terms_id, brand_id) ON DELETE RESTRICT,
+				CONSTRAINT ck_purchase_order_key CHECK (length(btrim(idempotency_key)) > 0),
+				CONSTRAINT ck_purchase_order_price CHECK (price_minor > 0),
+				CONSTRAINT ck_purchase_order_currency CHECK (currency ~ '^[A-Z]{3}$'),
+				CONSTRAINT ck_purchase_order_fee CHECK (platform_fee_bps IS NULL OR platform_fee_bps BETWEEN 0 AND 10000),
+				CONSTRAINT ck_purchase_order_status CHECK (status IN ('HELD', 'PAYMENT_PENDING', 'PAID', 'FULFILLED',
+					'EXPIRED', 'FAILED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED'))
+			);
+			CREATE INDEX ix_purchase_order_open ON purchase_order (expires_at)
+				WHERE status IN ('HELD', 'PAYMENT_PENDING');
+		</sql>
+	</changeSet>
 </databaseChangeLog>

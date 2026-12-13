@@ -16,6 +16,10 @@ import {
   GrantBrandUserRequest,
   Me,
   MyBrandAccess,
+  Pack,
+  PackRequest,
+  PackSummary,
+  Rarity,
 } from './models';
 
 /** Typed client for the brand portal's JSON REST API (see BrandPortalController/BrandController
@@ -209,5 +213,69 @@ export class BrandPortalApiService {
     request: CatalogMediaAssetRequest,
   ): Observable<CatalogMediaAsset> {
     return this.http.post<CatalogMediaAsset>(`/api/v1/brands/${brandId}/media-assets`, request);
+  }
+
+  getRarities(brandId: string): Observable<Rarity[]> {
+    return this.http.get<Rarity[]>(`/api/v1/brands/${brandId}/rarities`);
+  }
+
+  createRarity(brandId: string, name: string): Observable<Rarity> {
+    return this.http.post<Rarity>(`/api/v1/brands/${brandId}/rarities`, { name });
+  }
+
+  renameRarity(brandId: string, rarityId: string, name: string): Observable<Rarity> {
+    return this.http.put<Rarity>(`/api/v1/brands/${brandId}/rarities/${rarityId}`, { name });
+  }
+
+  deleteRarity(brandId: string, rarityId: string): Observable<void> {
+    return this.http.delete<void>(`/api/v1/brands/${brandId}/rarities/${rarityId}`);
+  }
+
+  /** `rarityIds` is the whole list, lowest first. */
+  reorderRarities(brandId: string, rarityIds: string[]): Observable<Rarity[]> {
+    return this.http.put<Rarity[]>(`/api/v1/brands/${brandId}/rarity-order`, { rarityIds });
+  }
+
+  getPacks(brandId: string): Observable<PackSummary[]> {
+    return this.http.get<PackSummary[]>(`/api/v1/brands/${brandId}/packs`);
+  }
+
+  getPack(brandId: string, packId: string): Observable<Pack> {
+    return this.http.get<Pack>(`/api/v1/brands/${brandId}/packs/${packId}`);
+  }
+
+  createPack(brandId: string, request: PackRequest): Observable<Pack> {
+    return this.http.post<Pack>(`/api/v1/brands/${brandId}/packs`, request);
+  }
+
+  updatePack(brandId: string, packId: string, request: PackRequest): Observable<Pack> {
+    return this.http.put<Pack>(`/api/v1/brands/${brandId}/packs/${packId}`, request);
+  }
+
+  deletePack(brandId: string, packId: string): Observable<void> {
+    return this.http.delete<void>(`/api/v1/brands/${brandId}/packs/${packId}`);
+  }
+
+  packAction(
+    brandId: string,
+    packId: string,
+    action: 'submit-for-review' | 'withdraw-from-review' | 'retire',
+  ): Observable<Pack> {
+    return this.http.post<Pack>(`/api/v1/brands/${brandId}/packs/${packId}/${action}`, {});
+  }
+
+  /** `version` is the one the reviewer read; the API refuses if the pack changed since. */
+  reviewPack(
+    brandId: string,
+    packId: string,
+    decision: 'APPROVE' | 'REQUEST_CHANGES',
+    comment: string | null,
+    version: number,
+  ): Observable<Pack> {
+    return this.http.post<Pack>(`/api/v1/brands/${brandId}/packs/${packId}/review`, { decision, comment, version });
+  }
+
+  publishPack(brandId: string, packId: string, version: number): Observable<Pack> {
+    return this.http.post<Pack>(`/api/v1/brands/${brandId}/packs/${packId}/publish`, { version });
   }
 }

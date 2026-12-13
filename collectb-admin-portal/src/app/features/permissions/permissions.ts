@@ -9,12 +9,12 @@ import { DialogModule } from 'primeng/dialog';
 import { RolesApiService } from '../../core/roles-api.service';
 import { Permission } from '../../core/models';
 import { defaultColDef } from '../../core/grid-defaults';
-import { registerAgGridDarkTheme } from '../../core/ag-grid-theme';
+import { registerAgGridTheme } from '../../core/ag-grid-theme';
 import { DescriptionCellRenderer } from '../../core/description-cell-renderer';
 import { PermissionActionsCellRenderer } from './permission-actions-cell-renderer';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-registerAgGridDarkTheme();
+registerAgGridTheme();
 
 /** Admin dashboard "Permissions" screen: full CRUD over the permission catalog itself (not the
  *  role-to-permission mapping - see RolePermissions for that). Platform admin only

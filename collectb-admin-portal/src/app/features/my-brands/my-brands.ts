@@ -5,10 +5,10 @@ import { AllCommunityModule, ColDef, ModuleRegistry } from 'ag-grid-community';
 import { BrandPortalApiService } from '../../core/api.service';
 import { MyBrandAccess } from '../../core/models';
 import { defaultColDef, licenseStatusCellRenderer } from '../../core/grid-defaults';
-import { registerAgGridDarkTheme } from '../../core/ag-grid-theme';
+import { registerAgGridTheme } from '../../core/ag-grid-theme';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-registerAgGridDarkTheme();
+registerAgGridTheme();
 
 /** "My Brands" landing screen: lists every brand the logged-in user holds a BRAND-scoped role
  *  on (via GET /api/v1/me/brands), and lets them drill into one to manage its users. */

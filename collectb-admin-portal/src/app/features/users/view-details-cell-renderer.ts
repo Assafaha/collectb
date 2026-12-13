@@ -16,8 +16,8 @@ export interface ViewDetailsCellRendererParams extends ICellRendererParams {
     `
       .details-btn {
         background: transparent;
-        color: #60a5fa;
-        border: 1px solid #60a5fa55;
+        color: var(--cb-info-text);
+        border: 1px solid color-mix(in srgb, var(--cb-info-text) 33%, transparent);
         border-radius: 6px;
         padding: 0.25rem 0.65rem;
         font-size: 0.8rem;
@@ -26,8 +26,8 @@ export interface ViewDetailsCellRendererParams extends ICellRendererParams {
         transition: background 0.12s ease, border-color 0.12s ease;
       }
       .details-btn:hover {
-        background: #60a5fa1f;
-        border-color: #60a5fa;
+        background: var(--cb-info-soft);
+        border-color: var(--cb-info-text);
       }
     `,
   ],

@@ -28,21 +28,21 @@ export interface PermissionActionsCellRendererParams extends ICellRendererParams
       }
       .edit-btn {
         background: transparent;
-        color: #60a5fa;
-        border: 1px solid #60a5fa55;
+        color: var(--cb-info-text);
+        border: 1px solid color-mix(in srgb, var(--cb-info-text) 33%, transparent);
       }
       .edit-btn:hover {
-        background: #60a5fa1f;
-        border-color: #60a5fa;
+        background: var(--cb-info-soft);
+        border-color: var(--cb-info-text);
       }
       .delete-btn {
         background: transparent;
-        color: #f87171;
-        border: 1px solid #f8717155;
+        color: var(--cb-danger-text);
+        border: 1px solid color-mix(in srgb, var(--cb-danger-text) 33%, transparent);
       }
       .delete-btn:hover {
-        background: #ef44441f;
-        border-color: #ef4444;
+        background: var(--cb-danger-soft);
+        border-color: var(--cb-danger);
       }
     `,
   ],

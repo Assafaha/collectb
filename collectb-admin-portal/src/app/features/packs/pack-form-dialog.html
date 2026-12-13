@@ -1,0 +1,105 @@
+<p-dialog [header]="store.form()?.item ? 'Edit pack' : 'New pack'" [modal]="true" [visible]="store.form() !== null"
+  (visibleChange)="$event || close()" [style]="{ width: '720px' }" [draggable]="false">
+  <form class="catalog-form" (ngSubmit)="save()" novalidate>
+    @if (store.errorMessage(); as message) {
+      <p class="catalog-form-error" role="alert">{{ message }}</p>
+    }
+    <div class="catalog-form-grid">
+      <label class="catalog-wide">Name
+        <input pInputText name="packName" [(ngModel)]="form.name" maxlength="200" required />
+        @if (submitted && !form.name.trim()) { <small class="catalog-field-error">Name is required.</small> }
+      </label>
+      <label>Price
+        <input pInputText name="price" [(ngModel)]="form.price" inputmode="decimal" placeholder="4.99" required />
+        @if (submitted && !priceMinor()) {
+          <small class="catalog-field-error">Enter an amount above zero, such as 4.99.</small>
+        }
+      </label>
+      <label>Currency
+        <input pInputText name="currency" [ngModel]="form.currency" (ngModelChange)="form.currency = $event.toUpperCase()"
+          maxlength="3" required />
+      </label>
+      <label>Sale starts
+        <input pInputText type="datetime-local" name="saleStartsAt" [(ngModel)]="form.saleStartsAt" />
+      </label>
+      <label>Sale ends
+        <input pInputText type="datetime-local" name="saleEndsAt" [(ngModel)]="form.saleEndsAt" />
+        @if (windowError(); as message) { <small class="catalog-field-error">{{ message }}</small> }
+      </label>
+    </div>
+
+    <div class="catalog-form-grid">
+      <label>Collection set
+        <select name="collectionId" [(ngModel)]="form.collectionId">
+          <option value="">Choose a set</option>
+          @for (set of store.sets(); track set.collectionId) {
+            @if (set.published || set.collectionId === form.collectionId) {
+              <option [value]="set.collectionId">{{ set.name }}{{ set.published ? '' : ' (not published)' }}</option>
+            }
+          }
+        </select>
+        @if (submitted && !form.collectionId) { <small class="catalog-field-error">Choose the set to draw from.</small> }
+      </label>
+      <label>Cards per pack
+        <input pInputText type="number" min="1" max="50" step="1" name="cardCount" [(ngModel)]="form.cardCount" />
+        @if (submitted && cardsError(); as message) { <small class="catalog-field-error">{{ message }}</small> }
+      </label>
+    </div>
+
+    <h3 class="catalog-section-title">Slots ({{ packSize() }} of {{ form.cardCount }} cards)</h3>
+    <p class="catalog-help">
+      Each card of a slot gets one of its rarities, by these odds, then a random card of that rarity from the set. A pack
+      never holds the same card twice.
+    </p>
+    @if (store.setsLoaded() && store.rarities().length === 0) {
+      <p class="catalog-field-error">This brand has no rarities yet. Add them on the Rarities page first.</p>
+    }
+    @for (slot of slots; track slot; let index = $index) {
+      <fieldset>
+        <legend>Slot {{ index + 1 }}</legend>
+        <label>Cards
+          <input pInputText type="number" min="1" step="1" [name]="'itemCount' + index" [(ngModel)]="slot.itemCount" />
+        </label>
+        @for (option of slot.options; track option; let line = $index) {
+          <div class="pack-option">
+            <select [name]="'rarity' + index + '-' + line" [(ngModel)]="option.rarityId"
+              [attr.aria-label]="'Rarity ' + (line + 1) + ' of slot ' + (index + 1)">
+              <option value="">Choose a rarity</option>
+              @for (rarity of store.rarities(); track rarity.rarityId) {
+                <option [value]="rarity.rarityId">{{ rarity.name }}</option>
+              }
+            </select>
+            <input pInputText type="number" min="0.01" max="100" step="0.01" [name]="'percent' + index + '-' + line"
+              [(ngModel)]="option.percent" [attr.aria-label]="'Odds in percent ' + (line + 1) + ' of slot ' + (index + 1)" />
+            <span>%</span>
+            @if (option.rarityId && form.collectionId) {
+              <small class="catalog-help">{{ available(option.rarityId) }} in the set</small>
+            }
+            @if (slot.options.length > 1) {
+              <p-button type="button" icon="pi pi-times" [text]="true" severity="secondary"
+                [ariaLabel]="'Remove rarity ' + (line + 1) + ' of slot ' + (index + 1)"
+                (onClick)="removeOption(slot, line)" />
+            }
+          </div>
+        }
+        @if (submitted && slotError(slot); as message) { <small class="catalog-field-error">{{ message }}</small> }
+        <div>
+          <p-button type="button" label="Add rarity" icon="pi pi-plus" [text]="true"
+            [disabled]="slot.options.length >= 10" (onClick)="addOption(slot)" />
+          @if (slots.length > 1) {
+            <p-button type="button" label="Remove slot" severity="secondary" [text]="true" (onClick)="removeSlot(index)" />
+          }
+        </div>
+      </fieldset>
+    }
+    <div>
+      <p-button type="button" label="Add slot" icon="pi pi-plus" severity="secondary" [disabled]="slots.length >= 20"
+        (onClick)="addSlot()" />
+    </div>
+
+    <div class="catalog-form-actions">
+      <p-button type="button" label="Cancel" severity="secondary" (onClick)="close()"></p-button>
+      <p-button type="submit" [label]="store.form()?.item ? 'Save changes' : 'Create pack'" [disabled]="store.saving()"></p-button>
+    </div>
+  </form>
+</p-dialog>

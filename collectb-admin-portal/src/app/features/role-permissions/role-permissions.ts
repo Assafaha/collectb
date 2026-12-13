@@ -7,12 +7,12 @@ import { SelectModule } from 'primeng/select';
 import { RolesApiService } from '../../core/roles-api.service';
 import { Permission, Role } from '../../core/models';
 import { defaultColDef } from '../../core/grid-defaults';
-import { registerAgGridDarkTheme } from '../../core/ag-grid-theme';
+import { registerAgGridTheme } from '../../core/ag-grid-theme';
 import { DescriptionCellRenderer } from '../../core/description-cell-renderer';
 import { GrantCheckboxCellRenderer } from './grant-checkbox-cell-renderer';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-registerAgGridDarkTheme();
+registerAgGridTheme();
 
 type PermissionRow = Permission & { granted: boolean };
 

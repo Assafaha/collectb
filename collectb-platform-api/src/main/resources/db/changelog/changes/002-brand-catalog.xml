@@ -120,6 +120,24 @@
 		</createIndex>
 	</changeSet>
 
+	<!-- Each brand's own rarity levels, lowest first (PK-24). The order constraint is deferred so a reorder can swap. -->
+	<changeSet id="002-05-rarity" author="claude">
+		<sql>
+			CREATE TABLE rarity (
+				rarity_id UUID NOT NULL DEFAULT gen_random_uuid() CONSTRAINT pk_rarity PRIMARY KEY,
+				brand_id UUID NOT NULL CONSTRAINT fk_rarity_brand REFERENCES brand (brand_id) ON DELETE CASCADE,
+				name VARCHAR(50) NOT NULL,
+				sort_order INTEGER NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT ck_rarity_name CHECK (length(btrim(name)) > 0),
+				CONSTRAINT ck_rarity_sort_order CHECK (sort_order > 0),
+				CONSTRAINT uq_rarity_brand_order UNIQUE (brand_id, sort_order) DEFERRABLE INITIALLY DEFERRED
+			);
+			CREATE UNIQUE INDEX uq_rarity_brand_name ON rarity (brand_id, lower(name));
+		</sql>
+	</changeSet>
+
 	<changeSet id="002-05-collectible-template" author="copilot">
 		<createTable tableName="collectible_template">
 			<column name="template_id" type="UUID" defaultValueComputed="gen_random_uuid()">
@@ -135,7 +153,7 @@
 			<column name="display_name" type="VARCHAR(200)">
 				<constraints nullable="false"/>
 			</column>
-			<column name="rarity" type="VARCHAR(50)"/>
+			<column name="rarity_id" type="UUID"/>
 			<column name="edition_size" type="INTEGER">
 				<constraints nullable="false"/>
 			</column>
@@ -170,6 +188,12 @@
 		<addForeignKeyConstraint baseTableName="collectible_template" baseColumnNames="created_by_user_id"
 			constraintName="fk_collectible_template_created_by_user" referencedTableName="platform_user"
 			referencedColumnNames="user_id" onDelete="RESTRICT"/>
+		<addForeignKeyConstraint baseTableName="collectible_template" baseColumnNames="rarity_id"
+			constraintName="fk_collectible_template_rarity" referencedTableName="rarity"
+			referencedColumnNames="rarity_id" onDelete="RESTRICT"/>
+		<createIndex tableName="collectible_template" indexName="ix_collectible_template_rarity">
+			<column name="rarity_id"/>
+		</createIndex>
 		<createIndex tableName="collectible_template" indexName="ix_collectible_template_collection_id">
 			<column name="collection_id"/>
 		</createIndex>

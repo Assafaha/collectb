@@ -35,7 +35,17 @@ select '22222222-2222-2222-2222-222222222222',
 from platform_user author, platform_user reviewer
 where author.email = 'Satoshi@example.com' and reviewer.email = 'reviewer@example.com';
 
-insert into collectible_template (template_id, collection_id, media_asset_id, template_code, display_name, rarity,
+-- The brand's rarity levels, lowest first (PK-24).
+insert into rarity (rarity_id, brand_id, name, sort_order)
+values
+       ('66666666-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'Common', 1),
+       ('66666666-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', 'Uncommon', 2),
+       ('66666666-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', 'Rare', 3),
+       ('66666666-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111', 'Holo Rare', 4),
+       ('66666666-0000-0000-0000-000000000005', '11111111-1111-1111-1111-111111111111', 'Ultra Rare', 5),
+       ('66666666-0000-0000-0000-000000000006', '11111111-1111-1111-1111-111111111111', 'Secret Rare', 6);
+
+insert into collectible_template (template_id, collection_id, media_asset_id, template_code, display_name, rarity_id,
                                   edition_size, metadata_schema_version, metadata_uri, metadata_hash, publish_status,
                                   traits, created_by_user_id, updated_by_user_id, reviewed_by_user_id, reviewed_at,
                                   review_comment, created_at, updated_at)
@@ -44,7 +54,7 @@ select '44444444-4444-4444-4444-444444444444',
        '33333333-3333-3333-3333-333333333333',
        'CHARIZARD-004',
        'Charizard (4/102)',
-       'Holo Rare',
+       '66666666-0000-0000-0000-000000000004',
        1000,
        '1.0',
        'https://example.com/dev-seed/charizard-cel25c-004.json',
@@ -151,7 +161,7 @@ from (values
      platform_user u
 where u.email = 'Satoshi@example.com';
 
-insert into collectible_template (template_id, collection_id, media_asset_id, template_code, display_name, rarity,
+insert into collectible_template (template_id, collection_id, media_asset_id, template_code, display_name, rarity_id,
                                   edition_size, metadata_schema_version, metadata_uri, metadata_hash, publish_status,
                                   traits, created_by_user_id, updated_by_user_id, reviewed_by_user_id, reviewed_at,
                                   review_comment, created_at, updated_at)
@@ -163,7 +173,7 @@ select cast(p.template_id as uuid),
                   where m.media_asset_id = cast('33333333-0000-0000-0000-' || lpad(cast(p.dex as text), 12, '0') as uuid)) end,
        upper(p.name) || '-' || lpad(cast(p.dex as text), 3, '0'),
        p.name,
-       p.rarity,
+       (select r.rarity_id from rarity r where r.brand_id = '11111111-1111-1111-1111-111111111111' and r.name = p.rarity),
        p.edition_size,
        '1.0',
        'https://example.com/dev-seed/kanto/' || lpad(cast(p.dex as text), 3, '0') || '.json',

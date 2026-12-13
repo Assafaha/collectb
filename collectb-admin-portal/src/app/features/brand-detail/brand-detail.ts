@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { AgGridAngular } from 'ag-grid-angular';
 import { AllCommunityModule, ColDef, ModuleRegistry } from 'ag-grid-community';
 import { ButtonModule } from 'primeng/button';
@@ -8,16 +8,15 @@ import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { MessageModule } from 'primeng/message';
 import { BrandPortalApiService } from '../../core/api.service';
-import { Brand } from '../../core/models';
 import { BrandUserRow, groupBrandUsers } from '../../core/brand-user-rows';
 import { BrandRoleActionsCellRenderer } from './brand-role-actions-cell-renderer';
 import { defaultColDef } from '../../core/grid-defaults';
-import { registerAgGridDarkTheme } from '../../core/ag-grid-theme';
+import { registerAgGridTheme } from '../../core/ag-grid-theme';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-registerAgGridDarkTheme();
+registerAgGridTheme();
 
-/** Brand detail screen: brand info + the "users with access" table + a grant-access form.
+/** Team access tab of a brand: the "users with access" table + a grant-access form.
  *  Only reachable/actionable for a caller who is the brand's own BRAND_ADMIN (or a platform
  *  admin) - the backend re-validates every action regardless of what this UI shows. */
 @Component({
@@ -25,7 +24,6 @@ registerAgGridDarkTheme();
   imports: [
     AgGridAngular,
     FormsModule,
-    RouterLink,
     ButtonModule,
     InputTextModule,
     SelectModule,
@@ -40,7 +38,6 @@ export class BrandDetail implements OnInit {
 
   private brandId = '';
 
-  readonly brand = signal<Brand | null>(null);
   readonly users = signal<BrandUserRow[]>([]);
   readonly assignableRoles = signal<string[]>([]);
   readonly loading = signal(true);
@@ -81,7 +78,6 @@ export class BrandDetail implements OnInit {
 
   private reload(): void {
     this.loading.set(true);
-    this.api.getBrand(this.brandId).subscribe((brand) => this.brand.set(brand));
     this.api.getBrandUsers(this.brandId).subscribe({
       next: (users) => {
         this.users.set(groupBrandUsers(users));

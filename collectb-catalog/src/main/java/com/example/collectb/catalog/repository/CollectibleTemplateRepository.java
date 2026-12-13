@@ -28,4 +28,16 @@ public interface CollectibleTemplateRepository extends JpaRepository<Collectible
 	boolean existsByCollectionId(UUID collectionId);
 
 	boolean existsByCollectionIdAndPublishStatus(UUID collectionId, TemplateStatus publishStatus);
+
+	boolean existsByRarity_RarityId(UUID rarityId);
+
+	boolean existsByRarity_RarityIdAndPublishStatusIn(UUID rarityId,
+			java.util.Collection<com.example.collectb.catalog.model.TemplateStatus> statuses);
+
+	/** Rows of rarity id and template id. */
+	@org.springframework.data.jpa.repository.Query("""
+			select t.rarity.rarityId, t.templateId from CollectibleTemplate t
+			where t.collectionId = :collectionId and t.publishStatus = :status and t.rarity.rarityId in :rarityIds""")
+	java.util.List<Object[]> findIdsByRarity(UUID collectionId,
+			com.example.collectb.catalog.model.TemplateStatus status, java.util.Collection<UUID> rarityIds);
 }
