@@ -1,8 +1,12 @@
-import { Routes } from '@angular/router';
+import { Routes, provideRouter, withRouterConfig } from '@angular/router';
 import { authGuard } from './core/auth.guard';
 import { adminGuard } from './core/admin.guard';
 import { usersGuard } from './core/users.guard';
 import { rolePermissionsGuard, rolesGuard } from './core/roles.guard';
+
+/** The router as the app runs it: brand sections are child routes that read their parent's brandId. */
+export const provideAppRouter = (appRoutes: Routes) =>
+  provideRouter(appRoutes, withRouterConfig({ paramsInheritanceStrategy: 'always' }));
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'my-brands' },
@@ -39,23 +43,26 @@ export const routes: Routes = [
   {
     path: 'brands/:brandId',
     canActivate: [authGuard],
-    loadComponent: () =>
-      import('./features/brand-detail/brand-detail').then((m) => m.BrandDetail),
-  },
-  {
-    path: 'brands/:brandId/catalog',
-    canActivate: [authGuard],
-    loadComponent: () => import('./features/catalog/catalog').then((m) => m.Catalog),
-  },
-  {
-    path: 'brands/:brandId/rarities',
-    canActivate: [authGuard],
-    loadComponent: () => import('./features/rarities/rarities').then((m) => m.Rarities),
-  },
-  {
-    path: 'brands/:brandId/packs',
-    canActivate: [authGuard],
-    loadComponent: () => import('./features/packs/packs').then((m) => m.Packs),
+    loadComponent: () => import('./features/brand-shell/brand-shell').then((m) => m.BrandShell),
+    children: [
+      {
+        path: '',
+        loadComponent: () =>
+          import('./features/brand-detail/brand-detail').then((m) => m.BrandDetail),
+      },
+      {
+        path: 'catalog',
+        loadComponent: () => import('./features/catalog/catalog').then((m) => m.Catalog),
+      },
+      {
+        path: 'rarities',
+        loadComponent: () => import('./features/rarities/rarities').then((m) => m.Rarities),
+      },
+      {
+        path: 'packs',
+        loadComponent: () => import('./features/packs/packs').then((m) => m.Packs),
+      },
+    ],
   },
   {
     path: 'admin/brands',

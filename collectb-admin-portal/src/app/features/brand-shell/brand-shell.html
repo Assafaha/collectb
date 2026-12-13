@@ -1,0 +1,25 @@
+<a routerLink="/my-brands" class="cb-back-link"><i class="pi pi-arrow-left"></i> My brands</a>
+
+<header class="cb-page-header">
+  @if (brand(); as b) {
+    <h1>
+      {{ b.name }}
+      <span class="cb-badge" [class.cb-badge-success]="b.licenseStatus === 'ACTIVE'"
+        [class.cb-badge-neutral]="b.licenseStatus === 'DRAFT'"
+        [class.cb-badge-warning]="b.licenseStatus === 'SUSPENDED'"
+        [class.cb-badge-danger]="b.licenseStatus === 'REVOKED' || b.licenseStatus === 'TERMINATED'">{{ b.licenseStatus }}</span>
+    </h1>
+    <p>Code: {{ b.brandCode }}</p>
+  }
+</header>
+
+<nav class="brand-tabs" aria-label="Brand sections">
+  @for (section of sections; track section.path) {
+    <a [routerLink]="section.path ? ['/brands', brandId, section.path] : ['/brands', brandId]"
+      routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: !section.path }">
+      <i class="pi {{ section.icon }}" aria-hidden="true"></i> {{ section.label }}
+    </a>
+  }
+</nav>
+
+<router-outlet />

@@ -945,3 +945,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Draw algorithm `hmac-sha256-weighted-v2`; the draw input is stored once by hash (`pack_draw_input`). v1 and the old pool tables are gone (pre-release, no migration). Changelogs 008 and 009 edited in place.
 - Verified: full backend suite, portal tests and production build, a draw reference vector computed independently. Not clicked through in a running app.
 - Reviews: nothing above minor or low. Fixed: rarity names frozen during review, database error text no longer returned by Catalog, published packs count only still-published cards, reorder waits for the reload, the draw input is stored as the exact hashed text. 348 backend tests (1 skipped), 82 portal tests.
+
+## 2026-12-13 - Brand pages share a header with section tabs (UI-01)
+
+- Owner asked for better navigation than three links: the brand screens are now child routes of one `BrandShell` (breadcrumb, name, status, tabs Catalog / Rarities / Packs / Team access). Addresses are unchanged; the router inherits `brandId` from the parent.
+- Verified: portal tests (85) and production build. Not viewed in a browser.

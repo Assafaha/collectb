@@ -32,5 +32,5 @@ export async function signIn(page: Page, email: string): Promise<void> {
 
 export async function openCatalog(page: Page): Promise<void> {
   await page.goto(`/brands/${POKEMON_BRAND_ID}/catalog`);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('catalog');
+  await expect(page.getByRole('tab', { name: /Collections & templates/ })).toBeVisible();
 }

@@ -4,19 +4,18 @@ import {
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import { provideRouter } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { providePrimeNG } from 'primeng/config';
 import Aura from '@primeuix/themes/aura';
 import { provideOAuthClient } from 'angular-oauth2-oidc';
-import { routes } from './app.routes';
+import { provideAppRouter, routes } from './app.routes';
 import { authInterceptor } from './core/auth.interceptor';
 import { AuthService } from './core/auth.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes),
+    provideAppRouter(routes),
     provideHttpClient(withInterceptors([authInterceptor])),
     providePrimeNG({ theme: { preset: Aura, options: { darkModeSelector: '.p-dark' } } }),
     provideOAuthClient(),
