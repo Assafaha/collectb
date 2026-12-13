@@ -968,3 +968,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - New shared module `collectb-outbox`: the `outbox_event` table and an `OutboxWriter` that only works inside the caller's transaction; requests now get a server-made correlation id. A module of its own, so producers (PK-31 first) need no adapter each.
 - No producers or publisher yet; E-02 adds delivery and the 30-day purge.
 - Verified: full backend suite, 373 tests before the review fixes, 0 failures, 1 skipped; then the outbox and filter tests with them.
+
+## 2026-12-13 - Browse-only packs page (PK-53)
+
+- The owner asked for packs in the collector portal before purchase exists: a public read-only list and a `/packs` page with price, size and odds; no stock, no contents, no buying.
+- Public like the catalog (chosen by Claude), cached 30 seconds to bound anonymous load.
