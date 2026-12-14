@@ -1030,3 +1030,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - `/packs` has a Buy button (signed out it leads to sign-in), `/checkout?order=` shows the hold countdown with Pay and Cancel and follows the order, and the new `/my-packs` (in the navigation) lists sealed and opened packs and reveals the cards.
 - Opening works only for issued cards, so it cannot be done in the running app before PK-34. No transfer screen (not on the card). Verified by the portal's tests, lint and build; not tried in a browser.
+
+## 2026-12-14 - Pack purchase invariant tests (PK-52)
+
+- Added `PackInvariantIT`: a sealed pack's cards appear in no buyer, recipient, ledger, public or refund response; no pack repeats a template; an expired hold creates nothing and asks for no mint. The design document now maps each epic rule to its test.
+- Mint batch, failure and retry cannot be tested until PK-34 builds them.
