@@ -139,6 +139,8 @@ public class AuthorizationServerConfig {
 				// Brand/collection/template browsing is a public catalog directory (no
 				// collector account required to look, only to own); write operations still
 				// require authentication + the relevant permission via @PreAuthorize.
+				// money: never anonymous, whatever the broader brand matcher below says
+				.requestMatchers(HttpMethod.GET, "/api/v1/brands/*/payout-ledger").authenticated()
 				.requestMatchers(HttpMethod.GET, "/api/v1/brands/**").permitAll()
 				// the public catalog: published content only, by construction of PublishedCatalogService
 				.requestMatchers(HttpMethod.GET, "/api/v1/catalog/**").permitAll()

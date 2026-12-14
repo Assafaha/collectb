@@ -72,11 +72,12 @@ public class PurchaseService {
 	private final CheckoutRecheckPort recheck;
 	private final OutboxWriter outbox;
 	private final TransactionTemplate tx;
+	private final PayoutLedgerService payouts;
 
 	public PurchaseService(PurchaseOrderRepository orders, PaymentAttemptRepository attempts,
 			CommerceTransactionRepository transactions, CheckoutHoldService holds, PaymentLedgerService ledger,
 			PaymentEventService events, ObjectProvider<PaymentPort> paymentPort, PackInventoryPort inventory,
-			CheckoutRecheckPort recheck, OutboxWriter outbox, TransactionTemplate tx) {
+			CheckoutRecheckPort recheck, OutboxWriter outbox, TransactionTemplate tx, PayoutLedgerService payouts) {
 		this.orders = orders;
 		this.attempts = attempts;
 		this.transactions = transactions;
@@ -88,6 +89,7 @@ public class PurchaseService {
 		this.recheck = recheck;
 		this.outbox = outbox;
 		this.tx = tx;
+		this.payouts = payouts;
 	}
 
 	/**
@@ -493,6 +495,7 @@ public class PurchaseService {
 						order.getBrandId(), order.getPackDefinitionId()));
 				outbox.append(MINT_REQUESTED, order.getPackId(), new PackMintRequested(orderId, order.getPackId()));
 				order.fulfilled();
+				payouts.accrue(order.getTransactionId());
 				log.info("Filled pack orderId={}", orderId);
 			});
 		}

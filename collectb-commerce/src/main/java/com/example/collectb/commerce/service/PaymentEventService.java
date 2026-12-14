@@ -39,14 +39,17 @@ public class PaymentEventService {
 	private final SettlementRecordRepository settlements;
 	private final PaymentWebhookEventRepository events;
 
+	private final PayoutLedgerService payouts;
+
 	public PaymentEventService(ObjectProvider<PaymentPort> paymentPort, PaymentAttemptRepository attempts,
 			CommerceTransactionRepository transactions, SettlementRecordRepository settlements,
-			PaymentWebhookEventRepository events) {
+			PaymentWebhookEventRepository events, PayoutLedgerService payouts) {
 		this.paymentPort = paymentPort;
 		this.attempts = attempts;
 		this.transactions = transactions;
 		this.settlements = settlements;
 		this.events = events;
+		this.payouts = payouts;
 	}
 
 	@Transactional
@@ -150,6 +153,7 @@ public class PaymentEventService {
 						.orElseGet(() -> settlements.save(
 								SettlementRecord.settle(transaction, attempt.getProvider(), attempt.getProviderRef())));
 				settlement.refunded();
+				payouts.reverse(transaction.getTransactionId());
 			}
 		}
 	}

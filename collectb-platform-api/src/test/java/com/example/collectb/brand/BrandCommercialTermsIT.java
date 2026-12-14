@@ -138,6 +138,19 @@ class BrandCommercialTermsIT {
 	}
 
 	@Test
+	void theReserveShareDefaultsToTheWholeNetAndStaysWithinIt() throws Exception {
+		add(admin, brandId, CONTRACT).andExpect(status().isCreated()).andExpect(jsonPath("$.reserveBps").value(10000));
+		String shared = """
+				{"platformFeeBps": 1, "payoutCurrency": "EUR", "minimumPayoutMinor": 0, "reserveBps": %s,
+				 "effectiveFrom": "2090-01-01T00:00:00Z"}
+				""";
+		add(admin, brandId, shared.formatted(10001)).andExpect(status().isBadRequest());
+		add(admin, brandId, shared.formatted(-1)).andExpect(status().isBadRequest());
+		add(admin, brandId, shared.formatted(2500)).andExpect(status().isCreated())
+				.andExpect(jsonPath("$.reserveBps").value(2500));
+	}
+
+	@Test
 	void backdatedRepeatedAndOutOfRangeVersionsAreRejected() throws Exception {
 		for (String body : new String[] {
 				"{\"payoutCurrency\": \"EUR\", \"minimumPayoutMinor\": 0}",

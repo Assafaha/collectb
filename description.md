@@ -1013,3 +1013,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Money for nothing delivered now goes back by itself: captured after a hold ended, or a paid order that can never be filled (serials freed). A capture learned after the hold ran out, with none ever requested, is not a sale.
 - Chosen by the loop: refund rather than re-hold, flag orphans, leave a provider refund of a fulfilled sale to the admin refund. Automatic refunds are recorded write-once in the new `system_refund` table (new changeset).
 - After review: a failed integrity check never refunds by itself (a wrong key causes it too), and a delivered sale the provider refunded stays reported. Full backend suite: 453 tests, 0 failures, 1 skipped (C2 off).
+
+## 2026-12-14 - Brand payout ledger (PK-41)
+
+- A filled pack accrues the brand's net in two entries (payable now, a reserve share after the contract's reserve days); a refund adds the negative of both. New `reserve_bps` in brand terms, default the whole net.
+- Brand admins read their own ledger (`GET /api/v1/brands/{brandId}/payout-ledger`); a platform admin with `PAYOUT:RUN` and MFA marks what is due as paid (mock provider only, no money moves).
+- Chosen by the loop: chargebacks do not reverse (the platform bears them, PK-05), manual runs without a schedule, no currency conversion (a run may name a currency other than the payout one), and per-sale ledger rows dated to the day as an exception to PK-04. Verified by `PayoutLedgerIT` and the full backend suite (C2 off). Recreate local databases.

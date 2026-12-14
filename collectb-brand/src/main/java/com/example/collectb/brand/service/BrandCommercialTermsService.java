@@ -48,6 +48,14 @@ public class BrandCommercialTermsService implements BrandCommercialTermsPort {
 		return resolve(brandId, at);
 	}
 
+	@Override
+	@Transactional(readOnly = true)
+	public CommercialTerms version(UUID brandId, UUID termsId) {
+		return repository.findById(termsId).filter(terms -> terms.getBrandId().equals(brandId))
+				.map(BrandCommercialTermsService::toTerms)
+				.orElseThrow(() -> new IllegalArgumentException("No terms " + termsId + " for brand " + brandId));
+	}
+
 	/** The terms in force now. */
 	@PreAuthorize(MAY_READ)
 	@Transactional(readOnly = true)
@@ -81,6 +89,8 @@ public class BrandCommercialTermsService implements BrandCommercialTermsPort {
 		CommercialTermsDefaults.requireHold(holdMinutes);
 		int reserveDays = request.reserveDays() == null ? defaults.reserveDays() : request.reserveDays();
 		CommercialTermsDefaults.requireReserve(reserveDays);
+		int reserveBps = request.reserveBps() == null ? defaults.reserveBps() : request.reserveBps();
+		CommercialTermsDefaults.requireReserveShare(reserveBps);
 
 		Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
 		Instant effectiveFrom = request.effectiveFrom() == null ? now
@@ -96,7 +106,8 @@ public class BrandCommercialTermsService implements BrandCommercialTermsPort {
 		BrandCommercialTerms version = new BrandCommercialTerms(brandId, effectiveFrom, holdMinutes,
 				request.platformFeeBps(),
 				request.payoutSchedule() == null ? defaults.payoutSchedule() : request.payoutSchedule(), currency,
-				request.minimumPayoutMinor(), reserveDays, actingUserId);
+				request.minimumPayoutMinor(), reserveDays, reserveBps,
+				actingUserId);
 		BrandCommercialTerms saved;
 		try {
 			saved = repository.saveAndFlush(version);
@@ -121,7 +132,7 @@ public class BrandCommercialTermsService implements BrandCommercialTermsPort {
 		return repository.findFirstByBrandIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(brandId, at)
 				.map(BrandCommercialTermsService::toTerms)
 				.orElseGet(() -> new CommercialTerms(brandId, null, null, defaults.holdMinutes(), null,
-						defaults.payoutSchedule(), null, null, defaults.reserveDays()));
+						defaults.payoutSchedule(), null, null, defaults.reserveDays(), defaults.reserveBps()));
 	}
 
 	private void requireBrand(UUID brandId) {
@@ -149,6 +160,6 @@ public class BrandCommercialTermsService implements BrandCommercialTermsPort {
 	private static CommercialTerms toTerms(BrandCommercialTerms terms) {
 		return new CommercialTerms(terms.getBrandId(), terms.getTermsId(), terms.getEffectiveFrom(),
 				terms.getHoldMinutes(), terms.getPlatformFeeBps(), terms.getPayoutSchedule(), terms.getPayoutCurrency(),
-				terms.getMinimumPayoutMinor(), terms.getReserveDays());
+				terms.getMinimumPayoutMinor(), terms.getReserveDays(), terms.getReserveBps());
 	}
 }

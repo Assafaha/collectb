@@ -217,4 +217,78 @@
 				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
 		</sql>
 	</changeSet>
+	<!-- The brand payout ledger (PK-41): what each delivered sale owes its brand, and the mock payouts of it. Rows are
+	     only added; a refund adds the negative of what was accrued. -->
+	<changeSet id="011-06-payout-ledger" author="claude">
+		<sql splitStatements="true">
+			ALTER TABLE transaction ADD CONSTRAINT uq_transaction_brand UNIQUE (transaction_id, brand_id);
+
+			CREATE TABLE brand_payout_accrual (
+				entry_id UUID NOT NULL CONSTRAINT pk_brand_payout_accrual PRIMARY KEY,
+				transaction_id UUID NOT NULL,
+				brand_id UUID NOT NULL,
+				entry_type VARCHAR(20) NOT NULL,
+				portion VARCHAR(20) NOT NULL,
+				amount_minor BIGINT NOT NULL,
+				currency VARCHAR(3) NOT NULL,
+				available_at TIMESTAMPTZ NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT fk_payout_accrual_sale FOREIGN KEY (transaction_id, brand_id)
+					REFERENCES transaction (transaction_id, brand_id) ON DELETE RESTRICT,
+				CONSTRAINT uq_payout_accrual UNIQUE (transaction_id, entry_type, portion),
+				CONSTRAINT ck_payout_accrual_type CHECK (entry_type IN ('ACCRUAL', 'REVERSAL')),
+				CONSTRAINT ck_payout_accrual_portion CHECK (portion IN ('PAYABLE', 'RESERVE')),
+				CONSTRAINT ck_payout_accrual_sign CHECK (entry_type = 'ACCRUAL' AND amount_minor >= 0
+					OR entry_type = 'REVERSAL' AND amount_minor &lt;= 0)
+			);
+			CREATE INDEX ix_payout_accrual_brand ON brand_payout_accrual (brand_id, currency, available_at);
+
+			CREATE TABLE brand_payout_batch (
+				batch_id UUID NOT NULL CONSTRAINT pk_brand_payout_batch PRIMARY KEY,
+				brand_id UUID NOT NULL CONSTRAINT fk_payout_batch_brand REFERENCES brand (brand_id) ON DELETE RESTRICT,
+				currency VARCHAR(3) NOT NULL,
+				amount_minor BIGINT NOT NULL,
+				idempotency_key VARCHAR(100) NOT NULL,
+				provider VARCHAR(50) NOT NULL,
+				requested_by_user_id UUID NOT NULL CONSTRAINT fk_payout_batch_user
+					REFERENCES platform_user (user_id) ON DELETE RESTRICT,
+				paid_at TIMESTAMPTZ NOT NULL,
+				CONSTRAINT uq_payout_batch_key UNIQUE (brand_id, idempotency_key),
+				CONSTRAINT ck_payout_batch_amount CHECK (amount_minor > 0),
+				CONSTRAINT ck_payout_batch_key CHECK (length(btrim(idempotency_key)) > 0)
+			);
+
+			-- the entry is the key, so it is paid at most once
+			CREATE TABLE brand_payout_batch_item (
+				entry_id UUID NOT NULL CONSTRAINT pk_brand_payout_batch_item PRIMARY KEY
+					CONSTRAINT fk_payout_item_entry REFERENCES brand_payout_accrual (entry_id) ON DELETE RESTRICT,
+				batch_id UUID NOT NULL CONSTRAINT fk_payout_item_batch
+					REFERENCES brand_payout_batch (batch_id) ON DELETE RESTRICT
+			);
+
+			CREATE TRIGGER trg_payout_accrual_immutable BEFORE UPDATE OR DELETE ON brand_payout_accrual
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_payout_accrual_no_truncate BEFORE TRUNCATE ON brand_payout_accrual
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_payout_batch_immutable BEFORE UPDATE OR DELETE ON brand_payout_batch
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_payout_batch_no_truncate BEFORE TRUNCATE ON brand_payout_batch
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_payout_item_immutable BEFORE UPDATE OR DELETE ON brand_payout_batch_item
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_payout_item_no_truncate BEFORE TRUNCATE ON brand_payout_batch_item
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+		</sql>
+	</changeSet>
+
+	<changeSet id="011-07-payout-permission" author="claude">
+		<sql>
+			INSERT INTO permission (permission_id, permission_key, resource_type, action, description)
+			VALUES (gen_random_uuid(), 'PAYOUT:RUN', 'PAYOUT', 'RUN',
+				'Run a brand payout (privileged, needs MFA).');
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE r.role_name = 'PLATFORM_ADMIN' AND p.permission_key = 'PAYOUT:RUN';
+		</sql>
+	</changeSet>
 </databaseChangeLog>

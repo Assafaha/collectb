@@ -12,7 +12,7 @@ import com.example.collectb.brand.model.PayoutSchedule;
  */
 public record CommercialTerms(UUID brandId, UUID termsId, Instant effectiveFrom, int holdMinutes,
 		Integer platformFeeBps, PayoutSchedule payoutSchedule, String payoutCurrency, Long minimumPayoutMinor,
-		int reserveDays) {
+		int reserveDays, int reserveBps) {
 
 	public boolean fromContract() {
 		return termsId != null;
