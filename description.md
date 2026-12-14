@@ -989,3 +989,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - The owner noticed the collector portal used a text button where the admin portal has a sun/moon icon; the collector portal now uses the same round icon button.
 - Verified by the component tests, lint, build and a look in both modes in the browser.
+
+## 2026-12-13 - Opening a sealed pack (PK-32)
+
+- A collector can list their sealed packs (no contents, only the card count) and open one; only the current holder can, a repeat returns the same cards, and the draw seal is verified first.
+- Chosen by Claude from the design recommendation: a pack opens only once every ADC in it is issued, so nothing can be opened until the mint (PK-34) exists. Both reviews found that a pack refunded at the provider could still be opened; it is now refused. Verified by `PackOpenIT` and the full backend suite; recreate local databases (two new columns on `pack`).

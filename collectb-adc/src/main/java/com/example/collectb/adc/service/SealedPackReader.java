@@ -102,7 +102,7 @@ public class SealedPackReader {
 		throw failed(packId, Reason.MALFORMED);
 	}
 
-	private static PackIntegrityException failed(UUID packId, Reason reason) {
+	static PackIntegrityException failed(UUID packId, Reason reason) {
 		log.error("ALERT pack-integrity packId={} reason={}", packId, reason);
 		return new PackIntegrityException(packId, reason);
 	}

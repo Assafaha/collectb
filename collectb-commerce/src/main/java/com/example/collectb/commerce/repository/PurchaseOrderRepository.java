@@ -19,6 +19,9 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
 
 	Optional<PurchaseOrder> findByBuyerCollectorIdAndIdempotencyKey(UUID buyerCollectorId, String idempotencyKey);
 
+	@Query("select o.orderId from PurchaseOrder o where o.packId = :packId")
+	Optional<UUID> findIdByPackId(@Param("packId") UUID packId);
+
 	long countByBuyerCollectorIdAndStatusIn(UUID buyerCollectorId, Collection<OrderStatus> statuses);
 
 	long countByBuyerCollectorIdAndStatusInAndCreatedAtAfter(UUID buyerCollectorId, Collection<OrderStatus> statuses,

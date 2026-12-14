@@ -108,7 +108,12 @@
 				pack_status VARCHAR(20) NOT NULL,
 				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-				CONSTRAINT ck_pack_status CHECK (pack_status IN ('HELD', 'RELEASED', 'SEALED', 'OPENED', 'VOIDED'))
+				-- Who opened it, and when (PK-32). Opening happens once.
+				opened_at TIMESTAMPTZ,
+				opened_by_collector_id UUID,
+				CONSTRAINT ck_pack_status CHECK (pack_status IN ('HELD', 'RELEASED', 'SEALED', 'OPENED', 'VOIDED')),
+				CONSTRAINT ck_pack_opened CHECK ((pack_status = 'OPENED') = (opened_at IS NOT NULL)
+					AND (opened_at IS NULL) = (opened_by_collector_id IS NULL))
 			);
 			CREATE TABLE pack_slot_item (
 				pack_id UUID NOT NULL CONSTRAINT fk_pack_slot_item_pack REFERENCES pack (pack_id) ON DELETE RESTRICT,
