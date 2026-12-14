@@ -416,4 +416,36 @@
 		</sql>
 	</changeSet>
 
+	<!-- A sealed pack's moves between collectors (PK-33). The ownership ledger moves first; chain_status stays PENDING
+	     until the chain transfer of the pack's tokens is confirmed (D-05, PK-34). The idempotency key is the sender's. -->
+	<changeSet id="008-09-pack-transfer" author="claude">
+		<sql splitStatements="true">
+			CREATE TABLE pack_transfer (
+				transfer_id UUID NOT NULL CONSTRAINT pk_pack_transfer PRIMARY KEY,
+				pack_id UUID NOT NULL CONSTRAINT fk_pack_transfer_pack REFERENCES pack (pack_id) ON DELETE RESTRICT,
+				-- the order in which this pack's transfers go to the chain
+				sequence_no INTEGER NOT NULL,
+				from_collector_id UUID NOT NULL CONSTRAINT fk_pack_transfer_from
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				to_collector_id UUID NOT NULL CONSTRAINT fk_pack_transfer_to
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				idempotency_key VARCHAR(100) NOT NULL,
+				chain_status VARCHAR(20) NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL,
+				CONSTRAINT uq_pack_transfer_key UNIQUE (from_collector_id, idempotency_key),
+				CONSTRAINT uq_pack_transfer_sequence UNIQUE (pack_id, sequence_no),
+				CONSTRAINT ck_pack_transfer_key CHECK (length(btrim(idempotency_key)) > 0),
+				CONSTRAINT ck_pack_transfer_parties CHECK (from_collector_id != to_collector_id),
+				CONSTRAINT ck_pack_transfer_chain_status
+					CHECK (chain_status IN ('PENDING', 'SUBMITTED', 'CONFIRMED', 'FAILED'))
+			);
+			-- written once; only the chain progress changes
+			CREATE TRIGGER trg_pack_transfer_immutable BEFORE DELETE OR UPDATE OF transfer_id, pack_id, sequence_no,
+					from_collector_id, to_collector_id, idempotency_key, created_at ON pack_transfer
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_transfer_no_truncate BEFORE TRUNCATE ON pack_transfer
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+		</sql>
+	</changeSet>
+
 </databaseChangeLog>

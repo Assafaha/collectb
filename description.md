@@ -994,3 +994,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - A collector can list their sealed packs (no contents, only the card count) and open one; only the current holder can, a repeat returns the same cards, and the draw seal is verified first.
 - Chosen by Claude from the design recommendation: a pack opens only once every ADC in it is issued, so nothing can be opened until the mint (PK-34) exists. Both reviews found that a pack refunded at the provider could still be opened; it is now refused. Verified by `PackOpenIT` and the full backend suite; recreate local databases (two new columns on `pack`).
+
+## 2026-12-14 - Transferring a sealed pack (PK-33)
+
+- A collector can give a sealed pack to another eligible collector (`POST /api/v1/collectors/me/packs/{packId}/transfer`, idempotency key required). All its ADCs move in one transaction, the pack stays sealed, and the ledger refuses to move or close a single card of it.
+- Ledger first, chain follows (D-05): each move is a write-once `pack_transfer` row, numbered per pack, that stays `PENDING` until PK-34 submits it. Chosen by the loop: the recipient is named by collector id, with no acceptance step.
+- Verified by `PackTransferIT` and the full backend suite (430 tests, 0 failures, 1 skipped). Security review found that the recipient was checked before the pack was known to be movable, which let a holder of an opened pack probe another collector id; fixed.

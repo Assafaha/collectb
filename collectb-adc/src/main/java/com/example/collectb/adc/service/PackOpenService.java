@@ -41,6 +41,11 @@ public class PackOpenService {
 			bool_and(a.issuance_status = 'ISSUED' AND a.asset_status = 'ACTIVE' AND o.status = 'ACTIVE')
 			""";
 
+	/** A move the chain has not confirmed yet (PK-33). */
+	private static final String TRANSFER_CONFIRMING = """
+			EXISTS (SELECT 1 FROM pack_transfer t WHERE t.pack_id = p.pack_id AND t.chain_status <> 'CONFIRMED')
+			""";
+
 	@PersistenceContext
 	private EntityManager em;
 
@@ -54,13 +59,13 @@ public class PackOpenService {
 	@Transactional(readOnly = true)
 	public Page<SealedPackSummary> sealedPacks(UUID collectorId, int page, int size) {
 		List<?> rows = em.createNativeQuery("SELECT p.pack_id, p.pack_definition_id, p.brand_id, count(*), "
-				+ OPENABLE + ", max(o.valid_from) AS acquired " + HELD_SEALED + " ORDER BY acquired DESC, p.pack_id")
+				+ OPENABLE + ", max(o.valid_from) AS acquired, " + TRANSFER_CONFIRMING + HELD_SEALED + " ORDER BY acquired DESC, p.pack_id")
 				.setParameter("c", collectorId).setFirstResult(page * size).setMaxResults(size).getResultList();
 		Number total = (Number) em.createNativeQuery("SELECT count(*) FROM (SELECT p.pack_id " + HELD_SEALED + ") held")
 				.setParameter("c", collectorId).getSingleResult();
 		return new PageImpl<>(rows.stream().map(Object[].class::cast)
 				.map(r -> new SealedPackSummary((UUID) r[0], (UUID) r[1], (UUID) r[2], ((Number) r[3]).intValue(),
-						Boolean.TRUE.equals(r[4]), instant(r[5])))
+						Boolean.TRUE.equals(r[4]), instant(r[5]), Boolean.TRUE.equals(r[6])))
 				.toList(), PageRequest.of(page, size), total.longValue());
 	}
 

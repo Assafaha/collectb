@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,6 +21,8 @@ import com.example.collectb.adc.service.OpenedPack;
 import com.example.collectb.adc.service.PackIntegrityException;
 import com.example.collectb.adc.service.PackNotFoundException;
 import com.example.collectb.adc.service.PackNotOpenableException;
+import com.example.collectb.adc.service.PackNotTransferableException;
+import com.example.collectb.adc.service.PackTransferConflictException;
 import com.example.collectb.adc.service.PackOpenService;
 import com.example.collectb.adc.service.SealedPackSummary;
 import com.example.collectb.catalog.service.TemplateSummaryService;
@@ -27,22 +31,28 @@ import com.example.collectb.collector.service.CollectorNotFoundException;
 import com.example.collectb.collector.service.CollectorService;
 import com.example.collectb.pack.service.PackNameQueryService;
 import com.example.collectb.vault.PackOpeningService;
+import com.example.collectb.vault.PackRecipientNotEligibleException;
+import com.example.collectb.vault.PackTransferringService;
 
 /** The collector's sealed packs (PK-32). No collector id is accepted, so only one's own packs are reachable. */
 @RestController
 public class PackVaultController {
 
+	private static final int MAX_KEY_LENGTH = 100;
+
 	private final CollectorService collectorService;
 	private final PackOpenService packs;
 	private final PackOpeningService opening;
+	private final PackTransferringService transferring;
 	private final PackNameQueryService packNames;
 	private final TemplateSummaryService templates;
 
 	public PackVaultController(CollectorService collectorService, PackOpenService packs, PackOpeningService opening,
-			PackNameQueryService packNames, TemplateSummaryService templates) {
+			PackTransferringService transferring, PackNameQueryService packNames, TemplateSummaryService templates) {
 		this.collectorService = collectorService;
 		this.packs = packs;
 		this.opening = opening;
+		this.transferring = transferring;
 		this.packNames = packNames;
 		this.templates = templates;
 	}
@@ -69,6 +79,39 @@ public class PackVaultController {
 		OpenedPack pack = opening.open(CollectorActor.userId(authentication), packId);
 		return OpenedPackResponse.from(pack, templates
 				.findByIds(pack.cards().stream().map(OpenedPack.Card::templateId).distinct().toList()));
+	}
+
+	/**
+	 * Gives a sealed pack to another collector. Safe to repeat with the same key: the first result is returned.
+	 */
+	@PostMapping("/api/v1/collectors/me/packs/{packId}/transfer")
+	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:WRITE')")
+	public ResponseEntity<?> transfer(Authentication authentication, @PathVariable UUID packId,
+			@RequestHeader("Idempotency-Key") String idempotencyKey, @RequestBody TransferPackRequest request) {
+		if (idempotencyKey.isBlank() || idempotencyKey.length() > MAX_KEY_LENGTH) {
+			return ResponseEntity.badRequest()
+					.body("Idempotency-Key must be 1 to " + MAX_KEY_LENGTH + " characters");
+		}
+		if (request.recipientCollectorId() == null) {
+			return ResponseEntity.badRequest().body("recipientCollectorId is required");
+		}
+		try {
+			return ResponseEntity.ok(PackTransferResponse.from(transferring.transfer(
+					CollectorActor.userId(authentication), packId, request.recipientCollectorId(), idempotencyKey)));
+		}
+		catch (IllegalArgumentException ex) {
+			return ResponseEntity.badRequest().body(ex.getMessage());
+		}
+	}
+
+	@ExceptionHandler(PackRecipientNotEligibleException.class)
+	public ResponseEntity<String> handleRecipient(PackRecipientNotEligibleException ex) {
+		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(ex.getMessage());
+	}
+
+	@ExceptionHandler({ PackNotTransferableException.class, PackTransferConflictException.class })
+	public ResponseEntity<String> handleNotTransferable(RuntimeException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
 	}
 
 	@ExceptionHandler({ PackNotFoundException.class, CollectorNotFoundException.class })
