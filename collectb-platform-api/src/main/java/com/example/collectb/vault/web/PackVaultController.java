@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.collectb.adc.service.OpenedPack;
+import com.example.collectb.adc.service.OpenedPackSummary;
 import com.example.collectb.adc.service.PackIntegrityException;
 import com.example.collectb.adc.service.PackNotFoundException;
 import com.example.collectb.adc.service.PackNotOpenableException;
@@ -70,6 +71,21 @@ public class PackVaultController {
 		Map<UUID, String> names = packNames
 				.namesOf(held.stream().map(SealedPackSummary::packDefinitionId).distinct().toList());
 		return ResponseEntity.ok(SealedPackPageResponse.from(held, names));
+	}
+
+	@GetMapping("/api/v1/collectors/me/packs/opened")
+	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:READ')")
+	public ResponseEntity<?> myOpenedPacks(Authentication authentication, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		if (size < 1 || size > VaultController.MAX_PAGE_SIZE || page < 0 || (long) page * size > Integer.MAX_VALUE) {
+			return ResponseEntity.badRequest()
+					.body("page must be 0 or more and size between 1 and " + VaultController.MAX_PAGE_SIZE);
+		}
+		UUID collectorId = collectorService.getByUserId(CollectorActor.userId(authentication)).getCollectorId();
+		Page<OpenedPackSummary> opened = packs.openedPacks(collectorId, page, size);
+		Map<UUID, String> names = packNames
+				.namesOf(opened.stream().map(OpenedPackSummary::packDefinitionId).distinct().toList());
+		return ResponseEntity.ok(OpenedPackPageResponse.from(opened, names));
 	}
 
 	/** Safe to repeat: the collector who opened the pack gets the same cards again. */

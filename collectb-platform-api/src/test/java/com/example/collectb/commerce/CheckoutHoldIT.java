@@ -36,6 +36,7 @@ import com.example.collectb.commerce.service.CheckoutIdempotencyConflictExceptio
 import com.example.collectb.commerce.service.HoldLimitExceededException;
 import com.example.collectb.commerce.service.HoldOrder;
 import com.example.collectb.commerce.service.HoldRateLimitExceededException;
+import com.example.collectb.commerce.service.OrderNotCancellableException;
 import com.example.collectb.commerce.service.OrderNotFoundException;
 import com.example.collectb.commerce.service.PackNotOfferableException;
 import com.example.collectb.commerce.service.PackSoldOutException;
@@ -413,7 +414,7 @@ class CheckoutHoldIT {
 		HoldOrder held = hold(buyer, pack(new Slot(1, template)));
 		jdbc.update("UPDATE purchase_order SET status = 'PAID' WHERE order_id = ?", held.orderId());
 
-		assertThatThrownBy(() -> holds.cancel(held.orderId(), buyer)).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> holds.cancel(held.orderId(), buyer)).isInstanceOf(OrderNotCancellableException.class);
 		holds.releaseExpired(held.expiresAt().plusSeconds(60));
 
 		assertThat(free(template)).isZero();

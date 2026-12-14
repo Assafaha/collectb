@@ -146,6 +146,16 @@
 
 	<build>
 		<plugins>
+			<!-- Tests deliver the mock provider's events themselves, so the delivery job must not take them. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<systemPropertyVariables>
+						<collectb.commerce.payment.mock.auto-deliver>false</collectb.commerce.payment.mock.auto-deliver>
+					</systemPropertyVariables>
+				</configuration>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
