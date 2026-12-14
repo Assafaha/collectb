@@ -211,6 +211,15 @@ public class EditionAllocationService {
 				""").setParameter("a", adcId).executeUpdate();
 	}
 
+	/** The ADC was voided after its mint was submitted: a token may exist, so the serial is never used again. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void retire(UUID adcId) {
+		em.createNativeQuery("""
+				UPDATE edition_serial SET status = 'RETIRED', updated_at = now()
+				WHERE adc_id = :a AND status IN ('RESERVED', 'CONFIRMED')
+				""").setParameter("a", adcId).executeUpdate();
+	}
+
 	/** Which of these templates could still give out at least one serial now. Held serials do not count. */
 	@Transactional(readOnly = true)
 	public Set<UUID> templatesWithFreeSerial(Collection<UUID> templateIds) {

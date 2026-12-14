@@ -12,8 +12,11 @@ import org.springframework.stereotype.Component;
 
 import com.example.collectb.adc.service.PackDraw;
 import com.example.collectb.adc.service.PackHoldService;
+import com.example.collectb.adc.service.PackVoidException;
+import com.example.collectb.adc.service.PackVoidService;
 import com.example.collectb.adc.service.PackSlotUnfillableException;
 import com.example.collectb.commerce.service.PackInventoryPort;
+import com.example.collectb.commerce.service.PackNotRefundableException;
 import com.example.collectb.commerce.service.PackOfferPort;
 import com.example.collectb.commerce.service.PackSoldOutException;
 
@@ -22,10 +25,12 @@ public class PackInventoryAdapter implements PackInventoryPort {
 
 	private final PackHoldService packs;
 	private final PackFillService fills;
+	private final PackVoidService voids;
 
-	public PackInventoryAdapter(PackHoldService packs, PackFillService fills) {
+	public PackInventoryAdapter(PackHoldService packs, PackFillService fills, PackVoidService voids) {
 		this.packs = packs;
 		this.fills = fills;
+		this.voids = voids;
 	}
 
 	@Override
@@ -45,6 +50,16 @@ public class PackInventoryAdapter implements PackInventoryPort {
 	@Override
 	public void release(UUID packId) {
 		packs.release(packId);
+	}
+
+	@Override
+	public void voidForRefund(UUID packId, UUID buyerCollectorId) {
+		try {
+			voids.voidSealedPack(packId, buyerCollectorId);
+		}
+		catch (PackVoidException ex) {
+			throw new PackNotRefundableException(ex.getMessage());
+		}
 	}
 
 	@Override

@@ -26,4 +26,11 @@ public interface PackInventoryPort {
 	 * @throws PackFillRejectedException the pack cannot be filled as it is
 	 */
 	void fill(UUID packId, UUID orderId, UUID buyerCollectorId);
+
+	/**
+	 * Takes a sealed pack back for a refund: every card leaves the buyer. All or nothing.
+	 *
+	 * @throws PackNotRefundableException the pack cannot be voided
+	 */
+	void voidForRefund(UUID packId, UUID buyerCollectorId);
 }

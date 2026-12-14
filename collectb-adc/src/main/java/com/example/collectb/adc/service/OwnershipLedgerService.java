@@ -68,6 +68,12 @@ public class OwnershipLedgerService {
 		if (repository.isInSealedPack(adcId)) {
 			throw new SealedPackAdcTransferException(adcId);
 		}
+		return end(adcId, closedAs, at);
+	}
+
+	/** The close without the sealed-pack refusal, for {@link PackVoidService}, which closes every card. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	OwnershipRecord end(UUID adcId, OwnershipStatus closedAs, Instant at) {
 		OwnershipRecord current = repository.findOpenByAdcIdForUpdate(adcId)
 				.orElseThrow(() -> new NoActiveOwnerException(adcId));
 		current.close(closedAs, at);

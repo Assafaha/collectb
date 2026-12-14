@@ -177,7 +177,13 @@ public class PurchaseService {
 				holds.fail(order.getOrderId());
 			}
 		}
-		else if (!order.getStatus().isReleased() && attempt.getStatus() == AttemptStatus.REFUNDED) {
+		else if (order.getStatus() == OrderStatus.REFUND_PENDING) {
+			if (attempt.getStatus() == AttemptStatus.REFUNDED) {
+				order.refunded();
+			}
+		}
+		else if (!order.getStatus().isReleased() && order.getStatus() != OrderStatus.REFUNDED
+				&& attempt.getStatus() == AttemptStatus.REFUNDED) {
 			log.error("ALERT refunded-after-paid orderId={} status={}", order.getOrderId(), order.getStatus());
 		}
 		else if (order.getStatus().isReleased() && attempt.getStatus() == AttemptStatus.CAPTURED) {
@@ -190,13 +196,15 @@ public class PurchaseService {
 	public void recover() {
 		Set<UUID> due = new LinkedHashSet<>(orders.findUnfilledIds(Limit.of(RECOVERY_BATCH)));
 		due.addAll(orders.findAuthorizedIds(Limit.of(RECOVERY_BATCH)));
+		due.addAll(orders.findRefundPendingIds(Limit.of(RECOVERY_BATCH)));
 		due.forEach(orderId -> {
 			tx.executeWithoutResult(status -> orders.stampRecovery(orderId, Instant.now()));
 			tryAdvance(orderId);
 		});
 	}
 
-	private void tryAdvance(UUID orderId) {
+	/** {@link #advance}, leaving a failure to {@link #recover}. */
+	void tryAdvance(UUID orderId) {
 		try {
 			advance(orderId);
 		}
@@ -219,6 +227,9 @@ public class PurchaseService {
 		boolean authorized = due.attempt().getStatus() == AttemptStatus.AUTHORIZED;
 		if (state == OrderStatus.PAID) {
 			fill(due);
+		}
+		else if (state == OrderStatus.REFUND_PENDING) {
+			returnMoney(due);
 		}
 		else if (state == OrderStatus.PAYMENT_PENDING && authorized) {
 			capture(orderId);
@@ -352,6 +363,25 @@ public class PurchaseService {
 	private static PaymentOperation operation(PaymentAttempt attempt, String key) {
 		return new PaymentOperation(attempt.getAttemptId(), attempt.getProviderRef(), attempt.getAmountMinor(),
 				attempt.getCurrency(), key + attempt.getAttemptId());
+	}
+
+	/** Sends the money back for a voided pack: records what the provider already did, or asks it (again). */
+	private void returnMoney(Due due) {
+		UUID orderId = due.order().getOrderId();
+		if (due.attempt().getStatus() != AttemptStatus.CAPTURED) {
+			return;
+		}
+		// before asking: a provider that keeps failing must not silence this
+		if (due.order().getUpdatedAt().isBefore(Instant.now().minus(ALERT_AFTER_UNCONFIRMED_CAPTURE))) {
+			log.error("ALERT refund-unconfirmed orderId={} since={}", orderId, due.order().getUpdatedAt());
+		}
+		PaymentPort.PaymentState state = paymentPort.getObject().lookup(due.attempt().getProviderRef()).orElse(null);
+		if (state != null && state.status() == AttemptStatus.REFUNDED) {
+			reconcile(orderId);
+			return;
+		}
+		// the same key each time, so the money goes back once
+		paymentPort.getObject().refund(operation(due.attempt(), "refund:"));
 	}
 
 	/** Fills a paid order, after asking the provider whether the money really is there. */
