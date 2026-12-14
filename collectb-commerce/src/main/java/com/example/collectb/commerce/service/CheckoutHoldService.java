@@ -108,13 +108,25 @@ public class CheckoutHoldService {
 		return new HoldResult(HoldOrder.of(order), false);
 	}
 
+	/**
+	 * The buyer's own order.
+	 *
+	 * @throws OrderNotFoundException there is none, or it is someone else's
+	 */
+	@Transactional(readOnly = true)
+	public HoldOrder get(UUID orderId, UUID buyerCollectorId) {
+		return orders.findById(orderId).filter(found -> found.getBuyerCollectorId().equals(buyerCollectorId))
+				.map(HoldOrder::of).orElseThrow(() -> new OrderNotFoundException(orderId));
+	}
+
 	/** The buyer gives the hold up. */
 	@Transactional
 	public HoldOrder cancel(UUID orderId, UUID buyerCollectorId) {
 		PurchaseOrder order = orders.lockById(orderId)
 				.filter(found -> found.getBuyerCollectorId().equals(buyerCollectorId))
 				.orElseThrow(() -> new OrderNotFoundException(orderId));
-		if (order.getStatus().isOpen() && order.getCaptureRequestedAt() != null) {
+		// money is on its way or has arrived; an order that already ended is returned as it is
+		if (order.getStatus().isOpen() ? order.getCaptureRequestedAt() != null : !order.getStatus().isReleased()) {
 			throw new OrderNotCancellableException(orderId);
 		}
 		return release(order, OrderStatus.CANCELLED);

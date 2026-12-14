@@ -1019,3 +1019,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - A filled pack accrues the brand's net in two entries (payable now, a reserve share after the contract's reserve days); a refund adds the negative of both. New `reserve_bps` in brand terms, default the whole net.
 - Brand admins read their own ledger (`GET /api/v1/brands/{brandId}/payout-ledger`); a platform admin with `PAYOUT:RUN` and MFA marks what is due as paid (mock provider only, no money moves).
 - Chosen by the loop: chargebacks do not reverse (the platform bears them, PK-05), manual runs without a schedule, no currency conversion (a run may name a currency other than the payout one), and per-sale ledger rows dated to the day as an exception to PK-04. Verified by `PayoutLedgerIT` and the full backend suite (C2 off). Recreate local databases.
+
+## 2026-12-14 - Collector pack API (PK-50)
+
+- Collectors can hold, pay, follow and cancel an order (`/api/v1/collectors/me/orders`, `Idempotency-Key` on checkout) and list their opened packs; offers, sealed packs, open and transfer were already there. Buyer always from the token; another collector's order answers like a missing one.
+- A per-account limit of 20 checkout/pay requests a minute (in process only; PK-62 owns the rest), and in development the mock provider's events are now delivered every second. Opening cannot be tried in the running app until the mint exists (PK-34).
+- Chosen by the loop: cancel endpoint added, no dev-only fake mint, the limit of 20. Verified by `CollectorPurchaseApiIT`, `MockPaymentDeliveryIT` and the full backend suite (C2 off).

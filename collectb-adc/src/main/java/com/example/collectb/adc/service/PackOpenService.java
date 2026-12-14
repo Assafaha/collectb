@@ -69,6 +69,24 @@ public class PackOpenService {
 				.toList(), PageRequest.of(page, size), total.longValue());
 	}
 
+	/** The packs this collector opened, newest first. The cards are read by opening again. */
+	@Transactional(readOnly = true)
+	public Page<OpenedPackSummary> openedPacks(UUID collectorId, int page, int size) {
+		List<?> rows = em.createNativeQuery("""
+				SELECT p.pack_id, p.pack_definition_id, p.brand_id,
+					(SELECT count(*) FROM pack_adc pa WHERE pa.pack_id = p.pack_id), p.opened_at
+				FROM pack p WHERE p.pack_status = 'OPENED' AND p.opened_by_collector_id = :c
+				ORDER BY p.opened_at DESC, p.pack_id
+				""").setParameter("c", collectorId).setFirstResult(page * size).setMaxResults(size).getResultList();
+		Number total = (Number) em.createNativeQuery(
+				"SELECT count(*) FROM pack WHERE pack_status = 'OPENED' AND opened_by_collector_id = :c")
+				.setParameter("c", collectorId).getSingleResult();
+		return new PageImpl<>(rows.stream().map(Object[].class::cast)
+				.map(r -> new OpenedPackSummary((UUID) r[0], (UUID) r[1], (UUID) r[2], ((Number) r[3]).intValue(),
+						instant(r[4])))
+				.toList(), PageRequest.of(page, size), total.longValue());
+	}
+
 	/**
 	 * Whether the pack is this collector's to open or to see again. Reads nothing about its contents, so that asking
 	 * for someone else's or a made-up pack id never reaches the seal check.
