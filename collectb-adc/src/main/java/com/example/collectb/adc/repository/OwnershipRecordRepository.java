@@ -27,6 +27,13 @@ public interface OwnershipRecordRepository extends JpaRepository<OwnershipRecord
 
 	List<OwnershipRecord> findByAdcIdOrderByValidFromAscCreatedAtAsc(UUID adcId);
 
+	/** Whether the ADC is a card of a pack that has not been opened, so it may only move with the pack (PK-04). */
+	@Query("""
+			select count(pa) > 0 from PackAdc pa, PackRecord p
+			where pa.adcId = :adcId and p.packId = pa.packId and p.status <> 'OPENED'
+			""")
+	boolean isInSealedPack(@Param("adcId") UUID adcId);
+
 	/** The collector's open intervals with their ADCs, leaving out what is still in a sealed pack (PK-04). The id tie-break keeps pages stable. */
 	@Query(value = """
 			select new com.example.collectb.adc.service.VaultItem(a.adcId, o.ownershipId, a.templateId, a.brandId,

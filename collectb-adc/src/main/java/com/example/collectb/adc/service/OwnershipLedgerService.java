@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.collectb.adc.entity.OwnershipRecord;
@@ -33,10 +34,23 @@ public class OwnershipLedgerService {
 		return repository.saveAndFlush(OwnershipRecord.open(adcId, collectorId, walletId, AcquisitionType.ISSUANCE, at));
 	}
 
-	/** Closes the current interval as TRANSFERRED and appends the new owner's interval, atomically. */
+	/**
+	 * Closes the current interval as TRANSFERRED and appends the new owner's interval, atomically.
+	 *
+	 * @throws SealedPackAdcTransferException the ADC is in a sealed pack, which only moves as a whole
+	 */
 	@Transactional
 	public OwnershipRecord transfer(UUID adcId, UUID toCollectorId, UUID toWalletId, AcquisitionType acquisition,
 			Instant at) {
+		if (repository.isInSealedPack(adcId)) {
+			throw new SealedPackAdcTransferException(adcId);
+		}
+		return move(adcId, toCollectorId, toWalletId, acquisition, at);
+	}
+
+	/** The move without the sealed-pack refusal, for {@link PackTransferService}, which moves every card. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	OwnershipRecord move(UUID adcId, UUID toCollectorId, UUID toWalletId, AcquisitionType acquisition, Instant at) {
 		if (acquisition == AcquisitionType.ISSUANCE) {
 			throw new IllegalArgumentException("a transfer cannot be recorded as an ISSUANCE");
 		}
@@ -50,6 +64,10 @@ public class OwnershipLedgerService {
 	/** Ends ownership without a new owner (for example a revocation); the interval is closed, nothing is deleted. */
 	@Transactional
 	public OwnershipRecord closeWithoutSuccessor(UUID adcId, OwnershipStatus closedAs, Instant at) {
+		// ending one card's ownership would strand the pack: nobody would hold all of it
+		if (repository.isInSealedPack(adcId)) {
+			throw new SealedPackAdcTransferException(adcId);
+		}
 		OwnershipRecord current = repository.findOpenByAdcIdForUpdate(adcId)
 				.orElseThrow(() -> new NoActiveOwnerException(adcId));
 		current.close(closedAs, at);
