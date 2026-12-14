@@ -6,9 +6,10 @@ import { logout } from "@/lib/auth";
 import { ThemeToggle } from "./ThemeToggle";
 import styles from "./AppShell.module.css";
 
-/** Only destinations that exist; packs and verification join when their pages are built. */
+/** Only destinations that exist; verification joins when its page is built. */
 const DESTINATIONS = [
   { key: "collection", href: "/home", label: "Collection" },
+  { key: "packs", href: "/my-packs", label: "Packs" },
   { key: "profile", href: "/profile", label: "Profile" },
 ] as const;
 

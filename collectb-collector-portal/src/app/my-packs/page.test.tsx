@@ -1,0 +1,75 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getOpenedPacks, getSealedPacks, openPack } from "@/lib/shop";
+import MyPacks from "./page";
+
+const session = { accessToken: "test-token", me: { displayName: "Omri" } };
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+vi.mock("@/lib/useSession", () => ({ useSession: () => session }));
+vi.mock("@/lib/auth", () => ({ logout: vi.fn() }));
+vi.mock("@/lib/shop", () => ({ getSealedPacks: vi.fn(), getOpenedPacks: vi.fn(), openPack: vi.fn() }));
+
+const sealed = {
+  packId: "p1",
+  name: "Origins booster",
+  cardCount: 2,
+  openable: true,
+  acquiredAt: "2026-12-14T10:00:00Z",
+  transferConfirming: false,
+};
+
+const card = (position: number, templateName: string) => ({
+  position,
+  adcId: `a${position}`,
+  templateId: `t${position}`,
+  templateName,
+  rarity: "Rare",
+  editionSize: 100,
+  serial: 7,
+});
+
+describe("My packs", () => {
+  beforeEach(() => {
+    vi.mocked(getSealedPacks).mockResolvedValue([sealed]);
+    vi.mocked(getOpenedPacks).mockResolvedValue([]);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.resetAllMocks();
+  });
+
+  it("opens a sealed pack and turns its cards one by one", async () => {
+    vi.mocked(openPack).mockResolvedValue([card(1, "Pikachu"), card(2, "Gyarados")]);
+    render(<MyPacks />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open Origins booster" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Card 1" }));
+
+    expect(screen.getByRole("group", { name: "Pikachu" })).toHaveFocus();
+    expect(screen.queryByText("Gyarados")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reveal all" }));
+    expect(screen.getByText("Gyarados")).toBeInTheDocument();
+  });
+
+  it("keeps a pack that is still being confirmed closed", async () => {
+    vi.mocked(getSealedPacks).mockResolvedValue([{ ...sealed, openable: false }]);
+    render(<MyPacks />);
+
+    expect(await screen.findByRole("button", { name: "Open Origins booster" })).toBeDisabled();
+    expect(screen.getByText(/Being confirmed/)).toBeInTheDocument();
+  });
+
+  it("shows an opened pack's cards face up", async () => {
+    vi.mocked(getSealedPacks).mockResolvedValue([]);
+    vi.mocked(getOpenedPacks).mockResolvedValue([
+      { packId: "p2", name: "Old booster", cardCount: 1, openedAt: "2026-12-13T10:00:00Z" },
+    ]);
+    vi.mocked(openPack).mockResolvedValue([card(1, "Pikachu")]);
+    render(<MyPacks />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "View cards of Old booster" }));
+
+    expect(await screen.findByText("Pikachu")).toBeInTheDocument();
+  });
+});
