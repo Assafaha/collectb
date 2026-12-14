@@ -9,5 +9,6 @@ import com.example.collectb.brand.model.PayoutSchedule;
  * platform default, and a {@code null} {@code effectiveFrom} means from now.
  */
 public record NewCommercialTerms(Integer platformFeeBps, String payoutCurrency, Long minimumPayoutMinor,
-		Integer holdMinutes, PayoutSchedule payoutSchedule, Integer reserveDays, Instant effectiveFrom) {
+		Integer holdMinutes, PayoutSchedule payoutSchedule, Integer reserveDays, Instant effectiveFrom,
+		Integer reserveBps) {
 }

@@ -13,7 +13,8 @@ import com.example.collectb.brand.model.PayoutSchedule;
 public record CommercialTermsDefaults(
 		@DefaultValue("10") int holdMinutes,
 		@DefaultValue("MONTHLY") PayoutSchedule payoutSchedule,
-		@DefaultValue("14") int reserveDays) {
+		@DefaultValue("14") int reserveDays,
+		@DefaultValue("10000") int reserveBps) {
 
 	/** The allowed checkout hold, long enough for a payment with 3-D Secure redirects. */
 	public static final int MIN_HOLD_MINUTES = 5;
@@ -23,6 +24,13 @@ public record CommercialTermsDefaults(
 	public CommercialTermsDefaults {
 		requireHold(holdMinutes);
 		requireReserve(reserveDays);
+		requireReserveShare(reserveBps);
+	}
+
+	public static void requireReserveShare(int bps) {
+		if (bps < 0 || bps > 10_000) {
+			throw new IllegalArgumentException("reserveBps must be between 0 and 10000");
+		}
 	}
 
 	public static void requireHold(int minutes) {

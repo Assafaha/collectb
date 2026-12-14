@@ -36,6 +36,9 @@
 			<column name="reserve_days" type="INT">
 				<constraints nullable="false"/>
 			</column>
+			<column name="reserve_bps" type="INT" defaultValueNumeric="10000">
+				<constraints nullable="false"/>
+			</column>
 			<column name="created_by_user_id" type="UUID">
 				<constraints nullable="false"/>
 			</column>
@@ -51,6 +54,7 @@
 			ALTER TABLE brand_commercial_terms ADD CONSTRAINT ck_brand_terms_schedule CHECK (payout_schedule IN ('WEEKLY', 'MONTHLY'));
 			ALTER TABLE brand_commercial_terms ADD CONSTRAINT ck_brand_terms_amounts
 					CHECK (minimum_payout_minor >= 0 AND reserve_days BETWEEN 0 AND 365);
+			ALTER TABLE brand_commercial_terms ADD CONSTRAINT ck_brand_terms_reserve_share CHECK (reserve_bps BETWEEN 0 AND 10000);
 		</sql>
 	</changeSet>
 </databaseChangeLog>

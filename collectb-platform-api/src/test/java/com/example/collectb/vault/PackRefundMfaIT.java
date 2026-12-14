@@ -38,4 +38,18 @@ class PackRefundMfaIT {
 				.content("{\"reason\":\"test\"}"))
 				.andExpect(status().isForbidden());
 	}
+
+	@Test
+	void aPayoutNeedsMfaToo() throws Exception {
+		String response = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"email": "admin@example.com", "password": "abc123"}
+						"""))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		String token = response.split("\"accessToken\":\"")[1].split("\"")[0];
+
+		mockMvc.perform(post("/api/v1/admin/brands/" + UUID.randomUUID() + "/payouts")
+				.header("Authorization", "Bearer " + token).header("Idempotency-Key", "no-mfa"))
+				.andExpect(status().isForbidden());
+	}
 }

@@ -123,6 +123,11 @@ class PackTransferIT {
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id IN " + adcs);
 		templates.forEach(t -> jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", t));
 		jdbc.update("DELETE FROM adc WHERE brand_id = ?", brandId);
+		PackRecordForger.run(jdbc,
+				"DELETE FROM brand_payout_batch_item WHERE batch_id IN (SELECT batch_id FROM brand_payout_batch "
+						+ "WHERE brand_id = '" + brandId + "')",
+				"DELETE FROM brand_payout_batch WHERE brand_id = '" + brandId + "'",
+				"DELETE FROM brand_payout_accrual WHERE brand_id = '" + brandId + "'");
 		jdbc.update("DELETE FROM purchase_order WHERE brand_id = ?", brandId);
 		jdbc.update("DELETE FROM payment_webhook_event WHERE attempt_id IN "
 				+ "(SELECT attempt_id FROM payment_attempt WHERE transaction_id IN " + sales + ")");
