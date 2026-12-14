@@ -57,7 +57,7 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
 	@Query("""
 			select o.orderId from PurchaseOrder o
 			where o.status = com.example.collectb.commerce.model.OrderStatus.PAID
-			  and o.fillBlockedReason is null and o.transactionId is not null
+			  and o.transactionId is not null
 			order by o.lastRecoveryAt nulls first, o.updatedAt
 			""")
 	List<UUID> findUnfilledIds(Limit limit);
@@ -69,18 +69,43 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
 			""")
 	List<UUID> findRefundPendingIds(Limit limit);
 
-	/** Authorized money that still needs a capture, or a void because the hold ended. */
+	/** Authorized money to capture or void, and captured money of an ended hold to return. */
 	@Query("""
 			select o.orderId from PurchaseOrder o, PaymentAttempt a
 			where a.transactionId = o.transactionId
-			  and a.status = com.example.collectb.commerce.model.AttemptStatus.AUTHORIZED
-			  and o.status in (com.example.collectb.commerce.model.OrderStatus.PAYMENT_PENDING,
-				com.example.collectb.commerce.model.OrderStatus.EXPIRED,
-				com.example.collectb.commerce.model.OrderStatus.CANCELLED,
-				com.example.collectb.commerce.model.OrderStatus.FAILED)
+			  and (a.status = com.example.collectb.commerce.model.AttemptStatus.AUTHORIZED
+				and o.status in (com.example.collectb.commerce.model.OrderStatus.PAYMENT_PENDING,
+					com.example.collectb.commerce.model.OrderStatus.EXPIRED,
+					com.example.collectb.commerce.model.OrderStatus.CANCELLED,
+					com.example.collectb.commerce.model.OrderStatus.FAILED)
+				or a.status = com.example.collectb.commerce.model.AttemptStatus.CAPTURED
+				and o.status in (com.example.collectb.commerce.model.OrderStatus.EXPIRED,
+					com.example.collectb.commerce.model.OrderStatus.CANCELLED,
+					com.example.collectb.commerce.model.OrderStatus.FAILED))
 			order by o.lastRecoveryAt nulls first, o.updatedAt
 			""")
 	List<UUID> findAuthorizedIds(Limit limit);
+
+	/**
+	 * Sales whose money or pack has not reached where it belongs since before then, and every delivered sale the provider
+	 * has since refunded: the buyer holds cards nobody paid for until someone acts.
+	 */
+	@Query("""
+			select count(o) from PurchaseOrder o, PaymentAttempt a
+			where a.transactionId = o.transactionId
+			  and (o.status = com.example.collectb.commerce.model.OrderStatus.PAID and o.paidAt < :before
+				or o.status = com.example.collectb.commerce.model.OrderStatus.FULFILLED
+					and a.status = com.example.collectb.commerce.model.AttemptStatus.REFUNDED
+				or o.updatedAt < :before and a.updatedAt < :before and (o.status = com.example.collectb.commerce.model.OrderStatus.REFUND_PENDING
+					or o.status = com.example.collectb.commerce.model.OrderStatus.PAYMENT_PENDING
+						and o.captureRequestedAt is not null
+					or o.status in (com.example.collectb.commerce.model.OrderStatus.EXPIRED,
+							com.example.collectb.commerce.model.OrderStatus.CANCELLED,
+							com.example.collectb.commerce.model.OrderStatus.FAILED)
+						and a.status in (com.example.collectb.commerce.model.AttemptStatus.AUTHORIZED,
+							com.example.collectb.commerce.model.AttemptStatus.CAPTURED)))
+			""")
+	long countStuck(@Param("before") Instant before);
 
 	/** Puts the order at the back of the recovery queue, whatever comes of this turn. */
 	@Modifying

@@ -154,6 +154,13 @@ public class PurchaseOrder {
 		touch();
 	}
 
+	/** Paid, but nothing can ever be delivered. */
+	public void refundUnfilled() {
+		require(status == OrderStatus.PAID, "give up filling");
+		status = OrderStatus.REFUND_PENDING;
+		touch();
+	}
+
 	public void refunded() {
 		require(status == OrderStatus.REFUND_PENDING, "complete a refund");
 		status = OrderStatus.REFUNDED;

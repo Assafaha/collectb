@@ -53,6 +53,7 @@ import com.example.collectb.commerce.service.OrderNotCancellableException;
 import com.example.collectb.commerce.service.OrderNotFoundException;
 import com.example.collectb.commerce.service.OrderNotPayableException;
 import com.example.collectb.commerce.service.PackInventoryPort;
+import com.example.collectb.commerce.service.PaymentEventService;
 import com.example.collectb.commerce.service.PaymentPort;
 import com.example.collectb.commerce.service.PurchaseNotAllowedException;
 import com.example.collectb.commerce.service.PurchaseService;
@@ -63,7 +64,7 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-31: a paid pack is filled exactly once, survives crashes, and an unpaid one gives everything back. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false" })
 @Import(PostgresTestcontainerConfiguration.class)
 @ExtendWith(OutputCaptureExtension.class)
 class PurchaseFlowIT {
@@ -74,6 +75,8 @@ class PurchaseFlowIT {
 	private PurchaseService purchases;
 	@Autowired
 	private CheckoutHoldService holds;
+	@Autowired
+	private PaymentEventService paymentEvents;
 	@Autowired
 	private EditionAllocationService editions;
 	@Autowired
@@ -119,6 +122,8 @@ class PurchaseFlowIT {
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id IN " + adcs);
 		templates.forEach(t -> jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", t));
 		jdbc.update("DELETE FROM adc WHERE brand_id = ?", brandId);
+		PackRecordForger.run(jdbc, "DELETE FROM system_refund WHERE order_id IN "
+				+ "(SELECT order_id FROM purchase_order WHERE brand_id = '" + brandId + "')");
 		jdbc.update("DELETE FROM purchase_order WHERE brand_id = ?", brandId);
 		jdbc.update("DELETE FROM payment_webhook_event WHERE attempt_id IN "
 				+ "(SELECT attempt_id FROM payment_attempt WHERE transaction_id IN " + sales + ")");
@@ -363,7 +368,10 @@ class PurchaseFlowIT {
 		pump();
 		purchases.recover();
 
+		// neither filled nor refunded: a failed check waits for a person
 		assertThat(status(order)).isEqualTo(OrderStatus.PAID);
+		assertThat(packStatus(order)).isEqualTo("HELD");
+		assertThat(attemptStatus(order)).isEqualTo("CAPTURED");
 		assertThat(adcCount()).isZero();
 		assertThat(events(order)).isEmpty();
 		assertThat(blockedReason(order)).isNotNull();
@@ -441,14 +449,19 @@ class PurchaseFlowIT {
 		purchases.pay(order.orderId(), buyer);
 		pump();
 		reset(inventory);
-		purchases.onProviderEvent(provider.forge("refund", attemptId(order), PaymentEventType.REFUNDED, 499, "USD"));
-		// the provider's own answer lags behind its report
-		doReturn(Optional.of(new PaymentPort.PaymentState(AttemptStatus.CAPTURED, order.orderId(), 499, "USD")))
-				.when(provider).lookup(any());
+		// the refund is recorded while the provider's own answer, which lags behind, is being fetched
+		doAnswer(invocation -> {
+			paymentEvents.handle(provider.forge("refund", attemptId(order), PaymentEventType.REFUNDED, 499, "USD"));
+			return Optional.of(new PaymentPort.PaymentState(AttemptStatus.CAPTURED, order.orderId(), 499, "USD"));
+		}).when(provider).lookup(any());
 		purchases.recover();
 
 		assertThat(adcCount()).isZero();
 		assertThat(blockedReason(order)).isEqualTo("PAYMENT_NOT_CAPTURED");
+		reset(provider);
+		purchases.recover();
+		assertThat(status(order)).isEqualTo(OrderStatus.REFUNDED);
+		assertThat(packStatus(order)).isEqualTo("RELEASED");
 	}
 
 	@Test

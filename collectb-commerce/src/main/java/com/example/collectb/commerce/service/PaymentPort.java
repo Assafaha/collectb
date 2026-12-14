@@ -1,5 +1,7 @@
 package com.example.collectb.commerce.service;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import com.example.collectb.commerce.model.AttemptStatus;
@@ -20,6 +22,10 @@ public interface PaymentPort {
 	record PaymentState(AttemptStatus status, UUID orderId, long amountMinor, String currency) {
 	}
 
+	/** One payment as the provider holds it; {@code merchantReference} is our attempt id, echoed back. */
+	record ProviderRecord(String providerRef, UUID merchantReference, PaymentState state) {
+	}
+
 	/** Stored with each attempt and event. */
 	String providerName();
 
@@ -37,6 +43,9 @@ public interface PaymentPort {
 	 * that money arrived. Empty when the provider does not know the reference.
 	 */
 	Optional<PaymentState> lookup(String providerRef);
+
+	/** Every payment the provider changed since then, ours or not, for reconciliation. */
+	List<ProviderRecord> records(Instant updatedSince);
 
 	/**
 	 * Checks the provider's signature and translates the event.

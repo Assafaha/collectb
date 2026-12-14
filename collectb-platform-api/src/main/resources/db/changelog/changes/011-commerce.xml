@@ -198,4 +198,23 @@
 			WHERE r.role_name = 'PLATFORM_ADMIN' AND p.permission_key = 'PACK_SALE:REFUND';
 		</sql>
 	</changeSet>
+	<!-- Money the platform returns on its own (PK-36): an ended hold, or a paid pack that cannot be delivered. -->
+	<changeSet id="011-05-system-refund" author="claude">
+		<sql splitStatements="true">
+			CREATE TABLE system_refund (
+				order_id UUID NOT NULL CONSTRAINT pk_system_refund PRIMARY KEY
+					CONSTRAINT fk_system_refund_order REFERENCES purchase_order (order_id) ON DELETE RESTRICT,
+				attempt_id UUID NOT NULL CONSTRAINT fk_system_refund_attempt
+					REFERENCES payment_attempt (attempt_id) ON DELETE RESTRICT,
+				amount_minor BIGINT NOT NULL,
+				currency VARCHAR(3) NOT NULL,
+				reason VARCHAR(100) NOT NULL,
+				requested_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+			);
+			CREATE TRIGGER trg_system_refund_immutable BEFORE UPDATE OR DELETE ON system_refund
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_system_refund_no_truncate BEFORE TRUNCATE ON system_refund
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+		</sql>
+	</changeSet>
 </databaseChangeLog>
