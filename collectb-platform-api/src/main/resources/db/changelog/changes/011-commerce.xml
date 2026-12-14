@@ -164,4 +164,38 @@
 			CREATE INDEX ix_purchase_order_paid ON purchase_order (updated_at) WHERE status = 'PAID';
 		</sql>
 	</changeSet>
+	<!-- The refund safeguard (PK-35). One refund per pack; the row is also the audit record of who asked and why. -->
+	<changeSet id="011-03-pack-refund" author="claude">
+		<sql splitStatements="true">
+			CREATE TABLE pack_refund (
+				refund_id UUID NOT NULL CONSTRAINT pk_pack_refund PRIMARY KEY,
+				pack_id UUID NOT NULL CONSTRAINT uq_pack_refund_pack UNIQUE
+					CONSTRAINT fk_pack_refund_pack REFERENCES pack (pack_id) ON DELETE RESTRICT,
+				order_id UUID NOT NULL CONSTRAINT uq_pack_refund_order UNIQUE
+					CONSTRAINT fk_pack_refund_order REFERENCES purchase_order (order_id) ON DELETE RESTRICT,
+				requested_by_user_id UUID NOT NULL CONSTRAINT fk_pack_refund_user
+					REFERENCES platform_user (user_id) ON DELETE RESTRICT,
+				reason VARCHAR(500) NOT NULL,
+				requested_at TIMESTAMPTZ NOT NULL,
+				CONSTRAINT ck_pack_refund_reason CHECK (length(btrim(reason)) > 0)
+			);
+			CREATE INDEX ix_purchase_order_refund_pending ON purchase_order (updated_at)
+				WHERE status = 'REFUND_PENDING';
+			CREATE TRIGGER trg_pack_refund_immutable BEFORE UPDATE OR DELETE ON pack_refund
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_refund_no_truncate BEFORE TRUNCATE ON pack_refund
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+		</sql>
+	</changeSet>
+
+	<changeSet id="011-04-pack-refund-permission" author="claude">
+		<sql>
+			INSERT INTO permission (permission_id, permission_key, resource_type, action, description)
+			VALUES (gen_random_uuid(), 'PACK_SALE:REFUND', 'PACK_SALE', 'REFUND',
+				'Refund a sealed pack and void its cards (privileged, needs MFA).');
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE r.role_name = 'PLATFORM_ADMIN' AND p.permission_key = 'PACK_SALE:REFUND';
+		</sql>
+	</changeSet>
 </databaseChangeLog>

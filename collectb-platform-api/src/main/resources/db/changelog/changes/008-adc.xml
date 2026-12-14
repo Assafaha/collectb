@@ -235,7 +235,7 @@
 		<sql>
 			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_serial_positive CHECK (serial > 0);
 			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_status
-				CHECK (status IN ('FREE', 'RESERVED', 'CONFIRMED'));
+				CHECK (status IN ('FREE', 'RESERVED', 'CONFIRMED', 'RETIRED'));
 			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_adc
 				CHECK ((status = 'FREE') = (adc_id IS NULL AND pack_id IS NULL));
 			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_confirmed_adc
@@ -444,6 +444,25 @@
 					from_collector_id, to_collector_id, idempotency_key, created_at ON pack_transfer
 				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
 			CREATE TRIGGER trg_pack_transfer_no_truncate BEFORE TRUNCATE ON pack_transfer
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+		</sql>
+	</changeSet>
+
+	<!-- A sealed pack voided for a refund (PK-35). Its tokens, if any, are burned afterwards: chain_status is that
+	     pending work (PK-05, PK-34). -->
+	<changeSet id="008-10-pack-void" author="claude">
+		<sql splitStatements="true">
+			CREATE TABLE pack_void (
+				pack_id UUID NOT NULL CONSTRAINT pk_pack_void PRIMARY KEY
+					CONSTRAINT fk_pack_void_pack REFERENCES pack (pack_id) ON DELETE RESTRICT,
+				chain_status VARCHAR(20) NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT ck_pack_void_chain_status
+					CHECK (chain_status IN ('NOT_REQUIRED', 'PENDING', 'SUBMITTED', 'CONFIRMED', 'FAILED'))
+			);
+			CREATE TRIGGER trg_pack_void_immutable BEFORE DELETE OR UPDATE OF pack_id, created_at ON pack_void
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_void_no_truncate BEFORE TRUNCATE ON pack_void
 				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
 		</sql>
 	</changeSet>

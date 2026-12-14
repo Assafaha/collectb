@@ -148,6 +148,18 @@ public class PurchaseOrder {
 		touch();
 	}
 
+	public void refundRequested() {
+		require(status == OrderStatus.FULFILLED, "be refunded");
+		status = OrderStatus.REFUND_PENDING;
+		touch();
+	}
+
+	public void refunded() {
+		require(status == OrderStatus.REFUND_PENDING, "complete a refund");
+		status = OrderStatus.REFUNDED;
+		touch();
+	}
+
 	/** Counts a failed fill. Only a failure that retrying cannot cure stops the retries. */
 	public void fillFailed(String reason, boolean block) {
 		require(status == OrderStatus.PAID, "fail to fill");
@@ -170,6 +182,10 @@ public class PurchaseOrder {
 
 	private void touch() {
 		updatedAt = now();
+	}
+
+	public Instant getUpdatedAt() {
+		return updatedAt;
 	}
 
 	public UUID getTransactionId() {

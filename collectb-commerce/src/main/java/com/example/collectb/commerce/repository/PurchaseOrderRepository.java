@@ -62,6 +62,13 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
 			""")
 	List<UUID> findUnfilledIds(Limit limit);
 
+	@Query("""
+			select o.orderId from PurchaseOrder o
+			where o.status = com.example.collectb.commerce.model.OrderStatus.REFUND_PENDING
+			order by o.lastRecoveryAt nulls first, o.updatedAt
+			""")
+	List<UUID> findRefundPendingIds(Limit limit);
+
 	/** Authorized money that still needs a capture, or a void because the hold ended. */
 	@Query("""
 			select o.orderId from PurchaseOrder o, PaymentAttempt a

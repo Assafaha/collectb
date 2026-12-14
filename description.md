@@ -1000,3 +1000,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - A collector can give a sealed pack to another eligible collector (`POST /api/v1/collectors/me/packs/{packId}/transfer`, idempotency key required). All its ADCs move in one transaction, the pack stays sealed, and the ledger refuses to move or close a single card of it.
 - Ledger first, chain follows (D-05): each move is a write-once `pack_transfer` row, numbered per pack, that stays `PENDING` until PK-34 submits it. Chosen by the loop: the recipient is named by collector id, with no acceptance step.
 - Verified by `PackTransferIT` and the full backend suite (430 tests, 0 failures, 1 skipped). Security review found that the recipient was checked before the pack was known to be movable, which let a holder of an opened pack probe another collector id; fixed.
+
+## 2026-12-14 - Refunding a sealed pack (PK-35)
+
+- A platform administrator can refund a sealed pack the buyer still holds (`POST /api/v1/admin/packs/{packId}/refund`, new permission `PACK_SALE:REFUND`, MFA outside the development bypass). The cards are voided first, then the money is returned; recovery finishes it after a crash or a lost report.
+- A card never submitted for minting gives its serial back; after submission the serial is retired (new `RETIRED` status) and a minted card is burned, with `pack_void` as the pending burn. `pack_refund` is the audit record. Chosen by the loop: paid but unfillable orders move to PK-36.
+- Code and security reviews found nothing above low severity. Verified by `PackRefundIT`, `PackRefundMfaIT` and the full backend suite (444 tests, 0 failures, 1 skipped, run with C2 off after two JDK 27 compiler crashes); recreate local databases (a constraint on `edition_serial` changed in place).
