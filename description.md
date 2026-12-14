@@ -1025,3 +1025,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Collectors can hold, pay, follow and cancel an order (`/api/v1/collectors/me/orders`, `Idempotency-Key` on checkout) and list their opened packs; offers, sealed packs, open and transfer were already there. Buyer always from the token; another collector's order answers like a missing one.
 - A per-account limit of 20 checkout/pay requests a minute (in process only; PK-62 owns the rest), and in development the mock provider's events are now delivered every second. Opening cannot be tried in the running app until the mint exists (PK-34).
 - Chosen by the loop: cancel endpoint added, no dev-only fake mint, the limit of 20. Verified by `CollectorPurchaseApiIT`, `MockPaymentDeliveryIT` and the full backend suite (C2 off).
+
+## 2026-12-14 - Collector portal: buy and open packs (PK-51)
+
+- `/packs` has a Buy button (signed out it leads to sign-in), `/checkout?order=` shows the hold countdown with Pay and Cancel and follows the order, and the new `/my-packs` (in the navigation) lists sealed and opened packs and reveals the cards.
+- Opening works only for issued cards, so it cannot be done in the running app before PK-34. No transfer screen (not on the card). Verified by the portal's tests, lint and build; not tried in a browser.
