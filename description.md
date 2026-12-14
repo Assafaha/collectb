@@ -1006,3 +1006,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - A platform administrator can refund a sealed pack the buyer still holds (`POST /api/v1/admin/packs/{packId}/refund`, new permission `PACK_SALE:REFUND`, MFA outside the development bypass). The cards are voided first, then the money is returned; recovery finishes it after a crash or a lost report.
 - A card never submitted for minting gives its serial back; after submission the serial is retired (new `RETIRED` status) and a minted card is burned, with `pack_void` as the pending burn. `pack_refund` is the audit record. Chosen by the loop: paid but unfillable orders move to PK-36.
 - Code and security reviews found nothing above low severity. Verified by `PackRefundIT`, `PackRefundMfaIT` and the full backend suite (444 tests, 0 failures, 1 skipped, run with C2 off after two JDK 27 compiler crashes); recreate local databases (a constraint on `edition_serial` changed in place).
+
+## 2026-12-14 - Payment reconciliation (PK-36)
+
+- A job (every 5 minutes) compares the provider's records with ours and applies what a lost report never said; a payment no sale explains, or one that disagrees, is only reported (`ALERT ...` log lines, no metrics stack yet).
+- Money for nothing delivered now goes back by itself: captured after a hold ended, or a paid order that can never be filled (serials freed). A capture learned after the hold ran out, with none ever requested, is not a sale.
+- Chosen by the loop: refund rather than re-hold, flag orphans, leave a provider refund of a fulfilled sale to the admin refund. Automatic refunds are recorded write-once in the new `system_refund` table (new changeset).
+- After review: a failed integrity check never refunds by itself (a wrong key causes it too), and a delivered sale the provider refunded stays reported. Full backend suite: 453 tests, 0 failures, 1 skipped (C2 off).

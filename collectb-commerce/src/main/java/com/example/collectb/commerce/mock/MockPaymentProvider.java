@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -46,6 +47,8 @@ public class MockPaymentProvider implements PaymentPort {
 	private final List<RawProviderEvent> delayed = new ArrayList<>();
 	private final Map<String, PaymentState> states = new HashMap<>();
 	private final List<Runnable> unconfirmed = new ArrayList<>();
+	private final Map<String, Instant> changed = new HashMap<>();
+	private final Map<String, UUID> references = new HashMap<>();
 
 	public MockPaymentProvider() {
 		new SecureRandom().nextBytes(key);
@@ -60,6 +63,19 @@ public class MockPaymentProvider implements PaymentPort {
 		List<RawProviderEvent> drained = List.copyOf(ready);
 		ready.clear();
 		return drained;
+	}
+
+	/** Forgets every payment, so a test sees only its own. */
+	public synchronized void reset() {
+		scenarios.clear();
+		submissions.clear();
+		overtaken.clear();
+		ready.clear();
+		delayed.clear();
+		states.clear();
+		unconfirmed.clear();
+		changed.clear();
+		references.clear();
 	}
 
 	/** Lets delayed confirmations arrive. */
@@ -82,6 +98,8 @@ public class MockPaymentProvider implements PaymentPort {
 		String reference = "mock_" + command.attemptId();
 		states.putIfAbsent(reference, new PaymentState(AttemptStatus.CREATED, command.orderId(),
 				command.amountMinor(), command.currency()));
+		references.put(reference, command.attemptId());
+		changed.put(reference, Instant.now());
 		return submit(command.idempotencyKey(), command.attemptId(), reference, type, command.amountMinor(),
 				command.currency());
 	}
@@ -89,6 +107,14 @@ public class MockPaymentProvider implements PaymentPort {
 	@Override
 	public synchronized Optional<PaymentState> lookup(String providerRef) {
 		return Optional.ofNullable(states.get(providerRef));
+	}
+
+	@Override
+	public synchronized List<ProviderRecord> records(Instant updatedSince) {
+		return states.entrySet().stream()
+				.filter(entry -> !changed.get(entry.getKey()).isBefore(updatedSince))
+				.map(entry -> new ProviderRecord(entry.getKey(), references.get(entry.getKey()), entry.getValue()))
+				.toList();
 	}
 
 	@Override
@@ -137,8 +163,11 @@ public class MockPaymentProvider implements PaymentPort {
 		}
 		PaymentSubmission submission = new PaymentSubmission(providerRef, null);
 		submissions.put(idempotencyKey, submission);
-		Runnable confirm = () -> states.computeIfPresent(providerRef, (ref, state) -> new PaymentState(
-				AttemptStatus.valueOf(type.name()), state.orderId(), state.amountMinor(), state.currency()));
+		Runnable confirm = () -> states.computeIfPresent(providerRef, (ref, state) -> {
+			changed.put(ref, Instant.now());
+			return new PaymentState(AttemptStatus.valueOf(type.name()), state.orderId(), state.amountMinor(),
+					state.currency());
+		});
 		if (scenario(attemptId) == MockScenario.DELAYED) {
 			unconfirmed.add(confirm);
 		}

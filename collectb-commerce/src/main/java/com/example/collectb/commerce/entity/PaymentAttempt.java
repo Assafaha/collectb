@@ -87,6 +87,10 @@ public class PaymentAttempt {
 		this.status = next;
 	}
 
+	public Instant getUpdatedAt() {
+		return updatedAt;
+	}
+
 	public UUID getAttemptId() {
 		return attemptId;
 	}

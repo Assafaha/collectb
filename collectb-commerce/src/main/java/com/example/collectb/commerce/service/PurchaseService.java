@@ -4,6 +4,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.Set;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -48,7 +51,15 @@ public class PurchaseService {
 	static final Duration ALERT_AFTER_UNCONFIRMED_CAPTURE = Duration.ofHours(1);
 
 	private static final int RECOVERY_BATCH = 100;
+	/**
+	 * Fill failures nothing can cure. A failed integrity check is not one: a wrong key causes it too, and it may be
+	 * evidence of tampering, so such an order waits for a person.
+	 */
+	private static final Set<String> NEVER_FILLABLE = Set.of("PACK_NOT_HELD", "SERIAL_NOT_RESERVED");
 	private static final Logger log = LoggerFactory.getLogger(PurchaseService.class);
+
+	@PersistenceContext
+	private EntityManager em;
 
 	private final PurchaseOrderRepository orders;
 	private final PaymentAttemptRepository attempts;
@@ -166,7 +177,13 @@ public class PurchaseService {
 		if (order.getStatus().isOpen()) {
 			if (attempt.getStatus() == AttemptStatus.CAPTURED
 					&& transaction.getStatus() == TransactionStatus.SETTLED) {
-				order.paid();
+				// an answer that comes after the hold ran out, with no capture ever asked for, is not a sale
+				if (order.getCaptureRequestedAt() == null && !order.getExpiresAt().isAfter(Instant.now())) {
+					holds.expire(order.getOrderId());
+				}
+				else {
+					order.paid();
+				}
 			}
 			else if (attempt.getStatus() == AttemptStatus.FAILED || attempt.getStatus() == AttemptStatus.VOIDED) {
 				holds.fail(order.getOrderId());
@@ -187,8 +204,7 @@ public class PurchaseService {
 			log.error("ALERT refunded-after-paid orderId={} status={}", order.getOrderId(), order.getStatus());
 		}
 		else if (order.getStatus().isReleased() && attempt.getStatus() == AttemptStatus.CAPTURED) {
-			log.error("ALERT refund-required orderId={}: money was taken for a hold that had ended",
-					order.getOrderId());
+			log.warn("Money was taken for a hold that had ended, to be returned orderId={}", order.getOrderId());
 		}
 	}
 
@@ -226,7 +242,12 @@ public class PurchaseService {
 		OrderStatus state = due.order().getStatus();
 		boolean authorized = due.attempt().getStatus() == AttemptStatus.AUTHORIZED;
 		if (state == OrderStatus.PAID) {
-			fill(due);
+			if (due.order().getFillBlockedReason() == null && due.attempt().getStatus() != AttemptStatus.REFUNDED) {
+				fill(due);
+			}
+			else if (abandon(orderId)) {
+				returnMoney(due(orderId));
+			}
 		}
 		else if (state == OrderStatus.REFUND_PENDING) {
 			returnMoney(due);
@@ -235,7 +256,58 @@ public class PurchaseService {
 			capture(orderId);
 		}
 		else if (state.isReleased() && authorized && !reconcile(orderId)) {
+			alertIfStuck("void-unconfirmed", due);
 			voidAuthorization(due.attempt());
+		}
+		else if (state.isReleased() && due.attempt().getStatus() == AttemptStatus.CAPTURED) {
+			returnMoney(due);
+		}
+	}
+
+	/**
+	 * Gives up on a paid order that can never be filled, or whose money is already back: its serials are freed and the
+	 * money is owed to the buyer.
+	 */
+	private boolean abandon(UUID orderId) {
+		return tx.execute(status -> {
+			PurchaseOrder order = orders.lockById(orderId).orElseThrow();
+			if (order.getStatus() != OrderStatus.PAID) {
+				return false;
+			}
+			PaymentAttempt attempt = attempts.lockById(attemptOf(order).getAttemptId()).orElseThrow();
+			boolean returned = attempt.getStatus() == AttemptStatus.REFUNDED;
+			String reason = order.getFillBlockedReason();
+			if (!returned && (reason == null || !NEVER_FILLABLE.contains(reason)
+					|| attempt.getStatus() != AttemptStatus.CAPTURED)) {
+				return false;
+			}
+			inventory.release(order.getPackId());
+			recordSystemRefund(order, attempt, returned ? "PROVIDER_REFUNDED" : reason);
+			order.refundUnfilled();
+			if (returned) {
+				order.refunded();
+			}
+			log.warn("Paid order given up orderId={} reason={}", orderId, order.getFillBlockedReason());
+			return true;
+		});
+	}
+
+	/** Why the platform itself sends money back: written once per order, before the provider is asked. */
+	private void recordSystemRefund(PurchaseOrder order, PaymentAttempt attempt, String reason) {
+		em.createNativeQuery("""
+				INSERT INTO system_refund (order_id, attempt_id, amount_minor, currency, reason)
+				VALUES (:o, :a, :m, :c, :r) ON CONFLICT (order_id) DO NOTHING
+				""").setParameter("o", order.getOrderId()).setParameter("a", attempt.getAttemptId())
+				.setParameter("m", attempt.getAmountMinor()).setParameter("c", attempt.getCurrency())
+				.setParameter("r", reason).executeUpdate();
+	}
+
+	/** Someone is told when money has been in the wrong place for long. */
+	private void alertIfStuck(String kind, Due due) {
+		Instant since = due.order().getUpdatedAt().isAfter(due.attempt().getUpdatedAt()) ? due.order().getUpdatedAt()
+				: due.attempt().getUpdatedAt();
+		if (since.isBefore(Instant.now().minus(ALERT_AFTER_UNCONFIRMED_CAPTURE))) {
+			log.error("ALERT {} orderId={} since={}", kind, due.order().getOrderId(), since);
 		}
 	}
 
@@ -308,15 +380,19 @@ public class PurchaseService {
 			log.error("ALERT payment-mismatch orderId={}", orderId);
 			return false;
 		}
+		apply(orderId, attempt, attempt.getProviderRef(), state);
+		return currentAttempt(orderId).getStatus() != AttemptStatus.AUTHORIZED;
+	}
+
+	/** Records a final answer of the provider as if it had reported it, and brings the order in line. */
+	void apply(UUID orderId, PaymentAttempt attempt, String providerRef, PaymentPort.PaymentState state) {
 		tx.executeWithoutResult(status -> {
 			PurchaseOrder order = orders.lockById(orderId).orElseThrow();
 			events.reconcile(new PaymentEvent(attempt.getProvider(),
-					"lookup:" + attempt.getAttemptId() + ":" + state.status(), attempt.getProviderRef(),
-					attempt.getAttemptId(), PaymentEventType.valueOf(state.status().name()), state.amountMinor(),
-					state.currency()));
+					"lookup:" + attempt.getAttemptId() + ":" + state.status(), providerRef, attempt.getAttemptId(),
+					PaymentEventType.valueOf(state.status().name()), state.amountMinor(), state.currency()));
 			settle(order);
 		});
-		return currentAttempt(orderId).getStatus() != AttemptStatus.AUTHORIZED;
 	}
 
 	/** Ends the hold, unless another worker has meanwhile asked for the capture. */
@@ -365,20 +441,22 @@ public class PurchaseService {
 				attempt.getCurrency(), key + attempt.getAttemptId());
 	}
 
-	/** Sends the money back for a voided pack: records what the provider already did, or asks it (again). */
+	/** Sends the money back for a voided or undelivered pack: records what the provider already did, or asks it (again). */
 	private void returnMoney(Due due) {
 		UUID orderId = due.order().getOrderId();
 		if (due.attempt().getStatus() != AttemptStatus.CAPTURED) {
 			return;
 		}
 		// before asking: a provider that keeps failing must not silence this
-		if (due.order().getUpdatedAt().isBefore(Instant.now().minus(ALERT_AFTER_UNCONFIRMED_CAPTURE))) {
-			log.error("ALERT refund-unconfirmed orderId={} since={}", orderId, due.order().getUpdatedAt());
-		}
+		alertIfStuck("refund-unconfirmed", due);
 		PaymentPort.PaymentState state = paymentPort.getObject().lookup(due.attempt().getProviderRef()).orElse(null);
 		if (state != null && state.status() == AttemptStatus.REFUNDED) {
 			reconcile(orderId);
 			return;
+		}
+		if (due.order().getStatus().isReleased()) {
+			tx.executeWithoutResult(status -> recordSystemRefund(due.order(), due.attempt(), "HOLD_ENDED"));
+			log.info("Returning money taken for an ended hold orderId={}", orderId);
 		}
 		// the same key each time, so the money goes back once
 		paymentPort.getObject().refund(operation(due.attempt(), "refund:"));
@@ -442,7 +520,7 @@ public class PurchaseService {
 		});
 	}
 
-	private PaymentAttempt currentAttempt(UUID orderId) {
+	PaymentAttempt currentAttempt(UUID orderId) {
 		return tx.execute(status -> attemptOf(orders.findById(orderId).orElseThrow()));
 	}
 
