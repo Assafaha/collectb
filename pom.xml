@@ -52,6 +52,7 @@
 		<module>collectb-catalog</module>
 		<module>collectb-collector</module>
 		<module>collectb-adc</module>
+		<module>collectb-custody</module>
 		<module>collectb-pack</module>
 		<module>collectb-commerce</module>
 		<module>collectb-platform-api</module>
@@ -87,6 +88,11 @@
 			<dependency>
 				<groupId>com.example</groupId>
 				<artifactId>collectb-adc</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.example</groupId>
+				<artifactId>collectb-custody</artifactId>
 				<version>${project.version}</version>
 			</dependency>
 			<dependency>

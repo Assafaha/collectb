@@ -22,6 +22,7 @@ Maven multi-module modular monolith (`pom.xml` is the reactor; Spring Boot 4.1, 
 | `collectb-catalog` | Collections, collectible templates, media references, template lifecycle, `BrandCatalogPolicy` port |
 | `collectb-collector` | Collector profiles, account status, eligibility (`CollectorEligibilityPolicy` port), admin suspend/reinstate/close with a status history |
 | `collectb-adc` | ADC and ownership context: owns the `adc`, `edition_serial` and `edition_counter` tables, the `Adc` entity and its status guard; serial allocation, issuance, ownership, passport and registry entries are still to come |
+| `collectb-custody` | Custodial wallets and the `CustodyPort` that hides the provider (K-01: port and wallet types only; tables, sandbox adapter and service are K-02 to K-04). Plain Java, no sibling dependencies |
 | `collectb-pack` (planned, E13) | Pack definitions, slot rules, template pools, the review/MFA lifecycle and the "can every slot be filled" offerability port. Owns no pack instances or serials |
 | `collectb-commerce` (planned, E13) | Checkout holds (purchase orders), payments, transactions, settlement and the brand payout ledger, purchase orchestration, `PaymentPort` with the mock adapter. Money lives here, not in Brand |
 | `collectb-outbox` | Shared transactional outbox (E-01): the `outbox_event` table and `OutboxWriter`; no business logic, no sibling dependencies |
