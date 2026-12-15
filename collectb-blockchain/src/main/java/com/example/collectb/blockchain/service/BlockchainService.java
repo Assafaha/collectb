@@ -51,7 +51,7 @@ public class BlockchainService implements BlockchainPort {
 
 	public static final int MAX_KEY_LENGTH = 200;
 
-	private record TokenRow(UUID tokenId, UUID adcId, String requestKey, String requestKind, String mintWallet,
+	record TokenRow(UUID tokenId, UUID adcId, String requestKey, String requestKind, String mintWallet,
 			MintState state, String chain, String contract, String tokenNumber, String txHash, Long block,
 			Integer logIndex, int confirmations, int required, String failure) {
 
@@ -66,7 +66,7 @@ public class BlockchainService implements BlockchainPort {
 	private record Registered(List<TokenRow> rows, MintView existingForAdc) {
 	}
 
-	private static final String TOKEN_SELECT = """
+	static final String TOKEN_SELECT = """
 			SELECT t.token_id, t.adc_id, t.request_key, t.request_kind, t.mint_wallet_address, t.mint_state, t.chain,
 			       t.contract_address, t.token_number, t.mint_tx_hash, t.mint_block_number, t.mint_log_index,
 			       t.confirmations, t.required_confirmations, t.failure_code
@@ -256,11 +256,21 @@ public class BlockchainService implements BlockchainPort {
 	}
 
 	/** Locks the row and applies the chain's view if it is a move the lifecycle allows; returns the row as it is. */
-	private TokenRow apply(UUID tokenId, MintView view) {
+	TokenRow apply(UUID tokenId, MintView view) {
 		TokenRow row = jdbc.sql(TOKEN_SELECT + " WHERE t.token_id = :id FOR UPDATE OF t").param("id", tokenId)
 				.query(this::row).single();
 		if (row.state().isFinal()) {
 			return row;
+		}
+		if (row.state() != view.state() && view.state().canMoveTo(row.state()) && !row.state().canMoveTo(view.state())) {
+			return row; // the answer is behind the record (a stale read): nothing to apply, nothing wrong
+		}
+		if (row.tokenNumber() != null && view.token() != null && !(row.chain().equals(view.token().chain())
+				&& row.contract().equals(view.token().contract().value())
+				&& row.tokenNumber().equals(view.token().tokenId()))) {
+			jdbc.sql("UPDATE blockchain_token SET mismatch_code = 'TOKEN_REFS_CHANGED', mismatch_at = CURRENT_TIMESTAMP, "
+					+ "version = version + 1 WHERE token_id = :id AND mismatch_code IS NULL").param("id", tokenId).update();
+			return row; // the chain names another token for this mint: flagged, not rewritten
 		}
 		if (row.state() != view.state() && !row.state().canMoveTo(view.state())) {
 			// the chain says something the lifecycle forbids: flag it for reconciliation, never apply it silently
@@ -279,7 +289,7 @@ public class BlockchainService implements BlockchainPort {
 				       failure_code = :failure, confirmations = :confirmations, required_confirmations = :required,
 				       chain = :chain, contract_address = :contract, token_number = :number, mint_tx_hash = :tx,
 				       mint_block_number = :block, mint_log_index = :log, version = version + 1,
-				       updated_at = CURRENT_TIMESTAMP
+				       last_reconciled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
 				WHERE token_id = :id
 				""").param("state", view.state().name())
 				.param("status", view.state() == MintState.CONFIRMED ? "MINTED" : "PENDING")
@@ -319,7 +329,7 @@ public class BlockchainService implements BlockchainPort {
 				.param("key", key).query(this::row).list();
 	}
 
-	private TokenRow row(java.sql.ResultSet rs, int rowNumber) throws java.sql.SQLException {
+	TokenRow row(java.sql.ResultSet rs, int rowNumber) throws java.sql.SQLException {
 		return new TokenRow(rs.getObject("token_id", UUID.class), rs.getObject("adc_id", UUID.class),
 				rs.getString("request_key"), rs.getString("request_kind"), rs.getString("mint_wallet_address"),
 				MintState.valueOf(rs.getString("mint_state")), rs.getString("chain"), rs.getString("contract_address"),

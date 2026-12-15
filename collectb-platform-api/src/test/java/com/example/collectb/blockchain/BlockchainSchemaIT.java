@@ -26,7 +26,8 @@ import com.example.collectb.blockchain.model.MintFailure;
 import com.example.collectb.blockchain.model.MintState;
 
 /** B-02: the blockchain tables, the "one live mint per ADC" and "one event per (tx, log)" rules, and no key material. */
-@SpringBootTest(properties = "collectb.commerce.hold.sweep-enabled=false")
+@SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
+		"collectb.blockchain.reconciliation.enabled=false" })
 @Import(PostgresTestcontainerConfiguration.class)
 class BlockchainSchemaIT {
 
