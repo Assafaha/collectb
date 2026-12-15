@@ -1036,6 +1036,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Added `PackInvariantIT`: a sealed pack's cards appear in no buyer, recipient, ledger, public or refund response; no pack repeats a template; an expired hold creates nothing and asks for no mint. The design document now maps each epic rule to its test.
 - Mint batch, failure and retry cannot be tested until PK-34 builds them.
 
+## 2026-12-15 - Collector birth date, country and state (R-17)
+- The collector profile gets `birth_date`, `age_confirmed_at`, `country` and `region` (003-collector edited in place; recreate local databases). `PUT /api/v1/collectors/me/profile` sets them for the caller only: the birth date once (a different one is 409), the place while the account is ACTIVE. Admin reads omit the birth date. Self-declared, not verified. The loop chose this design for PK-63.
+- The collector portal profile page has a form for them.
+- Verified: CollectorDetailsIT, portal tests, lint and build.
 ## 2026-12-15 - Purchase limits and a screening hook (PK-62)
 - Pack definitions get an optional `max_per_collector` (platform default 10 via `collectb.commerce.purchase.max-per-collector`); checkout counts the buyer's bought or being-bought orders for the pack under the per-buyer lock, so concurrent checkouts cannot exceed it (409). The admin pack form and details show and send it. Local databases need recreating (009 changed in place).
 - `PaymentScreeningPort` (optional bean) lets a provider's fraud result refuse a payment after authorization; refusal voids the authorization and fails the order. Rate limiting (429) already came with PK-50. The loop took the card's suggestion as the decision.

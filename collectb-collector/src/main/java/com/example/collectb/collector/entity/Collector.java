@@ -1,6 +1,7 @@
 package com.example.collectb.collector.entity;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import com.example.collectb.collector.model.CollectorAccountStatus;
@@ -57,6 +58,22 @@ public class Collector {
 	@Enumerated(EnumType.STRING)
 	@Column(name = "onboarding_status", nullable = false)
 	private CollectorOnboardingStatus onboardingStatus;
+
+	/** Confirmed once by the collector; the basis of every age check. */
+	@Column(name = "birth_date")
+	private LocalDate birthDate;
+
+	/** When the birth date was confirmed. */
+	@Column(name = "age_confirmed_at")
+	private Instant ageConfirmedAt;
+
+	/** ISO 3166-1 alpha-2, as the collector declared it. */
+	@Column(name = "country")
+	private String country;
+
+	/** For the US: the state, DC or territory code. */
+	@Column(name = "region")
+	private String region;
 
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
@@ -124,6 +141,32 @@ public class Collector {
 
 	public CollectorOnboardingStatus getOnboardingStatus() {
 		return onboardingStatus;
+	}
+
+	public LocalDate getBirthDate() {
+		return birthDate;
+	}
+
+	public Instant getAgeConfirmedAt() {
+		return ageConfirmedAt;
+	}
+
+	public String getCountry() {
+		return country;
+	}
+
+	public String getRegion() {
+		return region;
+	}
+
+	/** The birth date is set once; the place can change. */
+	public void declareDetails(LocalDate birthDate, String country, String region, Instant now) {
+		if (this.birthDate == null) {
+			this.birthDate = birthDate;
+			this.ageConfirmedAt = now;
+		}
+		this.country = country;
+		this.region = region;
 	}
 
 	public Instant getCreatedAt() {

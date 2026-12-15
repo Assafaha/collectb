@@ -1,5 +1,8 @@
 package com.example.collectb.collector.service;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -66,6 +69,35 @@ public class CollectorService {
 						null, "Followed the Identity account status (" + status + ")");
 			}
 		});
+	}
+
+	/**
+	 * The collector's own birth date, country and state. The birth date can be given once (a different one later is
+	 * refused); leaving it out keeps the confirmed one. The place can change at any time. Only the ids are logged.
+	 */
+	@Transactional
+	public Collector declareDetails(UUID userId, LocalDate birthDate, String country, String region) {
+		Collector collector = collectorRepository.findByUserIdForUpdate(userId)
+				.orElseThrow(() -> new CollectorNotFoundException("Collector profile not found"));
+		// a suspended or closed account cannot move its place to pass a later location check
+		if (collector.getAccountStatus() != CollectorAccountStatus.ACTIVE) {
+			throw new CollectorStatusTransitionException(
+					"Only an ACTIVE collector can change their details (current: " + collector.getAccountStatus() + ")");
+		}
+		LocalDate today = LocalDate.now(ZoneOffset.UTC);
+		if (collector.getBirthDate() == null) {
+			if (birthDate == null) {
+				throw new InvalidProfileDetailsException("The birth date is required");
+			}
+			ProfileDetails.birthDate(birthDate, today);
+		}
+		else if (birthDate != null && !birthDate.equals(collector.getBirthDate())) {
+			throw new BirthDateLockedException();
+		}
+		String code = ProfileDetails.country(country);
+		collector.declareDetails(birthDate, code, ProfileDetails.region(code, region), Instant.now());
+		log.info("Collector declared profile details collectorId={}", collector.getCollectorId());
+		return collector;
 	}
 
 	/** Admin suspension: ACTIVE only. Recorded as an ADMIN hold that an Identity reactivation does not lift. */

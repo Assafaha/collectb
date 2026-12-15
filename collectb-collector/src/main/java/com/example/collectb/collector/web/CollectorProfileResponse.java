@@ -1,6 +1,7 @@
 package com.example.collectb.collector.web;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import com.example.collectb.collector.entity.Collector;
@@ -12,12 +13,24 @@ import com.example.collectb.collector.model.CollectorOnboardingStatus;
 public record CollectorProfileResponse(UUID collectorId, UUID userId, String displayName,
 		CollectorAccountStatus accountStatus, CollectorKycStatus kycStatus,
 		CollectorEligibilityStatus eligibilityStatus, CollectorOnboardingStatus onboardingStatus,
-		Instant createdAt, Instant updatedAt) {
+		Instant createdAt, Instant updatedAt, LocalDate birthDate, Instant ageConfirmedAt, String country,
+		String region) {
 
+	/** What an admin sees: whether and when the age was confirmed and where, but not the birth date itself. */
 	public static CollectorProfileResponse from(Collector collector) {
+		return build(collector, null);
+	}
+
+	/** The collector's own view, with their birth date. */
+	public static CollectorProfileResponse forOwner(Collector collector) {
+		return build(collector, collector.getBirthDate());
+	}
+
+	private static CollectorProfileResponse build(Collector collector, LocalDate birthDate) {
 		return new CollectorProfileResponse(collector.getCollectorId(), collector.getUserId(),
 				collector.getDisplayName(), collector.getAccountStatus(), collector.getKycStatus(),
 				collector.getEligibilityStatus(), collector.getOnboardingStatus(), collector.getCreatedAt(),
-				collector.getUpdatedAt());
+				collector.getUpdatedAt(), birthDate, collector.getAgeConfirmedAt(), collector.getCountry(),
+				collector.getRegion());
 	}
 }
