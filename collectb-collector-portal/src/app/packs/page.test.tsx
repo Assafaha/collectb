@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Packs from "./page";
+import { ApiError } from "@/lib/api";
 
 const { push, user, checkout } = vi.hoisted(() => ({ push: vi.fn(), user: vi.fn(), checkout: vi.fn() }));
 
@@ -72,6 +73,19 @@ describe("Packs", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Buy Origins booster" }));
     await waitFor(() => expect(push).toHaveBeenLastCalledWith("/checkout?order=o2"));
     expect(checkout.mock.lastCall?.[2]).not.toBe(first);
+  });
+
+  it("says why a buyer is refused and points to the profile when it can be fixed", async () => {
+    answer({ items: [pack] });
+    user.mockResolvedValue({ access_token: "t" });
+    checkout.mockRejectedValue(new ApiError(403, "Confirm your birth date in your profile to buy packs"));
+    render(<Packs />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Buy Origins booster" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Confirm your birth date in your profile");
+    expect(screen.getByRole("link", { name: "Open your profile" })).toHaveAttribute("href", "/profile");
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("sends a visitor to sign in", async () => {

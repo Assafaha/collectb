@@ -447,6 +447,7 @@ class PackRefundIT {
 		UUID collectorId = jdbc.queryForObject(
 				"SELECT c.collector_id FROM collector c JOIN platform_user u ON u.user_id = c.user_id WHERE u.email = ?",
 				UUID.class, email);
+		jdbc.update("UPDATE collector SET birth_date = DATE '1990-01-01', age_confirmed_at = now(), country = 'US', region = 'NY' WHERE collector_id = ?", collectorId);
 		return new Collector(token(response), collectorId);
 	}
 }

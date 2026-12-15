@@ -21,6 +21,7 @@ import com.example.collectb.collector.service.CollectorActor;
 import com.example.collectb.collector.service.CollectorNotFoundException;
 import com.example.collectb.collector.service.CollectorService;
 import com.example.collectb.commerce.service.BuyerNotEligibleException;
+import com.example.collectb.commerce.service.BuyerRestrictedException;
 import com.example.collectb.commerce.service.CheckoutHoldService;
 import com.example.collectb.commerce.service.CheckoutIdempotencyConflictException;
 import com.example.collectb.commerce.service.HoldLimitExceededException;
@@ -131,6 +132,17 @@ public class CollectorPurchaseController {
 	private OrderResponse response(HoldOrder order) {
 		return OrderResponse.from(order,
 				packNames.namesOf(List.of(order.packDefinitionId())).get(order.packDefinitionId()));
+	}
+
+	/** Fixed sentences the portal can show as they are; the reason also tells it what to offer the collector. */
+	@ExceptionHandler(BuyerRestrictedException.class)
+	ResponseEntity<String> restricted(BuyerRestrictedException ex) {
+		return error(HttpStatus.FORBIDDEN, switch (ex.reason()) {
+			case AGE_UNCONFIRMED -> "Confirm your birth date in your profile to buy packs";
+			case UNDERAGE -> "Packs are sold only to adults";
+			case LOCATION_UNKNOWN -> "Add your country in your profile to buy packs";
+			case LOCATION_BLOCKED -> "Packs are not available where you are";
+		});
 	}
 
 	@ExceptionHandler(BuyerNotEligibleException.class)

@@ -81,7 +81,7 @@ class PaymentReconciliationIT {
 				VALUES (?, ?, now() - interval '1 day', 25, 750, 'MONTHLY', 'USD', 1000, 14, ?, now())
 				""", UUID.randomUUID(), brandId, fixtures.user());
 		buyer = UUID.randomUUID();
-		jdbc.update("INSERT INTO collector (collector_id, user_id, display_name) VALUES (?, ?, 'Buyer')", buyer,
+		jdbc.update("INSERT INTO collector (collector_id, user_id, display_name, birth_date, age_confirmed_at, country, region) VALUES (?, ?, 'Buyer', DATE '1990-01-01', now(), 'US', 'NY')", buyer,
 				fixtures.user());
 		templates = IntStream.range(0, CARDS)
 				.mapToObj(i -> fixtures.template(collectionId, "PUBLISHED", 5)).toList();
