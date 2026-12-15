@@ -53,4 +53,35 @@
 		]]></sql>
 	</changeSet>
 
+	<!-- K-04: the idempotency record of the custody service. One row per idempotency key: what was asked, for which
+	     collector and wallet, and how it ended. The intent is stored before the provider is called, so a crash or a
+	     provider timeout leaves a PENDING row that the same key drives to its end. REFUSED is a definitive provider
+	     refusal, replayed as such. -->
+	<changeSet id="015-02-custody-request" author="claude">
+		<sql><![CDATA[
+			CREATE TABLE custody_request (
+				request_id UUID NOT NULL CONSTRAINT pk_custody_request PRIMARY KEY DEFAULT gen_random_uuid(),
+				idempotency_key VARCHAR(200) NOT NULL,
+				operation VARCHAR(30) NOT NULL,
+				collector_id UUID NOT NULL CONSTRAINT fk_custody_request_collector
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				wallet_id UUID NOT NULL CONSTRAINT fk_custody_request_wallet
+					REFERENCES custodial_wallet (wallet_id) ON DELETE RESTRICT,
+				target_status VARCHAR(30),
+				reason_code VARCHAR(50),
+				outcome VARCHAR(10) NOT NULL DEFAULT 'PENDING',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT uq_custody_request_key UNIQUE (idempotency_key),
+				CONSTRAINT ck_custody_request_operation CHECK (operation IN
+					('RESOLVE', 'SUSPEND', 'REINSTATE', 'BEGIN_RECOVERY', 'COMPLETE_RECOVERY', 'CLOSE')),
+				CONSTRAINT ck_custody_request_target CHECK (target_status IS NULL OR target_status IN
+					('ACTIVE', 'SUSPENDED', 'RECOVERY_PENDING', 'CLOSED')),
+				CONSTRAINT ck_custody_request_outcome CHECK (outcome IN ('PENDING', 'DONE', 'REFUSED')),
+				CONSTRAINT ck_custody_request_shape CHECK ((operation = 'RESOLVE') = (target_status IS NULL))
+			);
+			CREATE INDEX ix_custody_request_wallet ON custody_request (wallet_id);
+		]]></sql>
+	</changeSet>
+
 </databaseChangeLog>

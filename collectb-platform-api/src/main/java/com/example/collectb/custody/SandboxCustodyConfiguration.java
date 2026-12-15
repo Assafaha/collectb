@@ -3,14 +3,21 @@ package com.example.collectb.custody;
 import java.time.Clock;
 import java.time.Duration;
 
+import javax.sql.DataSource;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.collectb.custody.provider.CustodyProvider;
 import com.example.collectb.custody.provider.SandboxCustodyProvider;
 import com.example.collectb.custody.provider.SandboxScenario;
+import com.example.collectb.custody.service.CustodyPort;
+import com.example.collectb.custody.service.CustodyService;
 
 /**
  * The sandbox custody provider (K-03, decision D-03), present only when {@code collectb.custody.provider=sandbox},
@@ -34,5 +41,11 @@ class SandboxCustodyConfiguration {
 	@Bean
 	CustodyProvider sandboxCustodyProvider(SandboxScenario scenario) {
 		return new SandboxCustodyProvider(Clock.systemUTC(), scenario);
+	}
+
+	/** The wallet service on the sandbox provider; with no provider configured there is no CustodyPort bean. */
+	@Bean
+	CustodyPort custodyService(CustodyProvider provider, DataSource dataSource, PlatformTransactionManager txManager) {
+		return new CustodyService(JdbcClient.create(dataSource), new TransactionTemplate(txManager), provider, "sandbox");
 	}
 }

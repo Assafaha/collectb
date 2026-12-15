@@ -14,8 +14,15 @@
 	<name>collectb-custody</name>
 	<description>
 		The Custody bounded context (decisions D-03 and D-05): custodial wallets and the CustodyPort that hides the
-		provider. Skeleton and port only (K-01): no tables, adapter or service yet (K-02 to K-04). Plain Java, no
-		dependency on sibling modules or on any provider library; no provider type may appear in the port.
+		provider. Port (K-01), provider seam and sandbox provider (K-03) and the wallet service (K-04, plain JDBC on its own
+		tables). No dependency on sibling modules or on any provider library; no provider type may appear in the port.
 	</description>
+
+	<dependencies>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-jdbc</artifactId>
+		</dependency>
+	</dependencies>
 
 </project>
