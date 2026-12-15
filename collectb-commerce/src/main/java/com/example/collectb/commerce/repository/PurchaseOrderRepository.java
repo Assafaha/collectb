@@ -24,6 +24,9 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
 
 	long countByBuyerCollectorIdAndStatusIn(UUID buyerCollectorId, Collection<OrderStatus> statuses);
 
+	long countByBuyerCollectorIdAndPackDefinitionIdAndStatusIn(UUID buyerCollectorId, UUID packDefinitionId,
+			Collection<OrderStatus> statuses);
+
 	long countByBuyerCollectorIdAndStatusInAndCreatedAtAfter(UUID buyerCollectorId, Collection<OrderStatus> statuses,
 			Instant since);
 

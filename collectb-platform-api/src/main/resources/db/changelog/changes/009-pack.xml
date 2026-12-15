@@ -24,6 +24,7 @@
 				currency VARCHAR(3) NOT NULL,
 				sale_starts_at TIMESTAMPTZ,
 				sale_ends_at TIMESTAMPTZ,
+				max_per_collector INTEGER CONSTRAINT ck_pack_definition_limit CHECK (max_per_collector > 0),
 				status VARCHAR(30) NOT NULL DEFAULT 'DRAFT',
 				created_by_user_id UUID NOT NULL CONSTRAINT fk_pack_definition_created_by REFERENCES platform_user (user_id) ON DELETE RESTRICT,
 				updated_by_user_id UUID NOT NULL CONSTRAINT fk_pack_definition_updated_by REFERENCES platform_user (user_id) ON DELETE RESTRICT,

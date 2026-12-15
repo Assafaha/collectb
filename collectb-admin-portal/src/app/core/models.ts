@@ -339,6 +339,8 @@ export interface PackSlot {
 }
 
 export interface Pack extends PackSummary {
+  /** How many one collector may buy; null is the platform default. */
+  maxPerCollector: number | null;
   brandId: string;
   collectionId: string;
   cardCount: number;
@@ -350,6 +352,7 @@ export interface Pack extends PackSummary {
 
 export interface PackRequest {
   name: string;
+  maxPerCollector: number | null;
   priceMinor: number;
   currency: string;
   saleStartsAt: string | null;

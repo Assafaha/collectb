@@ -19,6 +19,11 @@
         <input pInputText name="currency" [ngModel]="form.currency" (ngModelChange)="form.currency = $event.toUpperCase()"
           maxlength="3" required />
       </label>
+      <label>Limit per collector
+        <input pInputText type="number" min="1" max="10000" step="1" name="maxPerCollector"
+          [(ngModel)]="form.maxPerCollector" placeholder="Platform default" />
+        @if (limitError(); as message) { <small class="catalog-field-error">{{ message }}</small> }
+      </label>
       <label>Sale starts
         <input pInputText type="datetime-local" name="saleStartsAt" [(ngModel)]="form.saleStartsAt" />
       </label>

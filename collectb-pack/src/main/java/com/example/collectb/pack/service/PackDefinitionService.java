@@ -80,9 +80,11 @@ public class PackDefinitionService {
 	public PackView create(UUID brandId, PackContent content, Authentication authentication) {
 		brandPolicy.requireActiveBrand(brandId);
 		validator.validate(brandId, content);
-		PackDefinition pack = definitions.save(PackDefinition.draft(brandId, content.name(), content.priceMinor(),
-				content.currency(), content.saleStartsAt(), content.saleEndsAt(), content.collectionId(),
-				content.cardCount(), actor(authentication)));
+		PackDefinition draft = PackDefinition.draft(brandId, content.name(), content.priceMinor(), content.currency(),
+				content.saleStartsAt(), content.saleEndsAt(), content.collectionId(), content.cardCount(),
+				actor(authentication));
+		draft.limitPerCollector(content.maxPerCollector());
+		PackDefinition pack = definitions.save(draft);
 		saveSlots(pack, content);
 		log.info("Created pack packDefinitionId={} brandId={} createdBy={}", pack.getPackDefinitionId(), brandId,
 				pack.getCreatedByUserId());
@@ -100,6 +102,7 @@ public class PackDefinitionService {
 		validator.validate(brandId, content);
 		pack.revise(content.name(), content.priceMinor(), content.currency(), content.saleStartsAt(),
 				content.saleEndsAt(), content.collectionId(), content.cardCount(), actor(authentication));
+		pack.limitPerCollector(content.maxPerCollector());
 		definitions.flush();
 		// the database removes their odds with them
 		slots.deleteByPackDefinitionId(packId);

@@ -73,7 +73,7 @@ public class PackOfferabilityService {
 
 	/** What a checkout needs, read while the definition is locked. */
 	public record LockedOffer(Offerability offerability, UUID brandId, long priceMinor, String currency,
-			List<OfferSlot> slots, Map<UUID, List<UUID>> pools) {
+			List<OfferSlot> slots, Map<UUID, List<UUID>> pools, Integer maxPerCollector) {
 	}
 
 	/** In slot order. */
@@ -94,10 +94,10 @@ public class PackOfferabilityService {
 		PackDefinition pack = definitions.findById(packDefinitionId).orElse(null);
 		Check check = pack == null ? new Check(Offerability.NOT_PUBLISHED) : check(pack);
 		if (check.offerability() != Offerability.OFFERABLE) {
-			return new LockedOffer(check.offerability(), null, 0, null, List.of(), Map.of());
+			return new LockedOffer(check.offerability(), null, 0, null, List.of(), Map.of(), null);
 		}
 		return new LockedOffer(check.offerability(), pack.getBrandId(), pack.getPriceMinor(), pack.getCurrency(),
-				check.slots(), check.pools());
+				check.slots(), check.pools(), pack.getMaxPerCollector());
 	}
 
 	/** Whether the pack's set is still published and released, for the checks before payment is taken. */

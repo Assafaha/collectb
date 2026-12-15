@@ -12,7 +12,7 @@ public record PackResponse(UUID packDefinitionId, UUID brandId, String name, lon
 		List<Slot> slots,
 		UUID createdByUserId, UUID updatedByUserId, UUID approvedByUserId, Instant approvedAt, UUID publishedByUserId,
 		Instant publishedAt, UUID retiredByUserId, Instant retiredAt, String reviewComment, long version,
-		Instant createdAt, Instant updatedAt) {
+		Instant createdAt, Instant updatedAt, Integer maxPerCollector) {
 
 	public record Slot(UUID packSlotId, int slotOrder, int itemCount, List<PackView.OptionView> options) {
 	}
@@ -28,6 +28,7 @@ public record PackResponse(UUID packDefinitionId, UUID brandId, String name, lon
 						.toList(),
 				pack.getCreatedByUserId(), pack.getUpdatedByUserId(), pack.getApprovedByUserId(), pack.getApprovedAt(),
 				pack.getPublishedByUserId(), pack.getPublishedAt(), pack.getRetiredByUserId(), pack.getRetiredAt(),
-				pack.getReviewComment(), pack.getVersion(), pack.getCreatedAt(), pack.getUpdatedAt());
+				pack.getReviewComment(), pack.getVersion(), pack.getCreatedAt(), pack.getUpdatedAt(),
+				pack.getMaxPerCollector());
 	}
 }
