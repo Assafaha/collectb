@@ -27,7 +27,7 @@ interface SlotRow {
 })
 export class PackFormDialog {
   readonly store = inject(PackStore);
-  form = { name: '', price: '', currency: 'USD', saleStartsAt: '', saleEndsAt: '', collectionId: '', cardCount: 1 };
+  form = { name: '', price: '', currency: 'USD', saleStartsAt: '', saleEndsAt: '', collectionId: '', cardCount: 1, maxPerCollector: null as number | null };
   slots: SlotRow[] = [];
   submitted = false;
 
@@ -45,6 +45,7 @@ export class PackFormDialog {
           saleEndsAt: toLocalDateTime(item?.saleEndsAt ?? null),
           collectionId: item?.collectionId ?? '',
           cardCount: item?.cardCount ?? 1,
+          maxPerCollector: item?.maxPerCollector ?? null,
         };
         this.slots = item
           ? item.slots.map((s) => ({
@@ -120,6 +121,13 @@ export class PackFormDialog {
       : `The slots hold ${this.packSize()} cards, not ${this.form.cardCount}.`;
   }
 
+  limitError(): string | null {
+    const max = this.form.maxPerCollector;
+    return max === null || (Number.isInteger(max) && max >= 1 && max <= 10_000)
+      ? null
+      : 'The limit must be a whole number from 1 to 10000.';
+  }
+
   windowError(): string | null {
     const { saleStartsAt, saleEndsAt } = this.form;
     return saleStartsAt && saleEndsAt && new Date(saleEndsAt) <= new Date(saleStartsAt)
@@ -135,6 +143,7 @@ export class PackFormDialog {
       priceMinor === null ||
       priceMinor <= 0 ||
       this.windowError() ||
+      this.limitError() ||
       !this.form.collectionId ||
       this.cardsError() ||
       this.slots.length === 0 ||
@@ -154,6 +163,7 @@ export class PackFormDialog {
       saleEndsAt: toInstant(this.form.saleEndsAt),
       collectionId: this.form.collectionId,
       cardCount: this.form.cardCount,
+      maxPerCollector: this.form.maxPerCollector,
       slots,
     };
     this.store.save(this.store.form()?.item ?? null, request).subscribe({

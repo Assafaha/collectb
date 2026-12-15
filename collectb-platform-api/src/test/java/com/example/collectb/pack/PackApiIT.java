@@ -11,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.nullValue;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -120,6 +122,26 @@ class PackApiIT {
 		String pack = create();
 		mockMvc.perform(delete(pack).with(editor.http("pwd"))).andExpect(status().isNoContent());
 		mockMvc.perform(get(pack).with(editor.http("pwd"))).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void thePurchaseLimitIsSavedAndCleared() throws Exception {
+		String pack = create();
+		mockMvc.perform(get(pack).with(viewer.http("pwd"))).andExpect(jsonPath("$.maxPerCollector").value(nullValue()));
+		for (String bad : List.of("0", "-1", "1.5", "10001")) {
+			mockMvc.perform(json(put(pack), limited(bad, version(pack))).with(editor.http("pwd")))
+					.andExpect(status().isBadRequest());
+		}
+		mockMvc.perform(json(put(pack), limited("2", version(pack))).with(editor.http("pwd")))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.maxPerCollector").value(2));
+		mockMvc.perform(get(pack).with(viewer.http("pwd"))).andExpect(jsonPath("$.maxPerCollector").value(2));
+		// an update is the whole pack: leaving the limit out removes it
+		mockMvc.perform(json(put(pack), body.formatted(version(pack))).with(editor.http("pwd")))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.maxPerCollector").value(nullValue()));
+	}
+
+	private String limited(String max, long version) {
+		return body.formatted(version).replace("\"cardCount\":1,", "\"cardCount\":1,\"maxPerCollector\":" + max + ",");
 	}
 
 	@Test

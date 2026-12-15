@@ -35,6 +35,7 @@ const pack = (status: string, extra: Partial<Pack> = {}): Pack => ({
   status,
   collectionId: 'c1',
   cardCount: 1,
+  maxPerCollector: null,
   slots: [slot(1, option('r1', 'Common', 10_000, 2))],
   createdByUserId: 'author',
   updatedByUserId: 'author',

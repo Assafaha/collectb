@@ -55,6 +55,10 @@ public class PackDefinition {
 	@Column(name = "currency", nullable = false)
 	private String currency;
 
+	/** How many of this pack one collector may buy; null leaves the platform default. */
+	@Column(name = "max_per_collector")
+	private Integer maxPerCollector;
+
 	@Column(name = "sale_starts_at")
 	private Instant saleStartsAt;
 
@@ -160,6 +164,19 @@ public class PackDefinition {
 		drawsFrom(collectionId, cardCount);
 		updatedByUserId = Objects.requireNonNull(actorUserId, "actorUserId");
 		updatedAt = Instant.now();
+	}
+
+	/** Part of the reviewed content, so only while the pack can be edited. */
+	public void limitPerCollector(Integer max) {
+		requireStatus(PackDefinitionStatus.DRAFT, PackDefinitionStatus.CHANGES_REQUESTED);
+		if (max != null && (max < 1 || max > 10_000)) {
+			throw new IllegalArgumentException("maxPerCollector must be between 1 and 10000");
+		}
+		maxPerCollector = max;
+	}
+
+	public Integer getMaxPerCollector() {
+		return maxPerCollector;
 	}
 
 	public void submitForReview() {

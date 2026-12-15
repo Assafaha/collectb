@@ -1035,3 +1035,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - Added `PackInvariantIT`: a sealed pack's cards appear in no buyer, recipient, ledger, public or refund response; no pack repeats a template; an expired hold creates nothing and asks for no mint. The design document now maps each epic rule to its test.
 - Mint batch, failure and retry cannot be tested until PK-34 builds them.
+
+## 2026-12-15 - Purchase limits and a screening hook (PK-62)
+- Pack definitions get an optional `max_per_collector` (platform default 10 via `collectb.commerce.purchase.max-per-collector`); checkout counts the buyer's bought or being-bought orders for the pack under the per-buyer lock, so concurrent checkouts cannot exceed it (409). The admin pack form and details show and send it. Local databases need recreating (009 changed in place).
+- `PaymentScreeningPort` (optional bean) lets a provider's fraud result refuse a payment after authorization; refusal voids the authorization and fails the order. Rate limiting (429) already came with PK-50. The loop took the card's suggestion as the decision.
+- Verified: CollectorPurchaseApiIT (limit, release, default, three parallel checkouts, screening refusal), PackApiIT round trip, admin portal 88 tests and build.

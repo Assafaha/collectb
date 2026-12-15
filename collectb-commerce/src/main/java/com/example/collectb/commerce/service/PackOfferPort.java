@@ -13,8 +13,12 @@ public interface PackOfferPort {
 	record Slot(UUID packSlotId, int itemCount, List<Option> options) {
 	}
 
-	/** {@code pools}: the templates that can be drawn, by rarity. */
-	record Offer(UUID brandId, long priceMinor, String currency, List<Slot> slots, Map<UUID, List<UUID>> pools) {
+	/**
+	 * {@code pools}: the templates that can be drawn, by rarity. {@code maxPerCollector}: the pack's own purchase
+	 * limit, or null.
+	 */
+	record Offer(UUID brandId, long priceMinor, String currency, List<Slot> slots, Map<UUID, List<UUID>> pools,
+			Integer maxPerCollector) {
 	}
 
 	/**
