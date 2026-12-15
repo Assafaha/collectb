@@ -7,8 +7,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -16,7 +23,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,6 +35,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.example.collectb.PostgresTestcontainerConfiguration;
 import com.example.collectb.adc.service.EditionAllocationService;
 import com.example.collectb.commerce.mock.MockPaymentProvider;
+import com.example.collectb.commerce.service.PaymentScreeningPort;
 import com.example.collectb.commerce.service.PurchaseService;
 import com.example.collectb.commerce.service.RawProviderEvent;
 import com.example.collectb.pack.PackFixtures;
@@ -36,11 +46,28 @@ import com.example.collectb.pack.PackRecordForger;
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
 		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false" })
 @AutoConfigureMockMvc
-@Import(PostgresTestcontainerConfiguration.class)
+@Import({ PostgresTestcontainerConfiguration.class, CollectorPurchaseApiIT.Screening.class })
 class CollectorPurchaseApiIT {
 
 	private static final String ORDERS = "/api/v1/collectors/me/orders";
 	private static final String PACKS = "/api/v1/collectors/me/packs";
+	private static final String LIMIT_REACHED = "You have reached the purchase limit for this pack";
+	/** Stands in for the provider's fraud screening, which no adapter supplies yet. */
+	private static final AtomicBoolean SCREEN_REFUSES = new AtomicBoolean();
+	private static final AtomicBoolean SCREEN_BREAKS = new AtomicBoolean();
+
+	@TestConfiguration
+	static class Screening {
+		@Bean
+		PaymentScreeningPort screening() {
+			return (orderId, buyerCollectorId, attemptId) -> {
+				if (SCREEN_BREAKS.get()) {
+					throw new IllegalStateException("screening is down");
+				}
+				return !SCREEN_REFUSES.get();
+			};
+		}
+	}
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -66,6 +93,8 @@ class CollectorPurchaseApiIT {
 	@BeforeEach
 	void setUp() throws Exception {
 		provider.reset();
+		SCREEN_REFUSES.set(false);
+		SCREEN_BREAKS.set(false);
 		fixtures = new PackFixtures(jdbc, editions);
 		brandId = fixtures.brand();
 		UUID collectionId = fixtures.collection(brandId, "PUBLISHED");
@@ -242,6 +271,94 @@ class CollectorPurchaseApiIT {
 		as(bob, get(PACKS + "/opened")).andExpect(jsonPath("$.totalItems").value(0));
 		as(alice, get(PACKS)).andExpect(jsonPath("$.totalItems").value(0));
 		as(alice, get(PACKS + "/opened?size=0")).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void aCollectorBuysNoMoreThanThePacksLimit() throws Exception {
+		limit(1);
+		UUID first = orderId(checkout(alice, "key-1", definition).andExpect(status().isCreated()).andReturn()
+				.getResponse().getContentAsString());
+		assertThat(checkout(alice, "key-2", definition).andExpect(status().isConflict()).andReturn().getResponse()
+				.getContentAsString()).isEqualTo(LIMIT_REACHED);
+		// a repeat of the first request is not a second purchase
+		checkout(alice, "key-1", definition).andExpect(status().isOk());
+		// the limit is per collector
+		checkout(bob, "key-1", definition).andExpect(status().isCreated());
+
+		// a released order gives the allowance back
+		as(alice, post(ORDERS + "/" + first + "/cancel")).andExpect(status().isOk());
+		UUID second = orderId(checkout(alice, "key-3", definition).andExpect(status().isCreated()).andReturn()
+				.getResponse().getContentAsString());
+
+		// a bought pack counts for good
+		as(alice, post(ORDERS + "/" + second + "/pay"));
+		deliver();
+		as(alice, get(ORDERS + "/" + second)).andExpect(jsonPath("$.status").value("FULFILLED"));
+		checkout(alice, "key-4", definition).andExpect(status().isConflict());
+	}
+
+	@Test
+	void aPackWithoutItsOwnLimitHasThePlatforms() throws Exception {
+		for (int i = 0; i < 10; i++) {
+			UUID order = orderId(checkout(alice, "key-" + i, definition).andExpect(status().isCreated()).andReturn()
+					.getResponse().getContentAsString());
+			// as if bought, without using up the stock
+			as(alice, post(ORDERS + "/" + order + "/cancel")).andExpect(status().isOk());
+			jdbc.update("UPDATE purchase_order SET status = 'REFUND_PENDING' WHERE order_id = ?", order);
+		}
+
+		assertThat(checkout(alice, "key-over", definition).andExpect(status().isConflict()).andReturn()
+				.getResponse().getContentAsString()).isEqualTo(LIMIT_REACHED);
+	}
+
+	@Test
+	void theLimitHoldsWhenCheckoutsArriveTogether() throws Exception {
+		limit(1);
+		int requests = 3;
+		CountDownLatch start = new CountDownLatch(1);
+		try (ExecutorService pool = Executors.newFixedThreadPool(requests)) {
+			List<Future<Integer>> results = IntStream.range(0, requests).mapToObj(i -> pool.submit(() -> {
+				start.await();
+				return checkout(alice, "together-" + i, definition).andReturn().getResponse().getStatus();
+			})).toList();
+			start.countDown();
+
+			List<Integer> statuses = new ArrayList<>();
+			for (Future<Integer> result : results) {
+				statuses.add(result.get(60, TimeUnit.SECONDS));
+			}
+			assertThat(statuses).containsExactlyInAnyOrder(201, 409, 409);
+		}
+		assertThat(orderCount()).isOne();
+	}
+
+	@Test
+	void aPaymentThatScreeningRefusesTakesNoMoney() throws Exception {
+		UUID orderId = orderId(checkout(alice, "key-1", definition).andReturn().getResponse().getContentAsString());
+		SCREEN_REFUSES.set(true);
+
+		as(alice, post(ORDERS + "/" + orderId + "/pay"));
+		deliver();
+
+		as(alice, get(ORDERS + "/" + orderId)).andExpect(jsonPath("$.status").value("FAILED"))
+				.andExpect(jsonPath("$.packId").doesNotExist());
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM settlement_record WHERE transaction_id IN "
+				+ "(SELECT transaction_id FROM purchase_order WHERE order_id = ?)", Integer.class, orderId)).isZero();
+	}
+
+	@Test
+	void aScreeningThatCannotAnswerIsNoPass() throws Exception {
+		UUID orderId = orderId(checkout(alice, "key-1", definition).andReturn().getResponse().getContentAsString());
+		SCREEN_BREAKS.set(true);
+
+		as(alice, post(ORDERS + "/" + orderId + "/pay"));
+		deliver();
+
+		as(alice, get(ORDERS + "/" + orderId)).andExpect(jsonPath("$.status").value("FAILED"));
+	}
+
+	private void limit(int max) {
+		jdbc.update("UPDATE pack_definition SET max_per_collector = ? WHERE pack_definition_id = ?", max, definition);
 	}
 
 	private void deliver() {

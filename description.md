@@ -1040,3 +1040,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The collector profile gets `birth_date`, `age_confirmed_at`, `country` and `region` (003-collector edited in place; recreate local databases). `PUT /api/v1/collectors/me/profile` sets them for the caller only: the birth date once (a different one is 409), the place while the account is ACTIVE. Admin reads omit the birth date. Self-declared, not verified. The loop chose this design for PK-63.
 - The collector portal profile page has a form for them.
 - Verified: CollectorDetailsIT, portal tests, lint and build.
+## 2026-12-15 - Purchase limits and a screening hook (PK-62)
+- Pack definitions get an optional `max_per_collector` (platform default 10 via `collectb.commerce.purchase.max-per-collector`); checkout counts the buyer's bought or being-bought orders for the pack under the per-buyer lock, so concurrent checkouts cannot exceed it (409). The admin pack form and details show and send it. Local databases need recreating (009 changed in place).
+- `PaymentScreeningPort` (optional bean) lets a provider's fraud result refuse a payment after authorization; refusal voids the authorization and fails the order. Rate limiting (429) already came with PK-50. The loop took the card's suggestion as the decision.
+- Verified: CollectorPurchaseApiIT (limit, release, default, three parallel checkouts, screening refusal), PackApiIT round trip, admin portal 88 tests and build.

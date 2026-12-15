@@ -73,11 +73,13 @@ public class PurchaseService {
 	private final OutboxWriter outbox;
 	private final TransactionTemplate tx;
 	private final PayoutLedgerService payouts;
+	private final ObjectProvider<PaymentScreeningPort> screening;
 
 	public PurchaseService(PurchaseOrderRepository orders, PaymentAttemptRepository attempts,
 			CommerceTransactionRepository transactions, CheckoutHoldService holds, PaymentLedgerService ledger,
 			PaymentEventService events, ObjectProvider<PaymentPort> paymentPort, PackInventoryPort inventory,
-			CheckoutRecheckPort recheck, OutboxWriter outbox, TransactionTemplate tx, PayoutLedgerService payouts) {
+			CheckoutRecheckPort recheck, OutboxWriter outbox, TransactionTemplate tx, PayoutLedgerService payouts,
+			ObjectProvider<PaymentScreeningPort> screening) {
 		this.orders = orders;
 		this.attempts = attempts;
 		this.transactions = transactions;
@@ -90,6 +92,7 @@ public class PurchaseService {
 		this.outbox = outbox;
 		this.tx = tx;
 		this.payouts = payouts;
+		this.screening = screening;
 	}
 
 	/**
@@ -423,8 +426,24 @@ public class PurchaseService {
 			return Capture.EXPIRED;
 		}
 		requireStillSellable(order);
+		PaymentScreeningPort screen = screening.getIfAvailable();
+		if (screen != null && !screens(screen, order)) {
+			log.warn("Payment refused by screening orderId={}", orderId);
+			throw new PurchaseNotAllowedException(orderId);
+		}
 		order.captureRequested();
 		return Capture.GO;
+	}
+
+	/** A screening that cannot answer is no pass: the payment is refused. */
+	private boolean screens(PaymentScreeningPort screen, PurchaseOrder order) {
+		try {
+			return screen.allows(order.getOrderId(), order.getBuyerCollectorId(), attemptOf(order).getAttemptId());
+		}
+		catch (RuntimeException ex) {
+			log.warn("Payment screening failed, refusing orderId={}", order.getOrderId(), ex);
+			return false;
+		}
 	}
 
 	private void requireStillSellable(PurchaseOrder order) {

@@ -33,6 +33,7 @@ import com.example.collectb.commerce.service.PackNotOfferableException;
 import com.example.collectb.commerce.service.PackSoldOutException;
 import com.example.collectb.commerce.service.PaymentPort;
 import com.example.collectb.commerce.service.PurchaseCheckUnavailableException;
+import com.example.collectb.commerce.service.PurchaseLimitExceededException;
 import com.example.collectb.commerce.service.PurchaseNotAllowedException;
 import com.example.collectb.commerce.service.PurchaseService;
 import com.example.collectb.pack.service.PackNameQueryService;
@@ -160,6 +161,11 @@ public class CollectorPurchaseController {
 	@ExceptionHandler(HoldLimitExceededException.class)
 	ResponseEntity<String> tooManyHolds() {
 		return error(HttpStatus.CONFLICT, "Too many packs are held. Pay or cancel one first.");
+	}
+
+	@ExceptionHandler(PurchaseLimitExceededException.class)
+	ResponseEntity<String> purchaseLimit() {
+		return error(HttpStatus.CONFLICT, "You have reached the purchase limit for this pack");
 	}
 
 	@ExceptionHandler(HoldRateLimitExceededException.class)
