@@ -4,12 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import static org.mockito.Mockito.mock;
+
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import com.example.collectb.custody.provider.CustodyProvider;
 import com.example.collectb.custody.provider.SandboxScenario;
+import com.example.collectb.custody.service.CustodyPort;
 
 /** K-03, AC2: the sandbox provider cannot run in production, and exists only when asked for. */
 class SandboxCustodyProviderGuardTest {
@@ -45,12 +51,16 @@ class SandboxCustodyProviderGuardTest {
 
 	@Test
 	void theProviderBeanExistsOnlyWhenSandboxIsSelected() {
-		ApplicationContextRunner runner = new ApplicationContextRunner().withUserConfiguration(SandboxCustodyConfiguration.class);
-		runner.run(context -> assertThat(context).doesNotHaveBean(CustodyProvider.class));
+		ApplicationContextRunner runner = new ApplicationContextRunner()
+				.withBean(DataSource.class, () -> mock(DataSource.class))
+				.withBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class))
+				.withUserConfiguration(SandboxCustodyConfiguration.class);
+		runner.run(context -> { assertThat(context).doesNotHaveBean(CustodyProvider.class); assertThat(context).doesNotHaveBean(CustodyPort.class); });
 		runner.withPropertyValues("collectb.custody.provider=sandbox", "collectb.custody.sandbox.confirm-after=PT5S",
 				"collectb.custody.sandbox.fail-next=1").run(context -> {
 					assertThat(context).hasSingleBean(CustodyProvider.class);
 					assertThat(context).hasSingleBean(SandboxScenario.class);
+					assertThat(context).hasSingleBean(CustodyPort.class);
 				});
 	}
 }
