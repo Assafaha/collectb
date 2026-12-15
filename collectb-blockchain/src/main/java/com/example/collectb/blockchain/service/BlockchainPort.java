@@ -1,0 +1,78 @@
+package com.example.collectb.blockchain.service;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import com.example.collectb.blockchain.model.ChainEventPage;
+import com.example.collectb.blockchain.model.MintBatch;
+import com.example.collectb.blockchain.model.MintBatchView;
+import com.example.collectb.blockchain.model.MintView;
+import com.example.collectb.blockchain.model.ProofHash;
+import com.example.collectb.blockchain.model.WalletAddress;
+
+/**
+ * What the platform needs from the chain, whatever the adapter is (D-03: sandbox adapters first, Polygon Amoy before a
+ * public launch). Only platform types appear here: no chain-library, provider or key type crosses this port, in either
+ * direction. The chain proves; it never holds the collectible (D-04: only the issuance hash and the initial passport
+ * version hash go on-chain, never personal data).
+ *
+ * <p><b>Idempotency.</b> Every call that changes something takes a key, stable per intent (the issuance request id,
+ * the pack id). One key namespace covers {@code submitMint} and {@code submitMintBatch}. The same key with the same
+ * content returns the same result and submits nothing more; the same key with different content is an
+ * {@link IdempotencyConflictException}. In addition there is at most one live mint per ADC: while an ADC's latest
+ * mint is not FAILED, a submit for that ADC under another key returns that mint and submits nothing; after FAILED a
+ * new key starts a new attempt and {@link #findMint} returns the latest attempt. (The ADC's own FAILED-to-SUBMITTED
+ * retry maps to such a new attempt.)
+ *
+ * <p><b>Outcomes.</b> Submission is only an intent: a mint is {@code SUBMITTED} until the chain confirms it, and the
+ * caller treats it as minted only when its state is {@code CONFIRMED}, which means at least N confirmations (a
+ * configuration property, D-03; the views carry it). Callers poll the find methods or read {@link #observedEvents};
+ * they never wait inside a database transaction. A well-formed request the chain side then fails shows up as a view
+ * in state FAILED with a {@code MintFailure}. A call that cannot be accepted at all throws: a
+ * {@link BlockchainUnavailableException} may be retried with the same key, any other {@link BlockchainException} is
+ * definitive.
+ *
+ * <p><b>Order and signing.</b> The caller owns ordering across calls (for example, transfer only after the mint is
+ * CONFIRMED). Minting and, later, platform-initiated transfers are signed by the chain side with the platform's
+ * operator account; no custody call and no key crosses this port, and the wallet address is the public one the caller
+ * got from custody for an ACTIVE wallet.
+ *
+ * <p>Not here yet, and addable without changing what exists: transfers and burns (they will generalize the mint views
+ * into operation views), the sealed-pack reveal, registry checkpoints (B-09).
+ */
+public interface BlockchainPort {
+
+	/**
+	 * Submits the mint of one token to {@code wallet}.
+	 *
+	 * @throws IdempotencyConflictException when the key was used with other content
+	 * @throws BlockchainUnavailableException when the outcome is unknown; retry with the same key
+	 */
+	MintView submitMint(UUID adcId, WalletAddress wallet, ProofHash issuanceHash, ProofHash passportHash,
+			String idempotencyKey);
+
+	/**
+	 * Submits all tokens of a pack as one logical batch (PK-01/PK-03), retried as a whole under the same key. At most
+	 * 500 items. The result is in the order of the batch; see {@link MintBatchView} for mixed outcomes.
+	 */
+	MintBatchView submitMintBatch(MintBatch batch, String idempotencyKey);
+
+	/** The latest mint attempt of an ADC, empty when none was submitted. */
+	Optional<MintView> findMint(UUID adcId);
+
+	/** A batch by its key, so a caller that crashed after submitting can find it again. Empty when unknown. */
+	Optional<MintBatchView> findMintBatch(String idempotencyKey);
+
+	/**
+	 * Events seen on-chain, in the order they are delivered after {@code cursor} (the empty string starts at the
+	 * beginning; otherwise pass the previous page's {@code nextCursor}, which on an empty page equals the cursor that
+	 * was passed). Independent of any submit call, so reconciliation can compare the chain with the platform's records.
+	 * Delivery order is not chain order: an event may be delivered again later, for example as REVERTED after a
+	 * reorganisation, or out of order; the identity of an event is its transaction hash and log index, and consumers
+	 * must treat a repeat as the same event. A cursor stays valid across restarts of the adapter.
+	 *
+	 * @param limit between 1 and 500
+	 * @throws IllegalArgumentException when the limit is out of range
+	 */
+	ChainEventPage observedEvents(String cursor, int limit);
+}
