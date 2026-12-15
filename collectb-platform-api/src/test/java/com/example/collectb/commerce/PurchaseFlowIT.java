@@ -104,7 +104,7 @@ class PurchaseFlowIT {
 		UUID collectionId = fixtures.collection(brandId, "PUBLISHED");
 		terms();
 		buyer = UUID.randomUUID();
-		jdbc.update("INSERT INTO collector (collector_id, user_id, display_name) VALUES (?, ?, 'Buyer')", buyer,
+		jdbc.update("INSERT INTO collector (collector_id, user_id, display_name, birth_date, age_confirmed_at, country, region) VALUES (?, ?, 'Buyer', DATE '1990-01-01', now(), 'US', 'NY')", buyer,
 				fixtures.user());
 		templates = IntStream.range(0, CARDS)
 				.mapToObj(i -> fixtures.template(collectionId, "PUBLISHED", 5)).toList();

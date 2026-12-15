@@ -85,7 +85,7 @@ class CheckoutHoldIT {
 
 	private UUID buyer() {
 		UUID id = UUID.randomUUID();
-		jdbc.update("INSERT INTO collector (collector_id, user_id, display_name) VALUES (?, ?, 'Buyer')", id,
+		jdbc.update("INSERT INTO collector (collector_id, user_id, display_name, birth_date, age_confirmed_at, country, region) VALUES (?, ?, 'Buyer', DATE '1990-01-01', now(), 'US', 'NY')", id,
 				fixtures.user());
 		collectors.add(id);
 		return id;

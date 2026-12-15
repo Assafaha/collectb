@@ -50,6 +50,7 @@ export function BuyButton({ packDefinitionId, name }: { packDefinitionId: string
         {busy ? "Holding…" : "Buy"}
       </button>
       {error && <p role="alert">{error}</p>}
+      {/your profile/.test(error) && <a href="/profile">Open your profile</a>}
     </>
   );
 }

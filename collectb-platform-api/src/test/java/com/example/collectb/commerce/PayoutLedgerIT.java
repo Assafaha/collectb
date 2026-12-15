@@ -87,7 +87,7 @@ class PayoutLedgerIT {
 		definition = fixtures.pack(brandId, collectionId, "PUBLISHED", null, null,
 				new Slot(2, templates.get(0), templates.get(1)), new Slot(1, templates.get(2)));
 		buyer = UUID.randomUUID();
-		jdbc.update("INSERT INTO collector (collector_id, user_id, display_name) VALUES (?, ?, 'Buyer')", buyer,
+		jdbc.update("INSERT INTO collector (collector_id, user_id, display_name, birth_date, age_confirmed_at, country, region) VALUES (?, ?, 'Buyer', DATE '1990-01-01', now(), 'US', 'NY')", buyer,
 				fixtures.user());
 		admin = login("admin@example.com", "abc123");
 	}

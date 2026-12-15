@@ -112,6 +112,8 @@ class CollectorPurchaseApiIT {
 
 	@AfterEach
 	void cleanUp() {
+		jdbc.update("DELETE FROM purchase_block_rule");
+		jdbc.update("DELETE FROM checkout_refusal WHERE collector_id IN (?, ?)", alice.collectorId(), bob.collectorId());
 		String packs = "(SELECT pack_id FROM pack WHERE brand_id = '" + brandId + "')";
 		String adcs = "(SELECT adc_id FROM adc WHERE brand_id = '" + brandId + "')";
 		String sales = "(SELECT transaction_id FROM transaction WHERE brand_id = '" + brandId + "')";
@@ -357,6 +359,144 @@ class CollectorPurchaseApiIT {
 		as(alice, get(ORDERS + "/" + orderId)).andExpect(jsonPath("$.status").value("FAILED"));
 	}
 
+	// PK-63: age and place
+
+	@Test
+	void aBuyerWhoHasNotConfirmedTheirAgeOrPlaceCannotStartCheckout() throws Exception {
+		jdbc.update("UPDATE collector SET birth_date = NULL, age_confirmed_at = NULL WHERE collector_id = ?",
+				alice.collectorId());
+		assertThat(checkout(alice, "key-1", definition).andExpect(status().isForbidden()).andReturn().getResponse()
+				.getContentAsString()).isEqualTo("Confirm your birth date in your profile to buy packs");
+
+		jdbc.update("UPDATE collector SET country = NULL, region = NULL WHERE collector_id = ?", bob.collectorId());
+		assertThat(checkout(bob, "key-1", definition).andExpect(status().isForbidden()).andReturn().getResponse()
+				.getContentAsString()).isEqualTo("Add your country in your profile to buy packs");
+
+		assertThat(orderCount()).isZero();
+		assertThat(refusals(alice)).containsExactly("AGE_UNCONFIRMED");
+		assertThat(refusals(bob)).containsExactly("LOCATION_UNKNOWN");
+	}
+
+	@Test
+	void aMinorCannotStartCheckoutAndTheRefusalIsRecorded() throws Exception {
+		jdbc.update("UPDATE collector SET birth_date = current_date - interval '17 years' WHERE collector_id = ?",
+				alice.collectorId());
+		assertThat(checkout(alice, "key-1", definition).andExpect(status().isForbidden()).andReturn().getResponse()
+				.getContentAsString()).isEqualTo("Packs are sold only to adults");
+		// the day they turn 18
+		jdbc.update("UPDATE collector SET birth_date = current_date - interval '18 years' WHERE collector_id = ?",
+				alice.collectorId());
+		checkout(alice, "key-2", definition).andExpect(status().isCreated());
+
+		assertThat(refusals(alice)).containsExactly("UNDERAGE");
+		assertThat(jdbc.queryForObject("SELECT country || region FROM checkout_refusal WHERE collector_id = ?",
+				String.class, alice.collectorId())).isEqualTo("USNY");
+	}
+
+	@Test
+	void aBlockedStateOrCountryCannotStartCheckoutAndNoHoldIsMade() throws Exception {
+		String admin = adminToken();
+		String nyRule = block(admin, "US", "NY").andExpect(status().isCreated())
+				.andExpect(jsonPath("$.region").value("NY")).andReturn().getResponse().getContentAsString();
+		jdbc.update("UPDATE collector SET region = 'TX' WHERE collector_id = ?", bob.collectorId());
+
+		assertThat(checkout(alice, "key-1", definition).andExpect(status().isForbidden()).andReturn().getResponse()
+				.getContentAsString()).isEqualTo("Packs are not available where you are");
+		assertThat(orderCount()).isZero();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM pack WHERE brand_id = ?", Integer.class, brandId))
+				.isZero();
+		checkout(bob, "key-1", definition).andExpect(status().isCreated());
+
+		// a whole country
+		jdbc.update("UPDATE collector SET country = 'CA', region = NULL WHERE collector_id = ?", bob.collectorId());
+		block(admin, "CA", null).andExpect(status().isCreated());
+		checkout(bob, "key-2", definition).andExpect(status().isForbidden());
+		assertThat(refusals(alice)).containsExactly("LOCATION_BLOCKED");
+
+		// lifting the state block lets the buyer in, and the rule stays on record
+		UUID ruleId = UUID.fromString(nyRule.split("\"ruleId\":\"")[1].split("\"")[0]);
+		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.delete("/api/v1/admin/purchase-restrictions/blocked/" + ruleId)
+				.header("Authorization", "Bearer " + admin)).andExpect(status().isNoContent());
+		checkout(alice, "key-2", definition).andExpect(status().isCreated());
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM purchase_block_rule WHERE rule_id = ? AND removed_at "
+				+ "IS NOT NULL AND removed_by_user_id IS NOT NULL", Integer.class, ruleId)).isOne();
+		// it is gone for good, and the same place can be blocked again
+		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.delete("/api/v1/admin/purchase-restrictions/blocked/" + ruleId)
+				.header("Authorization", "Bearer " + admin)).andExpect(status().isNotFound());
+		block(admin, "US", "NY").andExpect(status().isCreated());
+		// a state rule does not block the same code in another country, or the whole US
+		jdbc.update("UPDATE collector SET country = 'MX', region = NULL WHERE collector_id = ?", alice.collectorId());
+		block(admin, "US", "ON").andExpect(status().isCreated());
+		checkout(alice, "key-3", definition).andExpect(status().isCreated());
+		jdbc.update("UPDATE collector SET country = 'US', region = 'TX' WHERE collector_id = ?", alice.collectorId());
+		checkout(alice, "key-4", definition).andExpect(status().isCreated());
+	}
+
+	@Test
+	void aPlaceBlockedAfterTheHoldStopsThePayment() throws Exception {
+		UUID orderId = orderId(checkout(alice, "key-1", definition).andExpect(status().isCreated()).andReturn()
+				.getResponse().getContentAsString());
+		block(adminToken(), "US", "NY").andExpect(status().isCreated());
+
+		as(alice, post(ORDERS + "/" + orderId + "/pay")).andExpect(status().isConflict());
+		as(alice, get(ORDERS + "/" + orderId)).andExpect(jsonPath("$.status").value("HELD"));
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM payment_attempt WHERE transaction_id IN "
+				+ "(SELECT transaction_id FROM purchase_order WHERE order_id = ?)", Integer.class, orderId)).isZero();
+	}
+
+	@Test
+	void onlyAPlatformAdminReadsOrEditsTheBlockList() throws Exception {
+		String brandAdmin = login("Satoshi@example.com");
+		String admin = adminToken();
+		for (String token : new String[] { alice.token(), brandAdmin }) {
+			mockMvc.perform(get("/api/v1/admin/purchase-restrictions").header("Authorization", "Bearer " + token))
+					.andExpect(status().isForbidden());
+			block(token, "US", "NY").andExpect(status().isForbidden());
+			mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+					.delete("/api/v1/admin/purchase-restrictions/blocked/" + UUID.randomUUID())
+					.header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+		}
+		mockMvc.perform(get("/api/v1/admin/purchase-restrictions")).andExpect(status().is4xxClientError());
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM purchase_block_rule", Integer.class)).isZero();
+
+		mockMvc.perform(get("/api/v1/admin/purchase-restrictions").header("Authorization", "Bearer " + admin))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.minimumAge").value(18))
+				.andExpect(jsonPath("$.blocked").isEmpty());
+		// bad input, and blocking twice is one rule
+		block(admin, "ZZ", null).andExpect(status().isBadRequest());
+		block(admin, "CA", "ON").andExpect(status().isBadRequest());
+		block(admin, "US", "N1").andExpect(status().isBadRequest());
+		block(admin, "US", "NY").andExpect(status().isCreated());
+		block(admin, "us", "ny").andExpect(status().isCreated());
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM purchase_block_rule WHERE removed_at IS NULL",
+				Integer.class)).isOne();
+	}
+
+	private ResultActions block(String token, String country, String region) throws Exception {
+		return mockMvc.perform(post("/api/v1/admin/purchase-restrictions/blocked")
+				.header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"country\":\"" + country + "\",\"region\":" + (region == null ? "null" : "\"" + region + "\"")
+						+ "}"));
+	}
+
+	private String adminToken() throws Exception {
+		return login("admin@example.com");
+	}
+
+	private String login(String email) throws Exception {
+		String response = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\": \"" + email + "\", \"password\": \"abc123\"}")).andReturn()
+				.getResponse().getContentAsString();
+		return response.split("\"accessToken\":\"")[1].split("\"")[0];
+	}
+
+	private List<String> refusals(Collector collector) {
+		return jdbc.queryForList("SELECT reason FROM checkout_refusal WHERE collector_id = ? ORDER BY created_at",
+				String.class, collector.collectorId());
+	}
+
 	private void limit(int max) {
 		jdbc.update("UPDATE pack_definition SET max_per_collector = ? WHERE pack_definition_id = ?", max, definition);
 	}
@@ -400,6 +540,7 @@ class CollectorPurchaseApiIT {
 		UUID collectorId = jdbc.queryForObject(
 				"SELECT c.collector_id FROM collector c JOIN platform_user u ON u.user_id = c.user_id WHERE u.email = ?",
 				UUID.class, email);
+		jdbc.update("UPDATE collector SET birth_date = DATE '1990-01-01', age_confirmed_at = now(), country = 'US', region = 'NY' WHERE collector_id = ?", collectorId);
 		return new Collector(response.split("\"accessToken\":\"")[1].split("\"")[0], collectorId);
 	}
 }
