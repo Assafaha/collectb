@@ -32,6 +32,11 @@
 				<constraints nullable="false"/>
 			</column>
 			<column name="suspension_source" type="VARCHAR(20)"/>
+			<!-- R-17: what a collector says about themselves; the age and place checks of PK-63 read these -->
+			<column name="birth_date" type="DATE"/>
+			<column name="age_confirmed_at" type="TIMESTAMPTZ"/>
+			<column name="country" type="VARCHAR(2)"/>
+			<column name="region" type="VARCHAR(2)"/>
 			<column name="preferences" type="JSONB"/>
 			<column name="created_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
 				<constraints nullable="false"/>
@@ -64,6 +69,11 @@
 				CHECK (kyc_status IN ('NOT_STARTED', 'PENDING', 'VERIFIED', 'REJECTED'));
 			ALTER TABLE collector ADD CONSTRAINT ck_collector_onboarding_status
 				CHECK (onboarding_status IN ('NOT_STARTED', 'IN_PROGRESS', 'COMPLETED'));
+			ALTER TABLE collector ADD CONSTRAINT ck_collector_country CHECK (country IS NULL OR country ~ '^[A-Z]{2}$');
+			ALTER TABLE collector ADD CONSTRAINT ck_collector_region
+				CHECK (region IS NULL OR (country = 'US' AND region ~ '^[A-Z]{2}$'));
+			ALTER TABLE collector ADD CONSTRAINT ck_collector_birth_date_confirmed
+				CHECK ((birth_date IS NULL) = (age_confirmed_at IS NULL));
 			ALTER TABLE collector ADD CONSTRAINT ck_collector_suspension_source
 				CHECK (suspension_source IS NULL OR suspension_source IN ('IDENTITY', 'ADMIN'));
 		</sql>
