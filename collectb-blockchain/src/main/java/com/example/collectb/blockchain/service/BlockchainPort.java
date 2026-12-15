@@ -37,6 +37,8 @@ import com.example.collectb.blockchain.model.WalletAddress;
  * operator account; no custody call and no key crosses this port, and the wallet address is the public one the caller
  * got from custody for an ACTIVE wallet.
  *
+ * <p><b>Trust and use.</b> The service behind this port trusts its caller: the caller decides which ADC may be minted, to which wallet (an ACTIVE custody wallet of the right owner) and with which hashes, and derives idempotency keys on the server, never from client input. The key namespace is global, so anyone holding a key can read its batch, and a single submit for an ADC that already has a live mint under another key returns that mint without checking that its wallet and hashes are the ones asked for (the view carries neither). A batch containing such an ADC is refused with a {@link MintInFlightException}. Never call the port inside a database transaction: the intent must be durable before the chain is called.
+ *
  * <p>Not here yet, and addable without changing what exists: transfers and burns (they will generalize the mint views
  * into operation views), the sealed-pack reveal, registry checkpoints (B-09).
  */

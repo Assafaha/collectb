@@ -14,8 +14,15 @@
 	<name>collectb-blockchain</name>
 	<description>
 		The Blockchain bounded context (decisions D-03 and D-04): the BlockchainPort that hides the chain and its provider.
-		Plain Java for now (B-01); tables, the sandbox adapter and reconciliation follow in B-02 to B-05. No dependency on
+		The port (B-01), the chain seam and sandbox chain (B-03) and the mint service (B-04, plain JDBC on its own tables from B-02); reconciliation follows in B-05. No dependency on
 		sibling modules or on any chain library; no provider type may appear in the port.
 	</description>
+
+	<dependencies>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-jdbc</artifactId>
+		</dependency>
+	</dependencies>
 
 </project>
