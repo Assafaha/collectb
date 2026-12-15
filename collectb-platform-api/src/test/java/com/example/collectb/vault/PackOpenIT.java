@@ -42,7 +42,7 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-32: a sealed pack shows nothing of its contents, and only its holder can open it, once. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false" })
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
 class PackOpenIT {
@@ -63,6 +63,16 @@ class PackOpenIT {
 	private PurchaseService purchases;
 	@Autowired
 	private MockPaymentProvider provider;
+	@Autowired
+	private com.example.collectb.adc.service.PackMintService mints;
+	@Autowired
+	private com.example.collectb.custody.service.CustodyPort custody;
+	@Autowired
+	private com.example.collectb.blockchain.service.BlockchainPort blockchain;
+	@Autowired
+	private com.example.collectb.blockchain.provider.ChainProvider chain;
+	@Autowired
+	private com.example.collectb.blockchain.provider.SandboxChainScenario scenario;
 
 	private record Collector(String token, UUID collectorId) {
 	}
@@ -107,6 +117,12 @@ class PackOpenIT {
 		String adcs = "(SELECT adc_id FROM adc WHERE brand_id = '" + brandId + "')";
 		String sales = "(SELECT transaction_id FROM transaction WHERE brand_id = '" + brandId + "')";
 		jdbc.update("DELETE FROM outbox_event WHERE aggregate_id IN " + packs);
+		jdbc.update("DELETE FROM blockchain_token WHERE adc_id IN " + adcs);
+		jdbc.update("DELETE FROM blockchain_mint_request WHERE request_key LIKE 'pack-mint:%' AND NOT EXISTS "
+				+ "(SELECT 1 FROM blockchain_token t WHERE t.request_key = blockchain_mint_request.request_key)");
+		jdbc.update("DELETE FROM pack_mint_item WHERE pack_id IN " + packs);
+		jdbc.update("DELETE FROM pack_mint WHERE pack_id IN " + packs);
+		jdbc.update("DELETE FROM registry_entry WHERE adc_id IN " + adcs);
 		PackRecordForger.run(jdbc, "DELETE FROM pack_adc WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id IN " + adcs);
 		templates.forEach(t -> jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", t));
@@ -260,6 +276,152 @@ class PackOpenIT {
 
 		assertThat(packStatus()).isEqualTo("SEALED");
 		assertThat(openedEvents()).isZero();
+	}
+
+	private com.example.collectb.packmint.PackMintOrchestrator orchestrator() {
+		return new com.example.collectb.packmint.PackMintOrchestrator(mints, custody, blockchain);
+	}
+
+	private com.example.collectb.blockchain.provider.SandboxChainProvider sandbox() {
+		return (com.example.collectb.blockchain.provider.SandboxChainProvider) chain;
+	}
+
+	private int issuedCards() {
+		return jdbc.queryForObject("SELECT count(*) FROM adc WHERE brand_id = ? AND issuance_status = 'ISSUED' "
+				+ "AND mint_status = 'CONFIRMED'", Integer.class, brandId);
+	}
+
+	private String mintStatus(int attempt) {
+		return jdbc.queryForObject("SELECT mint_status FROM pack_mint WHERE pack_id = ? AND attempt = ?", String.class,
+				order.packId(), attempt);
+	}
+
+	/** Runs the pack mint until nothing changes any more, mining blocks in between. */
+	private void mintToTheEnd() {
+		var run = orchestrator();
+		for (int i = 0; i < 12; i++) {
+			run.runOnce();
+			sandbox().mine(1);
+		}
+	}
+
+	@Test
+	void aBoughtPackIsMintedAsOneBatchAndThenOpens() throws Exception {
+		scenario.reset();
+		mints.request(order.packId());
+		mintToTheEnd();
+		assertThat(issuedCards()).isEqualTo(CARDS);
+		assertThat(mintStatus(1)).isEqualTo("CONFIRMED");
+		assertThat(jdbc.queryForObject("SELECT count(DISTINCT request_key) FROM blockchain_token t JOIN adc a ON a.adc_id = t.adc_id "
+				+ "WHERE a.brand_id = ?", Integer.class, brandId)).as("one batch for the pack").isEqualTo(1);
+		assertThat(jdbc.queryForObject("SELECT count(DISTINCT authenticity_hash) FROM registry_entry r JOIN adc a "
+				+ "ON a.adc_id = r.adc_id WHERE a.brand_id = ?", Integer.class, brandId)).isEqualTo(CARDS);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_event WHERE aggregate_id = ? AND payload::text ~ '[0-9a-f]{64}'",
+				Integer.class, order.packId())).as("no hash or salt in events").isZero();
+		open(alice, order.packId()).andExpect(status().isOk());
+	}
+
+	@Test
+	void aRepeatedRequestStartsOneAttempt() {
+		mints.request(order.packId());
+		mints.request(order.packId());
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM pack_mint WHERE pack_id = ?", Integer.class, order.packId()))
+				.isEqualTo(1);
+	}
+
+	@Test
+	void aCrashAfterTheChainAcceptedLeavesAPendingBatchThatTheNextRunFinishes() throws Exception {
+		scenario.reset();
+		scenario.failAfterSubmitNext(1);
+		mints.request(order.packId());
+		orchestrator().runOnce();
+		assertThat(mintStatus(1)).as("stored, not yet known to be accepted").isEqualTo("SUBMITTING");
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM adc WHERE brand_id = ? AND mint_status = 'SUBMITTED'",
+				Integer.class, brandId)).isEqualTo(CARDS);
+		assertThat(blockchain.findMintBatch("pack-mint:" + order.packId())).isPresent();
+		mintToTheEnd();
+		assertThat(issuedCards()).isEqualTo(CARDS);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM blockchain_token t JOIN adc a ON a.adc_id = t.adc_id "
+				+ "WHERE a.brand_id = ?", Integer.class, brandId)).as("no duplicate tokens").isEqualTo(CARDS);
+	}
+
+	@Test
+	void aBatchThatFailedOnTheChainIsRetriedUnderANewKeyWithoutDuplicateTokens() throws Exception {
+		scenario.reset();
+		scenario.failOnChainNext(1);
+		mints.request(order.packId());
+		mintToTheEnd();
+		assertThat(mintStatus(1)).isEqualTo("FAILED");
+		assertThat(mintStatus(2)).isEqualTo("CONFIRMED");
+		assertThat(issuedCards()).isEqualTo(CARDS);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM blockchain_token t JOIN adc a ON a.adc_id = t.adc_id "
+				+ "WHERE a.brand_id = ? AND t.mint_state <> 'FAILED'", Integer.class, brandId)).isEqualTo(CARDS);
+		open(alice, order.packId()).andExpect(status().isOk());
+	}
+
+	@Test
+	void aPartialAnswerSettlesEachCardOnceAndTheRestLater() {
+		mints.request(order.packId());
+		var cards = mints.prepare(order.packId(), 1);
+		assertThat(cards).hasSize(CARDS);
+		var first = java.util.Map.of(cards.get(0).adcId(), com.example.collectb.adc.service.PackMintService.Outcome.CONFIRMED);
+		mints.apply(order.packId(), 1, first);
+		mints.apply(order.packId(), 1, first);
+		assertThat(issuedCards()).isEqualTo(1);
+		assertThat(mintStatus(1)).isEqualTo("SUBMITTING");
+		var all = new java.util.HashMap<java.util.UUID, com.example.collectb.adc.service.PackMintService.Outcome>();
+		cards.forEach(card -> all.put(card.adcId(), com.example.collectb.adc.service.PackMintService.Outcome.CONFIRMED));
+		mints.apply(order.packId(), 1, all);
+		mints.apply(order.packId(), 1, all);
+		assertThat(issuedCards()).isEqualTo(CARDS);
+		assertThat(mintStatus(1)).isEqualTo("CONFIRMED");
+	}
+
+	@Test
+	void aLateAnswerForAReplacedAttemptChangesNothing() {
+		var failed = new java.util.HashMap<java.util.UUID, com.example.collectb.adc.service.PackMintService.Outcome>();
+		var confirmed = new java.util.HashMap<java.util.UUID, com.example.collectb.adc.service.PackMintService.Outcome>();
+		mints.request(order.packId());
+		mints.prepare(order.packId(), 1).forEach(card -> {
+			failed.put(card.adcId(), com.example.collectb.adc.service.PackMintService.Outcome.FAILED);
+			confirmed.put(card.adcId(), com.example.collectb.adc.service.PackMintService.Outcome.CONFIRMED);
+		});
+		mints.apply(order.packId(), 1, failed);
+		assertThat(mintStatus(1)).isEqualTo("FAILED");
+		assertThat(mintStatus(2)).isEqualTo("PENDING");
+		mints.prepare(order.packId(), 2);
+		mints.apply(order.packId(), 1, failed); // a slow caller of the first attempt
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM adc WHERE brand_id = ? AND mint_status = 'SUBMITTED'",
+				Integer.class, brandId)).as("the second attempt's cards are untouched").isEqualTo(CARDS);
+		mints.apply(order.packId(), 2, confirmed);
+		assertThat(issuedCards()).isEqualTo(CARDS);
+		assertThat(mintStatus(2)).isEqualTo("CONFIRMED");
+	}
+
+	@Test
+	void aPendingAttemptOfAVoidedPackIsCancelledWithoutAWallet() {
+		mints.request(order.packId());
+		PackRecordForger.run(jdbc, "UPDATE pack SET pack_status = 'VOIDED' WHERE pack_id = '" + order.packId() + "'");
+		try {
+			orchestrator().runOnce();
+			assertThat(mintStatus(1)).isEqualTo("CANCELLED");
+		}
+		finally {
+			PackRecordForger.run(jdbc, "UPDATE pack SET pack_status = 'SEALED' WHERE pack_id = '" + order.packId() + "'");
+		}
+	}
+
+	@Test
+	void aVoidedPackIsNeverMinted() {
+		PackRecordForger.run(jdbc, "UPDATE pack SET pack_status = 'VOIDED' WHERE pack_id = '" + order.packId() + "'");
+		try {
+			mints.request(order.packId());
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM pack_mint WHERE pack_id = ?", Integer.class, order.packId()))
+				.isZero();
+		}
+		finally {
+			PackRecordForger.run(jdbc, "UPDATE pack SET pack_status = 'SEALED' WHERE pack_id = '" + order.packId() + "'");
+		}
 	}
 
 	/** What PK-34's confirmed mint will do. */

@@ -44,7 +44,7 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-36: what a report never said is learned by asking, and money for nothing delivered goes back. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false" })
 @Import(PostgresTestcontainerConfiguration.class)
 class PaymentReconciliationIT {
 

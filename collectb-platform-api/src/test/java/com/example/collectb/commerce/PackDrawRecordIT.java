@@ -32,7 +32,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /** PK-22: a held pack keeps a draw record from which its contents can be reproduced. */
-@SpringBootTest(properties = "collectb.commerce.hold.sweep-enabled=false")
+@SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false", "collectb.pack-mint.enabled=false" })
 @Import(PostgresTestcontainerConfiguration.class)
 class PackDrawRecordIT {
 

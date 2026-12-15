@@ -104,6 +104,13 @@ public class CustodyService implements CustodyPort {
 				.map(WalletRow::toWallet);
 	}
 
+	@Override
+	public Optional<String> findActiveWalletAddress(UUID walletId) {
+		Objects.requireNonNull(walletId, "walletId");
+		return jdbc.sql("SELECT wallet_address FROM custodial_wallet WHERE wallet_id = :id AND wallet_status = 'ACTIVE' "
+				+ "AND wallet_address IS NOT NULL").param("id", walletId).query(String.class).optional();
+	}
+
 	/** The collector's current wallet: the one that is not CLOSED, else the latest closed one. */
 	@Override
 	public Optional<CustodyWallet> findWalletOfCollector(UUID collectorId) {

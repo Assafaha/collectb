@@ -45,7 +45,7 @@ import com.example.collectb.pack.PackFixtures.Slot;
 import com.example.collectb.pack.service.PackOfferabilityService;
 
 /** PK-21: a checkout hold is atomic, idempotent by key, and gives its serials back when it ends without a sale. */
-@SpringBootTest(properties = "collectb.commerce.hold.sweep-enabled=false")
+@SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false", "collectb.pack-mint.enabled=false" })
 @Import(PostgresTestcontainerConfiguration.class)
 class CheckoutHoldIT {
 

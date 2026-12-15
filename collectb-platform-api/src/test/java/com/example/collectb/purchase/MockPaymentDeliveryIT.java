@@ -33,7 +33,7 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-50: in a running development app the mock provider's events arrive on their own. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.commerce.payment.mock.auto-deliver=true",
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false", "collectb.commerce.payment.mock.auto-deliver=true",
 		"collectb.commerce.payment.mock.delivery-interval=PT0.1S" })
 @DirtiesContext
 @AutoConfigureMockMvc

@@ -44,7 +44,7 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-50: a collector buys over HTTP, sees only their own orders and packs, and cannot buy when not eligible. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false" })
 @AutoConfigureMockMvc
 @Import({ PostgresTestcontainerConfiguration.class, CollectorPurchaseApiIT.Screening.class })
 class CollectorPurchaseApiIT {

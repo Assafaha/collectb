@@ -64,7 +64,7 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-31: a paid pack is filled exactly once, survives crashes, and an unpaid one gives everything back. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false" })
 @Import(PostgresTestcontainerConfiguration.class)
 @ExtendWith(OutputCaptureExtension.class)
 class PurchaseFlowIT {

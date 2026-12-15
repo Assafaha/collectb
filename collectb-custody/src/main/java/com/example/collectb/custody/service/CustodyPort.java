@@ -40,6 +40,13 @@ public interface CustodyPort {
 
 	Optional<CustodyWallet> findWallet(UUID walletId);
 
+	/**
+	 * The public chain address of an ACTIVE wallet, which is what a mint is sent to (PK-34); empty for a wallet that is
+	 * not ACTIVE or unknown. An address is public on-chain and carries no key material; the adapter that turns it into a
+	 * blockchain type lives in the platform API, because this context has no sibling dependencies.
+	 */
+	Optional<String> findActiveWalletAddress(UUID walletId);
+
 	Optional<CustodyWallet> findWalletOfCollector(UUID collectorId);
 
 	/**
