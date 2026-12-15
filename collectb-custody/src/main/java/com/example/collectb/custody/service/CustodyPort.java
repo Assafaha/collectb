@@ -43,11 +43,11 @@ public interface CustodyPort {
 	Optional<CustodyWallet> findWalletOfCollector(UUID collectorId);
 
 	/**
-	 * Freeze hook: ACTIVE to SUSPENDED. {@code reasonCode} is a short code such as {@code COMPLIANCE_HOLD}, never free
+	 * Freeze hook: ACTIVE (or a wallet still CREATED, or in recovery) to SUSPENDED. {@code reasonCode} is a short code such as {@code COMPLIANCE_HOLD}, never free
 	 * text or personal data.
 	 *
 	 * @throws WalletNotFoundException when there is no such wallet
-	 * @throws IllegalWalletTransitionException when the wallet is not ACTIVE
+	 * @throws IllegalWalletTransitionException when the wallet is SUSPENDED or CLOSED
 	 */
 	CustodyWallet suspend(UUID walletId, String reasonCode, String idempotencyKey);
 
