@@ -95,7 +95,7 @@ class BlockchainPortContractTest {
 		assertThat(MintState.CONFIRMING.allowedNext()).containsExactlyInAnyOrder(MintState.CONFIRMED,
 				MintState.REVERTED, MintState.FAILED);
 		assertThat(MintState.REVERTED.allowedNext()).containsExactlyInAnyOrder(MintState.SUBMITTED,
-				MintState.FAILED);
+				MintState.CONFIRMING, MintState.CONFIRMED, MintState.FAILED);
 		assertThat(MintState.CONFIRMED.allowedNext()).isEmpty();
 		assertThat(MintState.FAILED.allowedNext()).isEmpty();
 		assertThat(EnumSet.allOf(MintState.class)).filteredOn(MintState::isFinal)

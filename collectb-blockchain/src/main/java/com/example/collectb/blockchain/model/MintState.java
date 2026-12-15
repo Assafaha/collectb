@@ -10,10 +10,11 @@ import java.util.Set;
  * transaction was seen but has fewer confirmations than the configured N; {@link #CONFIRMED} final: at least N
  * confirmations (and, with a real provider, its completion event); {@link #FAILED} definitively not minted, a new
  * submission needs a new idempotency key; {@link #REVERTED} a transaction that was seen was dropped (reorganisation),
- * the adapter resubmits and the mint returns to SUBMITTED.
+ * the chain side includes it again, so the mint is next seen as SUBMITTED, CONFIRMING or CONFIRMED, under a new
+ * transaction hash.
  *
  * <p>Allowed moves: SUBMITTED to CONFIRMING, CONFIRMED (seen and final at once) or FAILED; CONFIRMING to CONFIRMED,
- * REVERTED or FAILED; REVERTED to SUBMITTED or FAILED. CONFIRMED and FAILED are final.
+ * REVERTED or FAILED; REVERTED to SUBMITTED, CONFIRMING, CONFIRMED or FAILED. CONFIRMED and FAILED are final.
  */
 public enum MintState {
 
@@ -23,7 +24,7 @@ public enum MintState {
 		return switch (this) {
 			case SUBMITTED -> EnumSet.of(CONFIRMING, CONFIRMED, FAILED);
 			case CONFIRMING -> EnumSet.of(CONFIRMED, REVERTED, FAILED);
-			case REVERTED -> EnumSet.of(SUBMITTED, FAILED);
+			case REVERTED -> EnumSet.of(SUBMITTED, CONFIRMING, CONFIRMED, FAILED);
 			case CONFIRMED, FAILED -> EnumSet.noneOf(MintState.class);
 		};
 	}
