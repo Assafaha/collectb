@@ -16,7 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.example.collectb.blockchain.provider.ChainProvider;
 import com.example.collectb.blockchain.provider.SandboxChainProvider;
 import com.example.collectb.blockchain.provider.SandboxChainScenario;
-import com.example.collectb.blockchain.service.BlockchainPort;
+import com.example.collectb.blockchain.service.BlockchainReconciler;
 import com.example.collectb.blockchain.service.BlockchainService;
 
 /**
@@ -46,11 +46,18 @@ class SandboxChainConfiguration {
 		return new SandboxChainProvider(Clock.systemUTC(), scenario);
 	}
 
-	/** The mint service on the sandbox chain; with no chain configured there is no BlockchainPort bean. */
+	/** The mint service on the sandbox chain: the only BlockchainPort bean, and the type the reconciler needs. */
 	@Bean
-	BlockchainPort blockchainService(ChainProvider provider, DataSource dataSource,
+	BlockchainService blockchainService(ChainProvider provider, DataSource dataSource,
 			PlatformTransactionManager txManager, @Value("${collectb.blockchain.confirmations:3}") int confirmations) {
 		return new BlockchainService(JdbcClient.create(dataSource), new TransactionTemplate(txManager), provider,
 				confirmations);
+	}
+
+	@Bean
+	BlockchainReconciler blockchainReconciler(ChainProvider provider, DataSource dataSource,
+			PlatformTransactionManager txManager, BlockchainService service) {
+		return new BlockchainReconciler(JdbcClient.create(dataSource), new TransactionTemplate(txManager), provider,
+				service);
 	}
 }

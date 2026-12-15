@@ -42,7 +42,7 @@ import com.example.collectb.blockchain.service.IdempotencyConflictException;
 import com.example.collectb.blockchain.service.MintInFlightException;
 
 /** B-04: a mint is stored before the chain is called, repeats are safe, and an unknown outcome stays pending. */
-@SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
+@SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false", "collectb.blockchain.reconciliation.enabled=false",
 		"collectb.blockchain.sandbox.block-time=PT0S" })
 @Import(PostgresTestcontainerConfiguration.class)
 class BlockchainServiceIT {
@@ -307,7 +307,7 @@ class BlockchainServiceIT {
 	}
 
 	@Test
-	void aChainMoveTheLifecycleForbidsIsFlaggedAndNotApplied() {
+	void aStaleAnswerBehindTheRecordIsKeptOutAndIsNotAMismatch() {
 		UUID adc = adc();
 		mint(adc, key());
 		sandbox().mine(1);
@@ -316,7 +316,7 @@ class BlockchainServiceIT {
 		MintView backToSubmitted = new MintView(adc, MintState.SUBMITTED, null, null, null, null, 0, 3, null);
 		BlockchainService service = serviceOn(stub(items -> List.of(backToSubmitted), id -> Optional.of(backToSubmitted)));
 		assertThat(service.findMint(adc).orElseThrow()).as("the stored record is kept").isEqualTo(seen);
-		assertThat(stored(adc, "mismatch_code")).isEqualTo("ILLEGAL_MOVE");
+		assertThat(stored(adc, "mismatch_code")).isNull();
 		assertThat(stored(adc, "mint_tx_hash")).isEqualTo(seen.transactionHash().value());
 	}
 
