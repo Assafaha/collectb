@@ -44,7 +44,7 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-41: what a delivered sale owes its brand, what a refund takes back, and who may see or pay it. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false" })
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
 class PayoutLedgerIT {

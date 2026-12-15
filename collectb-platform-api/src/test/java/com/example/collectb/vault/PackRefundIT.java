@@ -43,7 +43,7 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-35: an administrator takes back a sealed pack the buyer still holds, once, and the money goes back once. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false" })
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
 class PackRefundIT {

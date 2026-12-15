@@ -36,7 +36,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /** PK-23: a held pack that was changed in the database is rejected, and the application cannot change its records. */
-@SpringBootTest(properties = "collectb.commerce.hold.sweep-enabled=false")
+@SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false", "collectb.pack-mint.enabled=false" })
 @Import(PostgresTestcontainerConfiguration.class)
 class PackSealIT {
 
