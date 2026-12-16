@@ -1,6 +1,6 @@
 package com.example.collectb.packmint;
 
-import java.util.EnumMap;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -29,6 +30,7 @@ import com.example.collectb.blockchain.service.BlockchainPort;
 import com.example.collectb.blockchain.service.BlockchainUnavailableException;
 import com.example.collectb.blockchain.service.IdempotencyConflictException;
 import com.example.collectb.blockchain.service.MintInFlightException;
+import com.example.collectb.blockchain.service.MintKeyFencedException;
 import com.example.collectb.custody.model.CustodyWallet;
 import com.example.collectb.custody.model.WalletStatus;
 import com.example.collectb.custody.service.CustodyException;
@@ -53,8 +55,11 @@ public class PackMintOrchestrator {
 	private final PackMintService mints;
 	private final CustodyPort custody;
 	private final BlockchainPort blockchain;
+	private final Duration stuckAfter;
 
-	public PackMintOrchestrator(PackMintService mints, CustodyPort custody, BlockchainPort blockchain) {
+	public PackMintOrchestrator(PackMintService mints, CustodyPort custody, BlockchainPort blockchain,
+			@Value("${collectb.pack-mint.stuck-after:PT1H}") Duration stuckAfter) {
+		this.stuckAfter = stuckAfter;
 		this.mints = mints;
 		this.custody = custody;
 		this.blockchain = blockchain;
@@ -65,6 +70,9 @@ public class PackMintOrchestrator {
 		if (TransactionSynchronizationManager.isActualTransactionActive()) {
 			throw new IllegalStateException("Do not run the pack mint inside a transaction");
 		}
+		// after the commit of the flag, so an alert is raised once. The alert is this line: match on pack_mint_stuck
+		mints.markStuck(stuckAfter).forEach(stuck -> log.error("pack_mint_stuck pack_id={} attempt={} status={} reason={}",
+				stuck.packId(), stuck.attempt(), stuck.status(), stuck.reason()));
 		List<OpenAttempt> open = mints.openAttempts(50);
 		for (OpenAttempt attempt : open) {
 			try {
@@ -85,7 +93,31 @@ public class PackMintOrchestrator {
 		return open.size();
 	}
 
+	/**
+	 * Ends an attempt whose key is fenced, however the run that fenced it stopped: an operator's release becomes
+	 * RELEASED, and the fence this job places after a definitive refusal becomes FAILED, which is retried as usual.
+	 */
+	private void finishFenced(OpenAttempt attempt) {
+		if (mints.releaseRequested(attempt.packId(), attempt.attempt())) {
+			mints.release(attempt.packId(), attempt.attempt());
+		}
+		else {
+			fail(attempt, mints.cards(attempt.packId(), attempt.attempt()));
+		}
+	}
+
+	private void fail(OpenAttempt attempt, List<MintCard> cards) {
+		Map<UUID, Outcome> failed = new HashMap<>();
+		cards.forEach(card -> failed.put(card.adcId(), Outcome.FAILED));
+		mints.apply(attempt.packId(), attempt.attempt(), failed);
+	}
+
 	private void step(OpenAttempt attempt) {
+		// before anything that needs the wallet, which may be the reason the attempt was fenced
+		if (!attempt.status().equals("SUBMITTED") && blockchain.isMintKeyFenced(attempt.key())) {
+			finishFenced(attempt);
+			return;
+		}
 		switch (attempt.status()) {
 			case "PENDING" -> {
 				if (mints.cancelUnlessSealed(attempt.packId(), attempt.attempt())) {
@@ -100,8 +132,16 @@ public class PackMintOrchestrator {
 					submit(attempt, wallet.get(), cards);
 				}
 			}
-			case "SUBMITTING" -> wallet(attempt.packId())
-					.ifPresent(wallet -> submit(attempt, wallet, mints.cards(attempt.packId(), attempt.attempt())));
+			case "SUBMITTING" -> {
+				Optional<WalletAddress> wallet = wallet(attempt.packId());
+				if (wallet.isPresent()) {
+					submit(attempt, wallet.get(), mints.cards(attempt.packId(), attempt.attempt()));
+				}
+				else if (blockchain.findMintBatch(attempt.key()).isPresent()) {
+					// an earlier call got through before the wallet was suspended: the batch can still settle
+					mints.submitted(attempt.packId(), attempt.attempt());
+				}
+			}
 			case "SUBMITTED" -> settle(attempt);
 			default -> { }
 		}
@@ -125,8 +165,13 @@ public class PackMintOrchestrator {
 		try {
 			blockchain.submitMintBatch(new MintBatch(items), attempt.key());
 		}
-		catch (BlockchainUnavailableException e) {
-			throw e; // the intent stays stored; the same key is sent again on the next run
+		catch (BlockchainUnavailableException | MintInFlightException e) {
+			// unknown, or a card has a live mint under another key: nothing may be called failed; tried again next run
+			throw e;
+		}
+		catch (MintKeyFencedException e) {
+			finishFenced(attempt);
+			return;
 		}
 		catch (IdempotencyConflictException e) {
 			// the key was used before with other content, so an earlier call was accepted: never fail the cards on this
@@ -134,13 +179,10 @@ public class PackMintOrchestrator {
 			return;
 		}
 		catch (BlockchainException e) {
-			if (blockchain.findMintBatch(attempt.key()).isPresent()) {
-				return; // the chain has it after all; the next run settles it
+			// the cards may fail only if no token can appear, which the fence proves and an empty lookup does not
+			if (blockchain.fenceMintKey(attempt.key(), cards.stream().map(MintCard::adcId).toList())) {
+				fail(attempt, cards);
 			}
-			// a definitive refusal that stored nothing: no token can appear, so the cards may fail
-			Map<UUID, Outcome> failed = new HashMap<>();
-			cards.forEach(card -> failed.put(card.adcId(), Outcome.FAILED));
-			mints.apply(attempt.packId(), attempt.attempt(), failed);
 			return;
 		}
 		mints.submitted(attempt.packId(), attempt.attempt());

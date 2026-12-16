@@ -1,5 +1,6 @@
 package com.example.collectb.blockchain.service;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -64,6 +65,22 @@ public interface BlockchainPort {
 
 	/** A batch by its key, so a caller that crashed after submitting can find it again. Empty when unknown. */
 	Optional<MintBatchView> findMintBatch(String idempotencyKey);
+
+	/**
+	 * Takes a key out of use, so that no mint of {@code adcIds} is ever submitted under it. True when the key is fenced
+	 * (by this call or an earlier one) and none of the ADCs has a mint that could still produce a token: a submit under
+	 * the key that is still on its way or comes later throws {@link MintKeyFencedException} before the chain is called.
+	 * False when a submit registered the key first (it may have reached the chain, whatever its caller was told), and
+	 * false, without fencing anything, when one of the ADCs has a mint that is not FAILED under any key.
+	 *
+	 * <p>This is the only safe proof that no token can appear for these ADCs from this attempt; an empty
+	 * {@link #findMintBatch} is a snapshot and proves nothing. It relies on every adapter being called only after the
+	 * request is durably registered. Never call it inside a database transaction.
+	 */
+	boolean fenceMintKey(String idempotencyKey, Collection<UUID> adcIds);
+
+	/** Whether {@link #fenceMintKey} has taken this key out of use. */
+	boolean isMintKeyFenced(String idempotencyKey);
 
 	/**
 	 * Events seen on-chain, in the order they are delivered after {@code cursor} (the empty string starts at the

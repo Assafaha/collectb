@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+	<!-- Pack mints that cannot finish (PK-34d). Appended rather than edited into 016 and 017, so a database that already
+	     ran those only needs these changesets.
+
+	     pack_mint: stuck_at and stuck_reason flag an attempt for an operator without changing its status, so an attempt
+	     that is merely slow is still polled and can still confirm. progressed_at is when the attempt last moved
+	     (updated_at is also bumped by runs that got nowhere). RELEASED is an attempt whose key is fenced: it can never
+	     be submitted.
+
+	     blockchain_mint_request: a FENCED row has no tokens and takes the key, so no batch can ever be registered or
+	     sent under it. -->
+	<changeSet id="018-01-pack-mint-stuck" author="claude">
+		<sql><![CDATA[
+			ALTER TABLE pack_mint ADD COLUMN progressed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP;
+			ALTER TABLE pack_mint ADD COLUMN stuck_at TIMESTAMPTZ;
+			ALTER TABLE pack_mint ADD COLUMN stuck_reason VARCHAR(30);
+			ALTER TABLE pack_mint ADD CONSTRAINT ck_pack_mint_stuck CHECK ((stuck_at IS NULL) = (stuck_reason IS NULL)
+				AND (stuck_reason IS NULL OR stuck_reason IN ('NO_PROGRESS', 'ATTEMPTS_EXHAUSTED')));
+			ALTER TABLE pack_mint DROP CONSTRAINT ck_pack_mint_status;
+			ALTER TABLE pack_mint ADD CONSTRAINT ck_pack_mint_status CHECK (mint_status IN
+				('PENDING', 'SUBMITTING', 'SUBMITTED', 'CONFIRMED', 'FAILED', 'CANCELLED', 'RELEASED'));
+
+			ALTER TABLE blockchain_mint_request DROP CONSTRAINT ck_blockchain_mint_request_kind;
+			ALTER TABLE blockchain_mint_request ADD CONSTRAINT ck_blockchain_mint_request_kind
+				CHECK (request_kind IN ('SINGLE', 'BATCH', 'FENCED'));
+			ALTER TABLE blockchain_mint_request DROP CONSTRAINT ck_blockchain_mint_request_count;
+			ALTER TABLE blockchain_mint_request ADD CONSTRAINT ck_blockchain_mint_request_count CHECK (
+				CASE request_kind WHEN 'FENCED' THEN item_count = 0 WHEN 'SINGLE' THEN item_count = 1
+					ELSE item_count BETWEEN 1 AND 500 END);
+		]]></sql>
+	</changeSet>
+
+	<!-- Who retried or released a pack's mint, and why. Rows are only added; the audit record until the Audit module. -->
+	<changeSet id="018-02-pack-mint-operator-action" author="claude">
+		<sql splitStatements="true"><![CDATA[
+			CREATE TABLE pack_mint_operator_action (
+				action_id UUID NOT NULL CONSTRAINT pk_pack_mint_operator_action PRIMARY KEY DEFAULT gen_random_uuid(),
+				pack_id UUID NOT NULL,
+				attempt INTEGER NOT NULL,
+				action VARCHAR(20) NOT NULL,
+				user_id UUID NOT NULL CONSTRAINT fk_pack_mint_operator_action_user
+					REFERENCES platform_user (user_id) ON DELETE RESTRICT,
+				reason VARCHAR(500) NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT fk_pack_mint_operator_action_attempt FOREIGN KEY (pack_id, attempt)
+					REFERENCES pack_mint (pack_id, attempt) ON DELETE RESTRICT,
+				CONSTRAINT ck_pack_mint_operator_action CHECK (action IN ('RETRY', 'RELEASE_REQUESTED')),
+				CONSTRAINT ck_pack_mint_operator_reason CHECK (length(btrim(reason)) > 0)
+			);
+			CREATE TRIGGER trg_pack_mint_operator_action_immutable BEFORE UPDATE OR DELETE ON pack_mint_operator_action
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_mint_operator_action_no_truncate BEFORE TRUNCATE ON pack_mint_operator_action
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+		]]></sql>
+	</changeSet>
+
+	<changeSet id="018-03-pack-mint-permission" author="claude">
+		<sql>
+			INSERT INTO permission (permission_id, permission_key, resource_type, action, description)
+			VALUES (gen_random_uuid(), 'PACK_MINT:OPERATE', 'PACK_MINT', 'OPERATE',
+				'Retry a stuck pack mint, or release it so the pack can be refunded (privileged, needs MFA).');
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE r.role_name = 'PLATFORM_ADMIN' AND p.permission_key = 'PACK_MINT:OPERATE';
+		</sql>
+	</changeSet>
+</databaseChangeLog>
