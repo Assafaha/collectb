@@ -30,6 +30,16 @@ describe("ThemeToggle", () => {
     expect(screen.getByRole("button", { name: "Switch to light mode" })).toBeInTheDocument();
   });
 
+  it("shows the moon in light mode and the sun in dark mode", () => {
+    render(<ThemeToggle />);
+    const button = screen.getByRole("button", { name: "Switch to dark mode" });
+    expect(button.querySelector("svg")).toHaveAttribute("data-icon", "moon");
+
+    fireEvent.click(button);
+
+    expect(button.querySelector("svg")).toHaveAttribute("data-icon", "sun");
+  });
+
   it("restores the pick before the first paint", () => {
     store.set(THEME_KEY, "light");
 

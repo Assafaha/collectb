@@ -41,10 +41,36 @@ export interface CollectorProfile {
   eligibilityStatus: string;
   onboardingStatus: string;
   createdAt: string;
+  /** The collector's own view only: the confirmed birth date, as yyyy-mm-dd. */
+  birthDate?: string | null;
+  ageConfirmedAt?: string | null;
+  country?: string | null;
+  region?: string | null;
 }
 
 export function getMyCollectorProfile(accessToken: string): Promise<CollectorProfile> {
   return apiGet<CollectorProfile>("/api/v1/collectors/me", accessToken);
+}
+
+export interface CollectorDetails {
+  /** Left out once the birth date is confirmed: it cannot change. */
+  birthDate?: string;
+  country: string;
+  region?: string;
+}
+
+/** Saves the collector's own birth date, country and state. A 400 or 409 body is a sentence for the collector. */
+export async function saveMyDetails(accessToken: string, details: CollectorDetails): Promise<CollectorProfile> {
+  const response = await fetch("/api/v1/collectors/me/profile", {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(details),
+  });
+  if (!response.ok) {
+    const reason = response.status === 400 || response.status === 409 ? await response.text() : "";
+    throw new ApiError(response.status, reason || "Could not save your details. Please try again.");
+  }
+  return (await response.json()) as CollectorProfile;
 }
 
 export interface Registration {

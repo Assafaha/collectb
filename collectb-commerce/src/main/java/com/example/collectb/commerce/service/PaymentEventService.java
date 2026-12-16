@@ -39,26 +39,41 @@ public class PaymentEventService {
 	private final SettlementRecordRepository settlements;
 	private final PaymentWebhookEventRepository events;
 
+	private final PayoutLedgerService payouts;
+
 	public PaymentEventService(ObjectProvider<PaymentPort> paymentPort, PaymentAttemptRepository attempts,
 			CommerceTransactionRepository transactions, SettlementRecordRepository settlements,
-			PaymentWebhookEventRepository events) {
+			PaymentWebhookEventRepository events, PayoutLedgerService payouts) {
 		this.paymentPort = paymentPort;
 		this.attempts = attempts;
 		this.transactions = transactions;
 		this.settlements = settlements;
 		this.events = events;
+		this.payouts = payouts;
 	}
 
 	@Transactional
 	public EventResult handle(RawProviderEvent raw) {
-		PaymentEvent event = paymentPort.getObject().verifyAndParse(raw);
+		return record(paymentPort.getObject().verifyAndParse(raw), raw.body());
+	}
+
+	/**
+	 * What the provider answered when asked, applied as if it had reported it, for a report that never came. Only for
+	 * the purchase flow: nothing here checks a signature.
+	 */
+	@Transactional
+	EventResult reconcile(PaymentEvent answer) {
+		return record(answer, "lookup|" + answer.eventId());
+	}
+
+	private EventResult record(PaymentEvent event, String body) {
 		PaymentAttempt attempt = lockAttempt(event);
 		CommerceTransaction transaction = transactions.lockById(attempt.getTransactionId()).orElseThrow();
 		EventOutcome outcome = outcome(event, attempt, transaction);
 
 		int recorded = events.insertIfNew(UUID.randomUUID(), event.provider(), event.eventId(), attempt.getAttemptId(),
 				event.type().name(), outcome.name(), event.providerRef(), event.amountMinor(), event.currency(),
-				sha256(raw.body()));
+				sha256(body));
 		if (recorded == 0) {
 			return new EventResult(EventOutcome.DUPLICATE, transaction.getTransactionId(), attempt.getAttemptId());
 		}
@@ -138,6 +153,7 @@ public class PaymentEventService {
 						.orElseGet(() -> settlements.save(
 								SettlementRecord.settle(transaction, attempt.getProvider(), attempt.getProviderRef())));
 				settlement.refunded();
+				payouts.reverse(transaction.getTransactionId());
 			}
 		}
 	}

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
-import { ApiError, getMyCollectorProfile, type CollectorProfile } from "@/lib/api";
+import { ApiError, getMyCollectorProfile, saveMyDetails, type CollectorProfile } from "@/lib/api";
+import { COUNTRIES, US_REGIONS, countryName } from "@/lib/places";
 import { useSession } from "@/lib/useSession";
 
 type State =
@@ -18,7 +19,73 @@ function label(value: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** The signed-in collector's own profile, read only. */
+/** Birth date (once) and place: what the age and location checks at checkout read. */
+function DetailsForm({ profile, accessToken, onSaved }: { profile: CollectorProfile; accessToken: string; onSaved: (p: CollectorProfile) => void }) {
+  const [country, setCountry] = useState(profile.country ?? "US");
+  const [region, setRegion] = useState(profile.region ?? "");
+  const [birthDate, setBirthDate] = useState(profile.birthDate ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const locked = Boolean(profile.birthDate);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      const updated = await saveMyDetails(accessToken, {
+        ...(locked ? {} : { birthDate }),
+        country,
+        ...(country === "US" ? { region } : {}),
+      });
+      onSaved(updated);
+      setSaved(true);
+    } catch (e) {
+      setError(e instanceof ApiError && (e.status === 400 || e.status === 409) ? e.message : "Could not save your details. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card form" onSubmit={submit} aria-label="Your details">
+      <h2>Your details</h2>
+      <p className="muted">Packs are sold only to adults, in places where they can be sold. Your birth date is confirmed once and cannot be changed afterwards.</p>
+      <label>
+        Birth date
+        <input type="date" name="birthDate" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} disabled={locked} min="1900-01-01" max={new Date().toLocaleDateString("en-CA")} required />
+      </label>
+      <label>
+        Country
+        <select name="country" value={country} onChange={(e) => setCountry(e.target.value)} required>
+          {(COUNTRIES.includes(country as never) ? COUNTRIES : [...COUNTRIES, country]).map((code) => (
+            <option key={code} value={code}>{countryName(code)}</option>
+          ))}
+        </select>
+      </label>
+      {country === "US" && (
+        <label>
+          State
+          <select name="region" value={region} onChange={(e) => setRegion(e.target.value)} required>
+            <option value="">Choose a state</option>
+            {US_REGIONS.map(([code, name]) => (
+              <option key={code} value={code}>{name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {saved && <p role="status">Saved.</p>}
+      <button className="button button--primary" type="submit" disabled={busy}>
+        {busy ? "Saving…" : "Save"}
+      </button>
+    </form>
+  );
+}
+
+/** The signed-in collector's own profile, and the details the age and place checks read. */
 export default function Profile() {
   const session = useSession();
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -58,6 +125,13 @@ export default function Profile() {
           <dt>Member since</dt>
           <dd>{new Date(state.profile.createdAt).toLocaleDateString()}</dd>
         </dl>
+      )}
+      {state.kind === "ready" && session && (
+        <DetailsForm
+          profile={state.profile}
+          accessToken={session.accessToken}
+          onSaved={(profile) => setState({ kind: "ready", profile })}
+        />
       )}
     </AppShell>
   );

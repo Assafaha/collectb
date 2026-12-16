@@ -16,8 +16,12 @@
 	<include file="changes/010-brand-commercial-terms.xml" relativeToChangelogFile="true"/>
 	<include file="changes/011-commerce.xml" relativeToChangelogFile="true"/>
 	<include file="changes/013-outbox.xml" relativeToChangelogFile="true"/>
+	<include file="changes/015-custody.xml" relativeToChangelogFile="true"/>
+	<include file="changes/016-blockchain.xml" relativeToChangelogFile="true"/>
+	<include file="changes/017-pack-mint.xml" relativeToChangelogFile="true"/>
 	<!-- Demo data last: it provisions edition serials, so the 008 tables must exist. -->
 	<include file="changes/007-seed-catalog-demo.xml" relativeToChangelogFile="true"/>
 	<include file="changes/012-seed-adc-demo.xml" relativeToChangelogFile="true"/>
+	<include file="changes/014-seed-pack-demo.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

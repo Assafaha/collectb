@@ -35,6 +35,9 @@ public class CheckoutHoldService {
 	private static final List<OrderStatus> OPEN = List.of(OrderStatus.HELD, OrderStatus.PAYMENT_PENDING);
 	private static final List<OrderStatus> UNPAID = List.of(OrderStatus.HELD, OrderStatus.PAYMENT_PENDING,
 			OrderStatus.EXPIRED, OrderStatus.FAILED, OrderStatus.CANCELLED);
+	/** What counts against a pack's purchase limit: bought or being bought. A released or refunded order does not. */
+	private static final List<OrderStatus> BUYING = List.of(OrderStatus.HELD, OrderStatus.PAYMENT_PENDING,
+			OrderStatus.PAID, OrderStatus.FULFILLED, OrderStatus.REFUND_PENDING);
 
 	/** `replayed` means the key had already been used and nothing new was reserved. */
 	public record HoldResult(HoldOrder order, boolean replayed) {
@@ -51,11 +54,13 @@ public class CheckoutHoldService {
 	private final TransactionTemplate transactions;
 	private final int maxActivePerBuyer;
 	private final int maxUnpaidPerDay;
+	private final int defaultMaxPerCollector;
 
 	public CheckoutHoldService(PurchaseOrderRepository orders, PackOfferPort offers, PackInventoryPort inventory,
 			CheckoutTermsPort terms, CheckoutBuyerPolicy buyers, TransactionTemplate transactions,
 			@Value("${collectb.commerce.hold.max-active-per-buyer:3}") int maxActivePerBuyer,
-			@Value("${collectb.commerce.hold.max-unpaid-per-day:10}") int maxUnpaidPerDay) {
+			@Value("${collectb.commerce.hold.max-unpaid-per-day:10}") int maxUnpaidPerDay,
+			@Value("${collectb.commerce.purchase.max-per-collector:10}") int defaultMaxPerCollector) {
 		this.orders = orders;
 		this.offers = offers;
 		this.inventory = inventory;
@@ -64,6 +69,7 @@ public class CheckoutHoldService {
 		this.transactions = transactions;
 		this.maxActivePerBuyer = maxActivePerBuyer;
 		this.maxUnpaidPerDay = maxUnpaidPerDay;
+		this.defaultMaxPerCollector = defaultMaxPerCollector;
 	}
 
 	/**
@@ -96,6 +102,12 @@ public class CheckoutHoldService {
 			throw new HoldRateLimitExceededException(maxUnpaidPerDay);
 		}
 		PackOfferPort.Offer offer = offers.lockOffer(packDefinitionId);
+		// exact under concurrency: the buyer's checkouts run one at a time
+		int limit = offer.maxPerCollector() == null ? defaultMaxPerCollector : offer.maxPerCollector();
+		if (orders.countByBuyerCollectorIdAndPackDefinitionIdAndStatusIn(buyerCollectorId, packDefinitionId,
+				BUYING) >= limit) {
+			throw new PurchaseLimitExceededException(limit);
+		}
 		CheckoutTermsPort.Terms agreed = terms.termsAt(offer.brandId(), now);
 		UUID orderId = UUID.randomUUID();
 		UUID packId = inventory.hold(orderId, buyerCollectorId, packDefinitionId, offer.brandId(), offer.slots(),
@@ -108,12 +120,27 @@ public class CheckoutHoldService {
 		return new HoldResult(HoldOrder.of(order), false);
 	}
 
+	/**
+	 * The buyer's own order.
+	 *
+	 * @throws OrderNotFoundException there is none, or it is someone else's
+	 */
+	@Transactional(readOnly = true)
+	public HoldOrder get(UUID orderId, UUID buyerCollectorId) {
+		return orders.findById(orderId).filter(found -> found.getBuyerCollectorId().equals(buyerCollectorId))
+				.map(HoldOrder::of).orElseThrow(() -> new OrderNotFoundException(orderId));
+	}
+
 	/** The buyer gives the hold up. */
 	@Transactional
 	public HoldOrder cancel(UUID orderId, UUID buyerCollectorId) {
 		PurchaseOrder order = orders.lockById(orderId)
 				.filter(found -> found.getBuyerCollectorId().equals(buyerCollectorId))
 				.orElseThrow(() -> new OrderNotFoundException(orderId));
+		// money is on its way or has arrived; an order that already ended is returned as it is
+		if (order.getStatus().isOpen() ? order.getCaptureRequestedAt() != null : !order.getStatus().isReleased()) {
+			throw new OrderNotCancellableException(orderId);
+		}
 		return release(order, OrderStatus.CANCELLED);
 	}
 
@@ -124,12 +151,20 @@ public class CheckoutHoldService {
 		return release(order, OrderStatus.FAILED);
 	}
 
+	/** The hold ran out before payment could be taken. */
+	@Transactional
+	public HoldOrder expire(UUID orderId) {
+		PurchaseOrder order = orders.lockById(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+		return release(order, OrderStatus.EXPIRED);
+	}
+
 	/** Releases holds that ran out, each in its own transaction so one bad order does not stop the rest. */
 	public void releaseExpired(Instant now) {
 		for (UUID orderId : orders.findExpiredIds(now, Limit.of(SWEEP_BATCH))) {
 			try {
 				transactions.executeWithoutResult(status -> orders.lockByIdIfFree(orderId)
-						.filter(order -> order.getStatus().isOpen() && !order.getExpiresAt().isAfter(now))
+						.filter(order -> order.getStatus().isOpen() && order.getCaptureRequestedAt() == null
+								&& !order.getExpiresAt().isAfter(now))
 						.ifPresent(order -> release(order, OrderStatus.EXPIRED)));
 			}
 			catch (RuntimeException ex) {

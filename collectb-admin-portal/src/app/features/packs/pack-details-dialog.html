@@ -17,6 +17,8 @@
         <dd>{{ setName() }}</dd>
         <dt>Cards per pack</dt>
         <dd>{{ pack.cardCount }}</dd>
+        <dt>Limit per collector</dt>
+        <dd>{{ pack.maxPerCollector ?? 'Platform default' }}</dd>
         <dt>Sale window</dt>
         <dd>
           {{ pack.saleStartsAt ? (pack.saleStartsAt | date: 'medium') : 'from publication' }} —

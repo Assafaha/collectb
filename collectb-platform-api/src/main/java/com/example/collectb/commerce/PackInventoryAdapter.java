@@ -1,5 +1,9 @@
 package com.example.collectb.commerce;
 
+import com.example.collectb.adc.service.PackFillException;
+import com.example.collectb.adc.service.PackFillService;
+import com.example.collectb.adc.service.PackIntegrityException;
+import com.example.collectb.commerce.service.PackFillRejectedException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -8,8 +12,11 @@ import org.springframework.stereotype.Component;
 
 import com.example.collectb.adc.service.PackDraw;
 import com.example.collectb.adc.service.PackHoldService;
+import com.example.collectb.adc.service.PackVoidException;
+import com.example.collectb.adc.service.PackVoidService;
 import com.example.collectb.adc.service.PackSlotUnfillableException;
 import com.example.collectb.commerce.service.PackInventoryPort;
+import com.example.collectb.commerce.service.PackNotRefundableException;
 import com.example.collectb.commerce.service.PackOfferPort;
 import com.example.collectb.commerce.service.PackSoldOutException;
 
@@ -17,9 +24,13 @@ import com.example.collectb.commerce.service.PackSoldOutException;
 public class PackInventoryAdapter implements PackInventoryPort {
 
 	private final PackHoldService packs;
+	private final PackFillService fills;
+	private final PackVoidService voids;
 
-	public PackInventoryAdapter(PackHoldService packs) {
+	public PackInventoryAdapter(PackHoldService packs, PackFillService fills, PackVoidService voids) {
 		this.packs = packs;
+		this.fills = fills;
+		this.voids = voids;
 	}
 
 	@Override
@@ -39,5 +50,30 @@ public class PackInventoryAdapter implements PackInventoryPort {
 	@Override
 	public void release(UUID packId) {
 		packs.release(packId);
+	}
+
+	@Override
+	public void voidForRefund(UUID packId, UUID buyerCollectorId) {
+		try {
+			voids.voidSealedPack(packId, buyerCollectorId);
+		}
+		catch (PackVoidException ex) {
+			throw new PackNotRefundableException(ex.getMessage());
+		}
+	}
+
+	@Override
+	public void fill(UUID packId, UUID orderId, UUID buyerCollectorId) {
+		try {
+			fills.fill(packId, orderId, buyerCollectorId);
+		}
+		catch (PackIntegrityException ex) {
+			// a missing key can be put back; everything else needs a person
+			throw new PackFillRejectedException(ex.reason().name(),
+					ex.reason() != PackIntegrityException.Reason.UNKNOWN_KEY, ex);
+		}
+		catch (PackFillException ex) {
+			throw new PackFillRejectedException(ex.reason().name(), true, ex);
+		}
 	}
 }

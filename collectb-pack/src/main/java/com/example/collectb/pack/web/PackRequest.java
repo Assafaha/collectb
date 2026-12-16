@@ -9,7 +9,7 @@ import com.example.collectb.pack.service.PackContent;
 
 /** Body of create and update; {@code version} is required on update only. */
 public record PackRequest(String name, BigDecimal priceMinor, String currency, Instant saleStartsAt, Instant saleEndsAt,
-		UUID collectionId, BigDecimal cardCount, List<Slot> slots, Long version) {
+		UUID collectionId, BigDecimal cardCount, List<Slot> slots, Long version, BigDecimal maxPerCollector) {
 
 	public record Slot(BigDecimal itemCount, List<Option> options) {
 	}
@@ -28,7 +28,8 @@ public record PackRequest(String name, BigDecimal priceMinor, String currency, I
 				small(cardCount, "cardCount"), slots == null ? List.of() : slots.stream()
 						.map(slot -> slot == null || slot.itemCount() == null ? null
 								: new PackContent.Slot(small(slot.itemCount(), "itemCount"), options(slot.options())))
-						.toList());
+						.toList(),
+				maxPerCollector == null ? null : small(maxPerCollector, "maxPerCollector"));
 	}
 
 	private static List<PackContent.Option> options(List<Option> options) {

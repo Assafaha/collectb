@@ -6,6 +6,8 @@ import java.util.UUID;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +26,8 @@ import com.example.collectb.adc.service.PackIntegrityException.Reason;
  */
 @Service
 public class SealedPackReader {
+
+	private static final Logger log = LoggerFactory.getLogger(SealedPackReader.class);
 
 	@PersistenceContext
 	private EntityManager em;
@@ -63,8 +67,15 @@ public class SealedPackReader {
 		PackDrawSeal.Contents contents = new PackDrawSeal.Contents(packId, (UUID) pack[0], (UUID) pack[1], orderId,
 				buyerCollectorId, (String) record[0], (byte[]) record[1], (String) record[2], skipped(packId, (String) record[3]),
 				items);
-		if (!seal.matches(contents, new PackDrawSeal.Tag((String) record[4], (byte[]) record[5]))) {
-			throw new PackIntegrityException(packId, Reason.MISMATCH);
+		boolean matches;
+		try {
+			matches = seal.matches(contents, new PackDrawSeal.Tag((String) record[4], (byte[]) record[5]));
+		}
+		catch (PackIntegrityException ex) {
+			throw failed(packId, ex.reason());
+		}
+		if (!matches) {
+			throw failed(packId, Reason.MISMATCH);
 		}
 		return items;
 	}
@@ -72,7 +83,7 @@ public class SealedPackReader {
 	private Object[] row(UUID packId, String sql) {
 		List<?> rows = em.createNativeQuery(sql).setParameter("p", packId).getResultList();
 		if (rows.isEmpty()) {
-			throw new PackIntegrityException(packId, Reason.RECORD_MISSING);
+			throw failed(packId, Reason.RECORD_MISSING);
 		}
 		return (Object[]) rows.get(0);
 	}
@@ -88,6 +99,11 @@ public class SealedPackReader {
 		catch (JacksonException ex) {
 			// not rethrown: the message could quote the contents
 		}
-		throw new PackIntegrityException(packId, Reason.MALFORMED);
+		throw failed(packId, Reason.MALFORMED);
+	}
+
+	static PackIntegrityException failed(UUID packId, Reason reason) {
+		log.error("ALERT pack-integrity packId={} reason={}", packId, reason);
+		return new PackIntegrityException(packId, reason);
 	}
 }

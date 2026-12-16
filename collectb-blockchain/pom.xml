@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>com.example</groupId>
+		<artifactId>collectb</artifactId>
+		<version>0.0.1-SNAPSHOT</version>
+		<relativePath>../pom.xml</relativePath>
+	</parent>
+
+	<artifactId>collectb-blockchain</artifactId>
+	<packaging>jar</packaging>
+	<name>collectb-blockchain</name>
+	<description>
+		The Blockchain bounded context (decisions D-03 and D-04): the BlockchainPort that hides the chain and its provider.
+		The port (B-01), the chain seam and sandbox chain (B-03) and the mint service (B-04, plain JDBC on its own tables from B-02); reconciliation follows in B-05. No dependency on
+		sibling modules or on any chain library; no provider type may appear in the port.
+	</description>
+
+	<dependencies>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-jdbc</artifactId>
+		</dependency>
+	</dependencies>
+
+</project>

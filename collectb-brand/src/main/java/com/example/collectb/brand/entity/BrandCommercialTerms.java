@@ -56,6 +56,10 @@ public class BrandCommercialTerms {
 	@Column(name = "reserve_days", nullable = false)
 	private int reserveDays;
 
+	/** The share of net held back for {@code reserveDays}, in basis points. */
+	@Column(name = "reserve_bps", nullable = false)
+	private int reserveBps;
+
 	@Column(name = "created_by_user_id", nullable = false)
 	private UUID createdByUserId;
 
@@ -68,7 +72,7 @@ public class BrandCommercialTerms {
 
 	public BrandCommercialTerms(UUID brandId, Instant effectiveFrom, int holdMinutes, int platformFeeBps,
 			PayoutSchedule payoutSchedule, String payoutCurrency, long minimumPayoutMinor, int reserveDays,
-			UUID createdByUserId) {
+			int reserveBps, UUID createdByUserId) {
 		this.brandId = brandId;
 		this.effectiveFrom = effectiveFrom;
 		this.holdMinutes = holdMinutes;
@@ -77,6 +81,7 @@ public class BrandCommercialTerms {
 		this.payoutCurrency = payoutCurrency;
 		this.minimumPayoutMinor = minimumPayoutMinor;
 		this.reserveDays = reserveDays;
+		this.reserveBps = reserveBps;
 		this.createdByUserId = createdByUserId;
 	}
 
@@ -115,6 +120,10 @@ public class BrandCommercialTerms {
 
 	public long getMinimumPayoutMinor() {
 		return minimumPayoutMinor;
+	}
+
+	public int getReserveBps() {
+		return reserveBps;
 	}
 
 	public int getReserveDays() {

@@ -31,6 +31,6 @@ public class PackOfferAdapter implements PackOfferPort {
 		return new Offer(offer.brandId(), offer.priceMinor(), offer.currency(), offer.slots().stream()
 				.map(slot -> new Slot(slot.packSlotId(), slot.itemCount(), slot.options().stream()
 						.map(o -> new Option(o.rarityId(), o.weightBp())).toList()))
-				.toList(), offer.pools());
+				.toList(), offer.pools(), offer.maxPerCollector());
 	}
 }

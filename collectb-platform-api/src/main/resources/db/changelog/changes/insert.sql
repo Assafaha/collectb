@@ -133,7 +133,7 @@ where u.email = 'omri@example.com' and r.role_name = 'COLLECTOR' and a.email = '
 
 -- Omri's collector profile, mirroring what registration creates for every new collector
 -- (ACTIVE / ELIGIBLE / KYC and onboarding NOT_STARTED, the column defaults).
-insert into collector (user_id, display_name)
-select u.user_id, u.display_name
+insert into collector (user_id, display_name, birth_date, age_confirmed_at, country, region)
+select u.user_id, u.display_name, date '1990-01-01', now(), 'US', 'NY'
 from platform_user u
 where u.email = 'omri@example.com';

@@ -8,7 +8,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 public final class PackRecordForger {
 
-	private static final String[] TABLES = { "pack_draw", "pack_draw_input", "pack_slot_item" };
+	private static final String[] TABLES = { "pack_draw", "pack_draw_input", "pack_slot_item", "pack_adc",
+			"pack_transfer", "pack_void", "pack_refund", "system_refund",
+			"brand_payout_accrual", "brand_payout_batch", "brand_payout_batch_item" };
 
 	private PackRecordForger() {
 	}

@@ -36,7 +36,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /** PK-23: a held pack that was changed in the database is rejected, and the application cannot change its records. */
-@SpringBootTest(properties = "collectb.commerce.hold.sweep-enabled=false")
+@SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false", "collectb.pack-mint.enabled=false" })
 @Import(PostgresTestcontainerConfiguration.class)
 class PackSealIT {
 
@@ -222,7 +222,7 @@ class PackSealIT {
 
 		for (String sql : List.of("UPDATE pack_draw SET algorithm = 'x'", "UPDATE pack_slot_item SET serial = 2",
 				"UPDATE pack_draw_input SET input = 'x'", "DELETE FROM pack_draw", "DELETE FROM pack_slot_item",
-				"DELETE FROM pack_draw_input", "TRUNCATE pack_draw", "TRUNCATE pack_slot_item",
+				"DELETE FROM pack_draw_input", "TRUNCATE pack_draw", "TRUNCATE pack_slot_item CASCADE",
 				"TRUNCATE pack_draw_input CASCADE")) {
 			assertThatThrownBy(() -> jdbc.execute(sql)).as(sql).hasMessageContaining("written once");
 		}

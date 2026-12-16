@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+	<!-- The mint of a filled pack (PK-34): one attempt row per submission of the pack's ADCs as one batch, owned by the
+	     ADC context. idempotency_key is derived on the server ('pack-mint:' + pack, plus ':' + attempt after the first)
+	     and is the key of the BlockchainPort batch. At most one attempt per pack is open (not CONFIRMED, FAILED or
+	     CANCELLED). pack_mint_item names the ADCs of an attempt, so a crash between preparing and submitting can be
+	     driven to its end with the same content. Appended, not an edit of 008, so a database that already ran 008 only
+	     needs this changeset. proof_salt is the private per-ADC salt of decision D-04: it never leaves the registry and is
+	     in no event, log or API; the table must be backed up with it, because without the salt the hash cannot be
+	     verified. the column is nullable because an entry written through the registry entity (A-08) has no salt; the pack mint always sets one. -->
+	<changeSet id="017-01-pack-mint" author="claude">
+		<sql><![CDATA[
+			CREATE TABLE pack_mint (
+				pack_id UUID NOT NULL CONSTRAINT fk_pack_mint_pack REFERENCES pack (pack_id) ON DELETE RESTRICT,
+				attempt INTEGER NOT NULL,
+				idempotency_key VARCHAR(100) NOT NULL,
+				mint_status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT pk_pack_mint PRIMARY KEY (pack_id, attempt),
+				CONSTRAINT uq_pack_mint_key UNIQUE (idempotency_key),
+				CONSTRAINT ck_pack_mint_attempt CHECK (attempt >= 1),
+				CONSTRAINT ck_pack_mint_status CHECK (mint_status IN
+					('PENDING', 'SUBMITTING', 'SUBMITTED', 'CONFIRMED', 'FAILED', 'CANCELLED'))
+			);
+			CREATE UNIQUE INDEX uq_pack_mint_open ON pack_mint (pack_id)
+				WHERE mint_status IN ('PENDING', 'SUBMITTING', 'SUBMITTED');
+
+			CREATE TABLE pack_mint_item (
+				pack_id UUID NOT NULL,
+				attempt INTEGER NOT NULL,
+				adc_id UUID NOT NULL CONSTRAINT fk_pack_mint_item_adc REFERENCES adc (adc_id) ON DELETE RESTRICT,
+				position INTEGER NOT NULL,
+				CONSTRAINT pk_pack_mint_item PRIMARY KEY (pack_id, attempt, adc_id),
+				CONSTRAINT fk_pack_mint_item_attempt FOREIGN KEY (pack_id, attempt)
+					REFERENCES pack_mint (pack_id, attempt) ON DELETE RESTRICT
+			);
+
+			ALTER TABLE registry_entry ADD COLUMN proof_salt BYTEA;
+			ALTER TABLE registry_entry ADD CONSTRAINT ck_registry_entry_salt CHECK (proof_salt IS NULL OR length(proof_salt) = 32);
+		]]></sql>
+	</changeSet>
+</databaseChangeLog>

@@ -973,3 +973,136 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - The owner asked for packs in the collector portal before purchase exists: a public read-only list and a `/packs` page with price, size and odds; no stock, no contents, no buying.
 - Public like the catalog (chosen by Claude), cached 30 seconds to bound anonymous load.
+
+## 2026-12-13 - Purchase flow: payment, fill and mint request (PK-31)
+
+- `PurchaseService` authorizes, re-checks, captures, then turns the held pack into the buyer's ADCs and writes the two outbox events; a 30-second job finishes what a crash interrupted. No HTTP yet (PK-50) and nothing consumes the events yet.
+- Decided by Claude from the architect's recommendations: capture before fill, a paid pack is filled whatever changes afterwards, a hold with a capture in flight is never released by expiry or cancel, and sets cannot be sold before their release date.
+- Sealed ADCs are hidden from the vault through the new write-once `pack_adc` table. Verified by `PurchaseFlowIT` (duplicates, concurrency, crashes, failures, tampering) and the full backend suite; review results are in the PR.
+
+## 2026-12-13 - Sample packs in the development seed
+
+- The owner asked for test packs of different sizes and rarities: eleven packs over the demo sets (1 to 20 cards, several odds, draft/review/approved/coming-soon states) and commercial terms for the seeded brand, in a new dev-only changelog.
+- `DevSeedPackIT` checks them against the same content and offerability rules the portal uses.
+
+## 2026-12-13 - Same appearance switch in both portals (UI-03)
+
+- The owner noticed the collector portal used a text button where the admin portal has a sun/moon icon; the collector portal now uses the same round icon button.
+- Verified by the component tests, lint, build and a look in both modes in the browser.
+
+## 2026-12-13 - Opening a sealed pack (PK-32)
+
+- A collector can list their sealed packs (no contents, only the card count) and open one; only the current holder can, a repeat returns the same cards, and the draw seal is verified first.
+- Chosen by Claude from the design recommendation: a pack opens only once every ADC in it is issued, so nothing can be opened until the mint (PK-34) exists. Both reviews found that a pack refunded at the provider could still be opened; it is now refused. Verified by `PackOpenIT` and the full backend suite; recreate local databases (two new columns on `pack`).
+
+## 2026-12-14 - Transferring a sealed pack (PK-33)
+
+- A collector can give a sealed pack to another eligible collector (`POST /api/v1/collectors/me/packs/{packId}/transfer`, idempotency key required). All its ADCs move in one transaction, the pack stays sealed, and the ledger refuses to move or close a single card of it.
+- Ledger first, chain follows (D-05): each move is a write-once `pack_transfer` row, numbered per pack, that stays `PENDING` until PK-34 submits it. Chosen by the loop: the recipient is named by collector id, with no acceptance step.
+- Verified by `PackTransferIT` and the full backend suite (430 tests, 0 failures, 1 skipped). Security review found that the recipient was checked before the pack was known to be movable, which let a holder of an opened pack probe another collector id; fixed.
+
+## 2026-12-14 - Refunding a sealed pack (PK-35)
+
+- A platform administrator can refund a sealed pack the buyer still holds (`POST /api/v1/admin/packs/{packId}/refund`, new permission `PACK_SALE:REFUND`, MFA outside the development bypass). The cards are voided first, then the money is returned; recovery finishes it after a crash or a lost report.
+- A card never submitted for minting gives its serial back; after submission the serial is retired (new `RETIRED` status) and a minted card is burned, with `pack_void` as the pending burn. `pack_refund` is the audit record. Chosen by the loop: paid but unfillable orders move to PK-36.
+- Code and security reviews found nothing above low severity. Verified by `PackRefundIT`, `PackRefundMfaIT` and the full backend suite (444 tests, 0 failures, 1 skipped, run with C2 off after two JDK 27 compiler crashes); recreate local databases (a constraint on `edition_serial` changed in place).
+
+## 2026-12-14 - Payment reconciliation (PK-36)
+
+- A job (every 5 minutes) compares the provider's records with ours and applies what a lost report never said; a payment no sale explains, or one that disagrees, is only reported (`ALERT ...` log lines, no metrics stack yet).
+- Money for nothing delivered now goes back by itself: captured after a hold ended, or a paid order that can never be filled (serials freed). A capture learned after the hold ran out, with none ever requested, is not a sale.
+- Chosen by the loop: refund rather than re-hold, flag orphans, leave a provider refund of a fulfilled sale to the admin refund. Automatic refunds are recorded write-once in the new `system_refund` table (new changeset).
+- After review: a failed integrity check never refunds by itself (a wrong key causes it too), and a delivered sale the provider refunded stays reported. Full backend suite: 453 tests, 0 failures, 1 skipped (C2 off).
+
+## 2026-12-14 - Brand payout ledger (PK-41)
+
+- A filled pack accrues the brand's net in two entries (payable now, a reserve share after the contract's reserve days); a refund adds the negative of both. New `reserve_bps` in brand terms, default the whole net.
+- Brand admins read their own ledger (`GET /api/v1/brands/{brandId}/payout-ledger`); a platform admin with `PAYOUT:RUN` and MFA marks what is due as paid (mock provider only, no money moves).
+- Chosen by the loop: chargebacks do not reverse (the platform bears them, PK-05), manual runs without a schedule, no currency conversion (a run may name a currency other than the payout one), and per-sale ledger rows dated to the day as an exception to PK-04. Verified by `PayoutLedgerIT` and the full backend suite (C2 off). Recreate local databases.
+
+## 2026-12-14 - Collector pack API (PK-50)
+
+- Collectors can hold, pay, follow and cancel an order (`/api/v1/collectors/me/orders`, `Idempotency-Key` on checkout) and list their opened packs; offers, sealed packs, open and transfer were already there. Buyer always from the token; another collector's order answers like a missing one.
+- A per-account limit of 20 checkout/pay requests a minute (in process only; PK-62 owns the rest), and in development the mock provider's events are now delivered every second. Opening cannot be tried in the running app until the mint exists (PK-34).
+- Chosen by the loop: cancel endpoint added, no dev-only fake mint, the limit of 20. Verified by `CollectorPurchaseApiIT`, `MockPaymentDeliveryIT` and the full backend suite (C2 off).
+
+## 2026-12-14 - Collector portal: buy and open packs (PK-51)
+
+- `/packs` has a Buy button (signed out it leads to sign-in), `/checkout?order=` shows the hold countdown with Pay and Cancel and follows the order, and the new `/my-packs` (in the navigation) lists sealed and opened packs and reveals the cards.
+- Opening works only for issued cards, so it cannot be done in the running app before PK-34. No transfer screen (not on the card). Verified by the portal's tests, lint and build; not tried in a browser.
+
+## 2026-12-14 - Pack purchase invariant tests (PK-52)
+
+- Added `PackInvariantIT`: a sealed pack's cards appear in no buyer, recipient, ledger, public or refund response; no pack repeats a template; an expired hold creates nothing and asks for no mint. The design document now maps each epic rule to its test.
+- Mint batch, failure and retry cannot be tested until PK-34 builds them.
+
+## 2026-12-15 - Collector birth date, country and state (R-17)
+- The collector profile gets `birth_date`, `age_confirmed_at`, `country` and `region` (003-collector edited in place; recreate local databases). `PUT /api/v1/collectors/me/profile` sets them for the caller only: the birth date once (a different one is 409), the place while the account is ACTIVE. Admin reads omit the birth date. Self-declared, not verified. The loop chose this design for PK-63.
+- The collector portal profile page has a form for them.
+- Verified: CollectorDetailsIT, portal tests, lint and build.
+## 2026-12-15 - Purchase limits and a screening hook (PK-62)
+- Pack definitions get an optional `max_per_collector` (platform default 10 via `collectb.commerce.purchase.max-per-collector`); checkout counts the buyer's bought or being-bought orders for the pack under the per-buyer lock, so concurrent checkouts cannot exceed it (409). The admin pack form and details show and send it. Local databases need recreating (009 changed in place).
+- `PaymentScreeningPort` (optional bean) lets a provider's fraud result refuse a payment after authorization; refusal voids the authorization and fails the order. Rate limiting (429) already came with PK-50. The loop took the card's suggestion as the decision.
+- Verified: CollectorPurchaseApiIT (limit, release, default, three parallel checkouts, screening refusal), PackApiIT round trip, admin portal 88 tests and build.
+
+## 2026-12-15 - Age confirmation and country/state block list at checkout (PK-63)
+- Checkout (and the recheck before payment) now refuses a collector with no confirmed birth date, under the minimum age (default 18), with no country, or in a blocked country or US state; no hold is made and the refusal is recorded in `checkout_refusal`. The block list (`purchase_block_rule`, empty by default; counsel decides what goes in) is read and edited only by platform admins (`PURCHASE_RESTRICTION:MANAGE`, edits need MFA step-up) through `/api/v1/admin/purchase-restrictions`; removed rules stay on record.
+- Location is the declared profile place (self-declared). Test collectors and the dev seed user now carry a birth date and place. The portal shows the reason and links to the profile.
+- Verified: new tests in CollectorPurchaseApiIT (unconfirmed, minor and exactly 18, blocked state and country with no hold, blocked after the hold, admin-only edits), portal tests, lint and build.
+
+## 2026-12-15 - In-process outbox publisher with idempotent consumers (E-02)
+- `OutboxPublisher` (collectb-outbox) delivers due, unpublished outbox rows to the `OutboxConsumer` beans that list their type and version. One event per transaction, claimed with `FOR UPDATE SKIP LOCKED`; a receipt row (`outbox_receipt`, consumer plus event id) is written in the same transaction as the consumer's work, so a repeated delivery has no second effect and a failing consumer rolls back every consumer's changes for that event. Timer in `OutboxPublisherJob` (`collectb.outbox.publisher.*`, can be switched off).
+- On failure the row stays unpublished: attempts go up, `next_attempt_at` moves out by a doubling delay (5 s to 15 min), `last_error` keeps only the consumer name and exception class. After 10 attempts the row is parked (`dead_at`, error log). Unknown types and versions are left untouched. Published rows and receipts are purged after 30 days. The loop chose these numbers; D-07 gave none. Changeset 013-02 is appended, so no database recreate is needed.
+- Verified: OutboxPublisherIT (11 tests: delivery, repeated delivery with no second effect, rollback on failure, retry, parking, unknown type, backoff, purge, failure outside a consumer, log without messages, consumer name check) plus the existing outbox tests. No consumer exists yet, so nothing is delivered in the running app.
+
+## 2026-12-15 - Custody module and CustodyPort (K-01)
+- New module `collectb-custody` (plain Java, no sibling or provider dependency) with `CustodyPort` (resolve-or-create wallet by collector and idempotency key, find, and the freeze and recovery hooks suspend, reinstate, beginRecovery, completeRecovery), `CustodyWallet` (wallet id, collector id, status), `WalletStatus` with its transition table and the custody exceptions. Wired into the parent pom and platform-api.
+- The loop chose the transition table (extends the lifecycle chain in the design: SUSPENDED back to ACTIVE, recovery that fails back to SUSPENDED, CREATED to SUSPENDED so a freeze cannot be bypassed, CLOSED from any non-final state) and that a new wallet may be CREATED until the provider confirms, so callers treat only ACTIVE as usable.
+- Verified: CustodyPortContractTest (5 tests: no provider type reachable from the port, with a self-test that the detector sees a key type; exact shape of every changing call ending in the idempotency key; wallet fields; lifecycle table). Code review fixes: closure-based leak check, CREATED to SUSPENDED, closeWallet, resolve semantics documented. Tables, adapter and service are K-02 to K-04.
+
+## 2026-12-15 - Custody schema (K-02)
+- New changelog `015-custody.xml` (registered after the outbox): `custody_account` (one per collector, provider name, provider account reference) and `custodial_wallet` (provider wallet reference, public address, status, version), with real foreign keys to `collector`. No column can carry key material; the address check accepts only the 20-byte public form, so a 32-byte private key is refused.
+- Loop-chosen rules: one custody account per collector; at most one wallet per account that is not CLOSED (a partial unique index, so a closed wallet is replaced by a new one); a wallet beyond CREATED must have its provider reference and address; address (case-insensitive) and provider reference are unique. Status check matches `WalletStatus`.
+- Verified with `CustodySchemaIT` (8 tests, empty Testcontainers database) plus the K-01 contract test. Appended changeset, no database reset needed. No entity or repository yet (K-03/K-04). Not run against the live app.
+
+## 2026-12-15 - Sandbox custody provider (K-03)
+- New `CustodyProvider` interface (the custody context's side of a provider: `createWallet`, `findWallet`, `changeStatus`, each with a request key) and `ProviderWallet`, in `collectb-custody/.../provider`; `CustodyPort` is unchanged and reaches no provider type. `SandboxCustodyProvider` is a deterministic in-memory fake: reference and address come from a hash of the request key, a wallet reads CREATED until a configurable delay passes and then ACTIVE, and status changes follow `WalletStatus` and are idempotent by key.
+- `SandboxScenario` injects slowness (`latency`), N transient failures (`CustodyUnavailableException`), definitive refusal, and the confirmation delay; properties `collectb.custody.sandbox.*`. `SandboxCustodyConfiguration` creates the beans only when `collectb.custody.provider=sandbox` (set in the development profile); `SandboxCustodyProviderGuard` stops startup unless the profile is development or test, and always under prod/production (same pattern as the mock payment guard).
+- Verified with `SandboxCustodyProviderTest` (12) and `SandboxCustodyProviderGuardTest` (2), plus K-01 and K-02 tests. Nothing consumes the provider yet (K-04). Not run against the live app.
+- Reviews (code and security): nothing above low. Fixed: profile names are matched case-insensitively. Left as known LOW: a deploy that sets no profile falls back to `spring.profiles.default=development` and would pass the guard (same as the existing dev seed and mock payment guards); the sandbox key maps grow without bound (dev only).
+
+## 2026-12-15 - Idempotent wallet service (K-04)
+- `CustodyService` (in `collectb-custody`, plain JDBC on its own tables, `spring-boot-starter-jdbc` added) implements `CustodyPort`. Each call stores its intent in a short transaction before the provider is called (the wallet in CREATED, or a `custody_request` row), calls the provider with no transaction open (keyed by the wallet id, or the caller's key), then records the answer in a second short transaction. Concurrent first calls for one collector are serialised by the row lock on the collector's `custody_account`, so exactly one wallet is created; the partial unique index backs it.
+- New appended changeset `015-02-custody-request` (no database reset): one row per idempotency key with operation, collector, wallet, target status and outcome PENDING/DONE/REFUSED. Same key with another collector, operation or target is a `CustodyException`; a PENDING row is driven to its end by the same key after a provider timeout; a definitive provider refusal is stored as REFUSED and replayed. Each operation has its own allowed start states (suspend from CREATED/ACTIVE/RECOVERY_PENDING, reinstate and begin recovery from SUSPENDED, complete recovery from RECOVERY_PENDING, close from any non-final).
+- The `CustodyPort` bean is created in `SandboxCustodyConfiguration`, so it exists only with the sandbox provider; production has no bean until a real provider is added. A lock-order deadlock (account vs wallet) found by the concurrency test is fixed (account locked first everywhere). Verified with `CustodyServiceIT` (12 tests, 16 concurrent callers) plus K-01 to K-03 tests. Nothing calls the service yet (K-05, issuance). Not run against the live app.
+- Reviews (code and security): no blocker. Fixed: one change at a time per wallet (a second key gets a retryable `CustodyUnavailableException` while another key is still PENDING), a wallet that moved on during a change ends the request as REFUSED instead of leaving it PENDING, a provider refusal while confirming during a change is recorded as REFUSED, provider messages are replaced by a fixed one before they cross the port, `CustodyPort` Javadoc now states the trust model (callers derive idempotency keys on the server, check collector eligibility first, and authorize wallet ownership themselves). Tests grew to 14. Left as known: the idempotency key is one global namespace (fine while keys are server-derived); a RESOLVE request is stored DONE before the provider confirms (a repeated call still drives confirmation); the module now depends on `spring-boot-starter-jdbc` (CLAUDE.md row updated).
+
+## 2026-12-15 - Blockchain module and BlockchainPort (B-01)
+- New Maven module `collectb-blockchain` (plain Java, no sibling or chain-library dependency) with `BlockchainPort` (`submitMint`, `submitMintBatch`, `findMint`, `findMintBatch`, `observedEvents`), public value types (`WalletAddress`, `ProofHash`, `TransactionHash`, `TokenRef`), mint and batch views, `MintState` lifecycle, `MintFailure` catalogue and `BlockchainException`, `BlockchainUnavailableException`, `IdempotencyConflictException`. Registered in the root and Platform API poms; CLAUDE.md module table updated.
+- Decisions taken by the loop after a code review that found port gaps (all fixed before commit): one idempotency namespace and one live mint per ADC; a batch has a key, a lookup and a `settled`/`allConfirmed` rule so a pack is failed only when no token can still appear; views carry transaction, token, block, log index, confirmations and the required N so they match observed events; events have their own state type and a delivery-order cursor; the caller owns ordering and the chain side signs. Recorded in the design doc ("Blockchain port (B-01, built)").
+- Verified with `BlockchainPortContractTest` (9) and `CustodyPortContractTest` (5), which now share `PortLeakDetector`. No tables, adapter or caller yet (B-02 to B-05). Not run against the live app.
+
+## 2026-12-15 - Blockchain schema (B-02)
+- Appended changeset `016-blockchain.xml`: `blockchain_mint_request`, `blockchain_token`, `blockchain_event` (unique on tx hash + log index), `blockchain_cursor`. No local database reset is needed. Design doc paragraph "Blockchain schema (B-02, built)" lists what the schema enforces and what the B-04/B-05 services must keep.
+- A code review of the first draft found gaps, fixed before commit: one key namespace across single and batch mints with a content fingerprint, the mint recipient kept apart from the owner mirror, a mismatch flag and event dispositions for reconciliation, a cursor table, CONFIRMING bounds and an attempt number for "latest attempt". My own first draft also had a CHECK that passed on NULL (a chain without its contract); fixed and tested.
+- Verified with `BlockchainSchemaIT` (18 tests, Testcontainers). Not run against the live app; no service uses the tables yet (B-03 to B-05).
+
+## 2026-12-15 - Sandbox chain adapter (B-03)
+- `ChainProvider` seam and `SandboxChainProvider` in `collectb-blockchain`: numbered blocks, confirmation after N blocks (configurable, default 3), manual mining for deterministic tests or a block time that follows the clock; scenario switches for latency, unavailability (also after the chain accepted the call), refusal, on-chain failure, stalled and expired transactions, reorganisation, event redelivery and reversal. Platform API gets `SandboxChainConfiguration` and `SandboxChainProviderGuard` (development/test profiles only, never prod/production); the development profile turns it on with a 2-second block.
+- Decisions taken by the loop after a code review: `MintState` now allows REVERTED to SUBMITTED, CONFIRMING or CONFIRMED; a CONFIRMED mint stays CONFIRMED in `findMint` while the event stream reports a later revert; an on-chain failure is final; cursors carry the run and a foreign cursor restarts the stream; token numbers start at the start time in the development configuration. Recorded in the design doc ("Sandbox chain (B-03, built)").
+- Verified with `SandboxChainProviderTest` (25), `SandboxChainProviderGuardTest` (3), `BlockchainPortContractTest` (9) and `CustodySchemaIT` (8, proving the context still starts with the sandbox chain on); one `CustodySchemaIT` run failed once on context startup and passed on rerun (a Testcontainers hiccup, not reproduced). No service uses the chain yet (B-04). Not run against the live app.
+
+## 2026-12-15 - Submit mint with persisted intent (B-04)
+- `BlockchainService` implements `BlockchainPort` over the B-02 tables and the B-03 `ChainProvider`: intent and fingerprint stored before the chain is called, answer recorded after, idempotent by key, ambiguous outcomes stay pending (SUBMITTED) and are refreshed from the chain on read. Bean in `SandboxChainConfiguration` (sandbox chain only); `collectb-blockchain` now depends on `spring-boot-starter-jdbc`. New `MintInFlightException`; `BlockchainPort` Javadoc gained the trust and "not inside a transaction" notes.
+- Decisions taken by the loop after a code review (all fixed before commit): key lookup before the live-mint rule; a definitive chain refusal is stored FAILED/REJECTED; unexpected provider errors are "unavailable"; forbidden or mismatched chain answers are flagged (`ILLEGAL_MOVE`) or rejected, never applied; bounded retry on unique-index races; the service refuses to run inside a transaction. Recorded in the design doc ("Mint service (B-04, built)") with the rule B-05 uses for SUBMITTED rows.
+- Verified with `BlockchainServiceIT` (19 tests, Testcontainers, incl. crash-after-submit: the intent and the chain's transaction survive a lost answer, a later read or a retry with the same key completes it, one token), `SandboxChainProviderGuardTest` (3), `BlockchainPortContractTest` (9). Nothing calls the service yet; not run against the live app.
+
+## 2026-12-15 - Blockchain reconciliation job (B-05)
+- `BlockchainReconciler` (plain JDBC, `collectb-blockchain`) refreshes open mints from the chain, resubmits SUBMITTED mints the chain never saw (same key), stores the chain's events once by (tx hash, log index) with a cursor that moves in the same transaction, matches them to records by token and flags what does not fit (`mismatch_code`, event disposition MISMATCH) without changing it. `BlockchainReconciliationJob` in platform-api runs it every 30 s (sandbox only). `BlockchainService.apply` now ignores a stale answer behind the record and flags a changed token reference.
+- Decisions taken by the loop after a code review (design doc, "Reconciliation (B-05, built)"): mismatch rules and codes, position compared only when both sides are final, events before their record are matched later and not ignored, poison events skipped, flags kept until a person clears them (no tool yet).
+- Verified with `BlockchainReconciliationIT` (15: confirm and match, replay/redeliver/reorder keep one row each, lost answer, resubmit after the wait, on-chain failure, confirmed-then-reverted flagged and unchanged, wrong wallet, duplicate mint, transfer/burn, reorg block move not a mismatch, stale answer not a mismatch, concurrent runs), `BlockchainServiceIT` 19, `BlockchainSchemaIT` 18, guard test 3, contract test 9. Not run against the live app.
+
+## 2026-12-15 - Mint batch per pack (PK-34, first slice)
+- A filled pack is minted as one batch and its cards become ISSUED, so a bought pack opens: `PackMintService` (adc; `pack_mint`, `pack_mint_item`, salt and issuance hash in `registry_entry`, settle idempotently per card), `PackMintRequestedConsumer`, `PackMintOrchestrator` and `PackMintJob` (platform-api; custody wallet + `BlockchainPort.submitMintBatch`, settle from `findMintBatch`), `CustodyPort.findActiveWalletAddress`. Changeset 017 is appended (no database reset needed). On in the development profile (`collectb.pack-mint.enabled`), off in the ITs that fill packs.
+- Decisions taken by the loop after an architect design and a code review (design doc, "Pack mint (PK-34, built, first slice)"): tokens go to the original buyer's wallet; random per-card salt; retry only failed cards under a new key (max 3); late or replaced attempts change nothing; a key conflict or mint in flight never fails cards. Open: transfers in order, burns for refunds, reveal, a STUCK state with an operator path.
+- Verified with 8 new tests in `PackOpenIT` (17 total: one batch then open, repeat request, crash after submit, failed batch retried without duplicate tokens, partial answers, late answer, void and cancelled pending), plus `PackRefundIT`, `PackTransferIT`, `PurchaseFlowIT`, `RegistryEntryIT`, custody and blockchain suites. Not run against the live app; the full backend suite ran only in CI.

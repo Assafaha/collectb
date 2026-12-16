@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- Custody context (collectb-custody, K-02). Holds the mapping from a collector to the custody provider's account
+	     and wallets. It never holds key material: private keys, seeds, shares and signing credentials stay with the
+	     provider, and no column here can carry one (CustodySchemaIT checks the column names). The wallet address is the
+	     public on-chain address, null until the provider has confirmed the wallet.
+	     One custody account per collector; an account has one or more wallets over time, but at most one that is not
+	     CLOSED, which is the wallet CustodyPort.resolveOrCreateWallet hands out. version is for optimistic locking.
+	     The status values and transitions are those of WalletStatus (K-01). -->
+	<changeSet id="015-01-custody" author="claude">
+		<sql><![CDATA[
+			CREATE TABLE custody_account (
+				custody_account_id UUID NOT NULL CONSTRAINT pk_custody_account PRIMARY KEY DEFAULT gen_random_uuid(),
+				collector_id UUID NOT NULL CONSTRAINT fk_custody_account_collector
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				provider VARCHAR(50) NOT NULL,
+				provider_account_ref VARCHAR(200),
+				version BIGINT NOT NULL DEFAULT 0,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT uq_custody_account_collector UNIQUE (collector_id),
+				CONSTRAINT ck_custody_account_provider CHECK (provider ~ '^[a-z][a-z0-9-]{0,49}$'),
+				CONSTRAINT ck_custody_account_ref CHECK (provider_account_ref IS NULL OR length(provider_account_ref) > 0)
+			);
+			CREATE TABLE custodial_wallet (
+				wallet_id UUID NOT NULL CONSTRAINT pk_custodial_wallet PRIMARY KEY DEFAULT gen_random_uuid(),
+				custody_account_id UUID NOT NULL CONSTRAINT fk_custodial_wallet_account
+					REFERENCES custody_account (custody_account_id) ON DELETE RESTRICT,
+				provider_wallet_ref VARCHAR(200),
+				wallet_address VARCHAR(100),
+				wallet_status VARCHAR(30) NOT NULL DEFAULT 'CREATED',
+				version BIGINT NOT NULL DEFAULT 0,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT ck_custodial_wallet_status CHECK (wallet_status IN
+					('CREATED', 'ACTIVE', 'SUSPENDED', 'RECOVERY_PENDING', 'CLOSED')),
+				CONSTRAINT ck_custodial_wallet_ref CHECK (provider_wallet_ref IS NULL OR length(provider_wallet_ref) > 0),
+				CONSTRAINT ck_custodial_wallet_address CHECK (wallet_address IS NULL OR wallet_address ~ '^0x[0-9a-fA-F]{40}$'),
+				CONSTRAINT ck_custodial_wallet_confirmed CHECK (wallet_status IN ('CREATED', 'CLOSED')
+					OR (provider_wallet_ref IS NOT NULL AND wallet_address IS NOT NULL))
+			);
+			CREATE UNIQUE INDEX uq_custodial_wallet_open ON custodial_wallet (custody_account_id)
+				WHERE wallet_status <> 'CLOSED';
+			CREATE UNIQUE INDEX uq_custodial_wallet_provider_ref ON custodial_wallet (provider_wallet_ref)
+				WHERE provider_wallet_ref IS NOT NULL;
+			CREATE UNIQUE INDEX uq_custodial_wallet_address ON custodial_wallet (lower(wallet_address))
+				WHERE wallet_address IS NOT NULL;
+		]]></sql>
+	</changeSet>
+
+	<!-- K-04: the idempotency record of the custody service. One row per idempotency key: what was asked, for which
+	     collector and wallet, and how it ended. The intent is stored before the provider is called, so a crash or a
+	     provider timeout leaves a PENDING row that the same key drives to its end. REFUSED is a definitive provider
+	     refusal, replayed as such. -->
+	<changeSet id="015-02-custody-request" author="claude">
+		<sql><![CDATA[
+			CREATE TABLE custody_request (
+				request_id UUID NOT NULL CONSTRAINT pk_custody_request PRIMARY KEY DEFAULT gen_random_uuid(),
+				idempotency_key VARCHAR(200) NOT NULL,
+				operation VARCHAR(30) NOT NULL,
+				collector_id UUID NOT NULL CONSTRAINT fk_custody_request_collector
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				wallet_id UUID NOT NULL CONSTRAINT fk_custody_request_wallet
+					REFERENCES custodial_wallet (wallet_id) ON DELETE RESTRICT,
+				target_status VARCHAR(30),
+				reason_code VARCHAR(50),
+				outcome VARCHAR(10) NOT NULL DEFAULT 'PENDING',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT uq_custody_request_key UNIQUE (idempotency_key),
+				CONSTRAINT ck_custody_request_operation CHECK (operation IN
+					('RESOLVE', 'SUSPEND', 'REINSTATE', 'BEGIN_RECOVERY', 'COMPLETE_RECOVERY', 'CLOSE')),
+				CONSTRAINT ck_custody_request_target CHECK (target_status IS NULL OR target_status IN
+					('ACTIVE', 'SUSPENDED', 'RECOVERY_PENDING', 'CLOSED')),
+				CONSTRAINT ck_custody_request_outcome CHECK (outcome IN ('PENDING', 'DONE', 'REFUSED')),
+				CONSTRAINT ck_custody_request_shape CHECK ((operation = 'RESOLVE') = (target_status IS NULL))
+			);
+			CREATE INDEX ix_custody_request_wallet ON custody_request (wallet_id);
+		]]></sql>
+	</changeSet>
+
+</databaseChangeLog>

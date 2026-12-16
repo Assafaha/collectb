@@ -13,7 +13,7 @@ import com.fasterxml.jackson.annotation.JsonAnySetter;
  */
 public record AddCommercialTermsRequest(BigDecimal platformFeeBps, String payoutCurrency,
 		BigDecimal minimumPayoutMinor, BigDecimal holdMinutes, PayoutSchedule payoutSchedule, BigDecimal reserveDays,
-		Instant effectiveFrom) {
+		Instant effectiveFrom, BigDecimal reserveBps) {
 
 	@JsonAnySetter
 	void rejectUnknown(String name, Object value) {
@@ -23,7 +23,7 @@ public record AddCommercialTermsRequest(BigDecimal platformFeeBps, String payout
 	public NewCommercialTerms toNewTerms() {
 		return new NewCommercialTerms(toInt("platformFeeBps", platformFeeBps), payoutCurrency,
 				toLong("minimumPayoutMinor", minimumPayoutMinor), toInt("holdMinutes", holdMinutes), payoutSchedule,
-				toInt("reserveDays", reserveDays), effectiveFrom);
+				toInt("reserveDays", reserveDays), effectiveFrom, toInt("reserveBps", reserveBps));
 	}
 
 	private static Integer toInt(String field, BigDecimal value) {

@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- Blockchain context (collectb-blockchain, B-02). Public chain references and the platform's record of what it
+	     asked the chain to do; nothing here can hold key material (BlockchainSchemaIT checks the column names), and
+	     no personal data, no per-ADC salt and no provider reference goes into these tables (D-04). The adc_id foreign
+	     key is a schema-level reference only: the blockchain module holds adc_id as a plain UUID in its own JDBC and
+	     never reads or writes adc tables. adc.mint_status stays the ADC context's own mirror; the blockchain module
+	     is authoritative for the mint and is never allowed to write adc.
+
+	     blockchain_mint_request: one row per idempotency key, the single namespace of the port for submitMint and
+	     submitMintBatch. fingerprint is a hash of the request content (every item's ADC, recipient and both hashes, in
+	     order), so "same key, different content" is detected by comparing it. item_count is 1 for a SINGLE; the
+	     service checks that a BATCH has 1 to 500 items and contiguous positions (the schema bounds each position).
+
+	     blockchain_token: one row per mint ATTEMPT of one ADC (the port's MintView); attempt_no counts attempts per
+	     ADC and is the tiebreak for "latest attempt". mint_state is the port's MintState; token_status is the token
+	     lifecycle of the design (PENDING until the mint is CONFIRMED). mint_wallet_address is the recipient at mint and
+	     never changes; owner_wallet_address mirrors the current owner on-chain (null until MINTED; ownership itself stays
+	     with the ADC ownership ledger). At most one attempt per ADC is live, that is, not FAILED. Chain references
+	     are all-or-nothing and null until the transaction is seen; a REVERTED to SUBMITTED move must clear all six
+	     together. mismatch_code and mismatch_at are set by reconciliation (B-05) when chain and records disagree;
+	     they flag, they never change the state. The service sets updated_at and version.
+
+	     blockchain_event: an event observed on-chain, identified by (tx_hash, log_index), so a redelivered event is the
+	     same row (upsert; the service never lowers confirmations nor moves CONFIRMED back to CONFIRMING). A REVERTED
+	     report after CONFIRMED keeps the state and sets disposition MISMATCH. disposition NEW is the reconciliation
+	     queue; events that are not the platform's (OTHER, or tokens it did not mint) end as IGNORED, matched ones as
+	     MATCHED with token_id. token_number is an unsigned decimal of at most 78 digits (uint256 needs 78).
+
+	     blockchain_cursor: where an event consumer stopped (the port's opaque cursor, at most 200 characters), so a
+	     restart does not replay from the beginning. -->
+	<changeSet id="016-01-blockchain" author="claude">
+		<sql><![CDATA[
+			CREATE TABLE blockchain_mint_request (
+				request_key VARCHAR(200) NOT NULL CONSTRAINT pk_blockchain_mint_request PRIMARY KEY,
+				request_kind VARCHAR(10) NOT NULL,
+				item_count INTEGER NOT NULL,
+				fingerprint VARCHAR(64) NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT uq_blockchain_mint_request_kind UNIQUE (request_key, request_kind),
+				CONSTRAINT ck_blockchain_mint_request_key CHECK (length(request_key) > 0),
+				CONSTRAINT ck_blockchain_mint_request_kind CHECK (request_kind IN ('SINGLE', 'BATCH')),
+				CONSTRAINT ck_blockchain_mint_request_count CHECK (item_count BETWEEN 1 AND 500
+					AND (request_kind = 'BATCH' OR item_count = 1)),
+				CONSTRAINT ck_blockchain_mint_request_fingerprint CHECK (fingerprint ~ '^[0-9a-f]{64}$')
+			);
+
+			CREATE TABLE blockchain_token (
+				token_id UUID NOT NULL CONSTRAINT pk_blockchain_token PRIMARY KEY DEFAULT gen_random_uuid(),
+				adc_id UUID NOT NULL CONSTRAINT fk_blockchain_token_adc REFERENCES adc (adc_id) ON DELETE RESTRICT,
+				attempt_no INTEGER NOT NULL DEFAULT 1,
+				request_key VARCHAR(200) NOT NULL,
+				request_kind VARCHAR(10) NOT NULL,
+				batch_position INTEGER,
+				mint_wallet_address VARCHAR(42) NOT NULL,
+				owner_wallet_address VARCHAR(42),
+				issuance_hash VARCHAR(64) NOT NULL,
+				passport_hash VARCHAR(64) NOT NULL,
+				mint_state VARCHAR(20) NOT NULL DEFAULT 'SUBMITTED',
+				token_status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+				failure_code VARCHAR(20),
+				confirmations INTEGER NOT NULL DEFAULT 0,
+				required_confirmations INTEGER NOT NULL,
+				chain VARCHAR(40),
+				contract_address VARCHAR(42),
+				token_number VARCHAR(78),
+				mint_tx_hash VARCHAR(66),
+				mint_block_number BIGINT,
+				mint_log_index INTEGER,
+				mismatch_code VARCHAR(30),
+				mismatch_at TIMESTAMPTZ,
+				last_reconciled_at TIMESTAMPTZ,
+				version BIGINT NOT NULL DEFAULT 0,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT fk_blockchain_token_request FOREIGN KEY (request_key, request_kind)
+					REFERENCES blockchain_mint_request (request_key, request_kind) ON DELETE RESTRICT,
+				CONSTRAINT uq_blockchain_token_key_adc UNIQUE (request_key, adc_id),
+				CONSTRAINT uq_blockchain_token_attempt UNIQUE (adc_id, attempt_no),
+				CONSTRAINT ck_blockchain_token_attempt CHECK (attempt_no >= 1),
+				CONSTRAINT ck_blockchain_token_position CHECK ((request_kind = 'BATCH') = (batch_position IS NOT NULL)
+					AND (batch_position IS NULL OR batch_position BETWEEN 0 AND 499)),
+				CONSTRAINT ck_blockchain_token_wallets CHECK (mint_wallet_address ~ '^0x[0-9a-f]{40}$'
+					AND (owner_wallet_address IS NULL OR owner_wallet_address ~ '^0x[0-9a-f]{40}$')),
+				CONSTRAINT ck_blockchain_token_hashes CHECK (issuance_hash ~ '^[0-9a-f]{64}$'
+					AND passport_hash ~ '^[0-9a-f]{64}$'),
+				CONSTRAINT ck_blockchain_token_mint_state CHECK (mint_state IN
+					('SUBMITTED', 'CONFIRMING', 'CONFIRMED', 'FAILED', 'REVERTED')),
+				CONSTRAINT ck_blockchain_token_status CHECK (token_status IN
+					('PENDING', 'MINTED', 'TRANSFER_PENDING', 'TRANSFERRED', 'FROZEN', 'RECOVERED')),
+				CONSTRAINT ck_blockchain_token_minted CHECK (token_status = 'PENDING' OR mint_state = 'CONFIRMED'),
+				CONSTRAINT ck_blockchain_token_owner CHECK ((token_status = 'PENDING') = (owner_wallet_address IS NULL)),
+				CONSTRAINT ck_blockchain_token_failure CHECK ((mint_state = 'FAILED') = (failure_code IS NOT NULL)
+					AND (failure_code IS NULL OR failure_code IN ('REJECTED', 'EXPIRED', 'CONTRACT_ERROR', 'UNKNOWN'))),
+				CONSTRAINT ck_blockchain_token_confirmations CHECK (confirmations >= 0 AND required_confirmations >= 1
+					AND (mint_state <> 'CONFIRMED' OR confirmations >= required_confirmations)
+					AND (mint_state <> 'CONFIRMING' OR (confirmations >= 1 AND confirmations < required_confirmations))
+					AND (mint_state NOT IN ('SUBMITTED', 'REVERTED') OR confirmations = 0)),
+				CONSTRAINT ck_blockchain_token_chain_refs CHECK (
+					(chain IS NULL AND contract_address IS NULL AND token_number IS NULL AND mint_tx_hash IS NULL
+						AND mint_block_number IS NULL AND mint_log_index IS NULL)
+					OR (chain IS NOT NULL AND contract_address IS NOT NULL AND token_number IS NOT NULL
+						AND mint_tx_hash IS NOT NULL AND mint_block_number IS NOT NULL AND mint_log_index IS NOT NULL
+						AND chain ~ '^[a-z0-9][a-z0-9-]{1,39}$' AND contract_address ~ '^0x[0-9a-f]{40}$'
+						AND token_number ~ '^(0|[1-9][0-9]{0,77})$' AND mint_tx_hash ~ '^0x[0-9a-f]{64}$'
+						AND mint_block_number >= 0 AND mint_log_index >= 0)),
+				CONSTRAINT ck_blockchain_token_seen CHECK (mint_state NOT IN ('CONFIRMING', 'CONFIRMED')
+					OR mint_tx_hash IS NOT NULL),
+				CONSTRAINT ck_blockchain_token_mismatch CHECK ((mismatch_code IS NULL) = (mismatch_at IS NULL)
+					AND (mismatch_code IS NULL OR mismatch_code ~ '^[A-Z][A-Z0-9_]{1,29}$'))
+			);
+			CREATE UNIQUE INDEX uq_blockchain_token_single_key ON blockchain_token (request_key)
+				WHERE request_kind = 'SINGLE';
+			CREATE UNIQUE INDEX uq_blockchain_token_batch_position ON blockchain_token (request_key, batch_position)
+				WHERE request_kind = 'BATCH';
+			CREATE UNIQUE INDEX uq_blockchain_token_live_adc ON blockchain_token (adc_id)
+				WHERE mint_state <> 'FAILED';
+			CREATE UNIQUE INDEX uq_blockchain_token_chain_token ON blockchain_token (chain, contract_address, token_number)
+				WHERE token_number IS NOT NULL;
+			CREATE UNIQUE INDEX uq_blockchain_token_mint_event ON blockchain_token (mint_tx_hash, mint_log_index)
+				WHERE mint_tx_hash IS NOT NULL;
+			CREATE INDEX ix_blockchain_token_open ON blockchain_token (updated_at)
+				WHERE mint_state IN ('SUBMITTED', 'CONFIRMING', 'REVERTED');
+			CREATE INDEX ix_blockchain_token_mismatch ON blockchain_token (mismatch_at)
+				WHERE mismatch_code IS NOT NULL;
+
+			CREATE TABLE blockchain_event (
+				event_id UUID NOT NULL CONSTRAINT pk_blockchain_event PRIMARY KEY DEFAULT gen_random_uuid(),
+				tx_hash VARCHAR(66) NOT NULL,
+				log_index INTEGER NOT NULL,
+				block_number BIGINT NOT NULL,
+				event_type VARCHAR(20) NOT NULL,
+				chain VARCHAR(40),
+				contract_address VARCHAR(42),
+				token_number VARCHAR(78),
+				from_address VARCHAR(42),
+				to_address VARCHAR(42),
+				confirmations INTEGER NOT NULL DEFAULT 0,
+				event_state VARCHAR(20) NOT NULL,
+				disposition VARCHAR(10) NOT NULL DEFAULT 'NEW',
+				token_id UUID CONSTRAINT fk_blockchain_event_token REFERENCES blockchain_token (token_id)
+					ON DELETE RESTRICT,
+				delivery_count INTEGER NOT NULL DEFAULT 1,
+				first_seen_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				last_seen_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT uq_blockchain_event_tx_log UNIQUE (tx_hash, log_index),
+				CONSTRAINT ck_blockchain_event_tx CHECK (tx_hash ~ '^0x[0-9a-f]{64}$'),
+				CONSTRAINT ck_blockchain_event_position CHECK (log_index >= 0 AND block_number >= 0
+					AND confirmations >= 0 AND delivery_count >= 1),
+				CONSTRAINT ck_blockchain_event_type CHECK (event_type IN ('MINT', 'TRANSFER', 'BURN', 'OTHER')),
+				CONSTRAINT ck_blockchain_event_state CHECK (event_state IN ('CONFIRMING', 'CONFIRMED', 'REVERTED')),
+				CONSTRAINT ck_blockchain_event_confirmed CHECK (event_state <> 'CONFIRMED' OR confirmations >= 1),
+				CONSTRAINT ck_blockchain_event_disposition CHECK (disposition IN
+					('NEW', 'MATCHED', 'IGNORED', 'MISMATCH')),
+				CONSTRAINT ck_blockchain_event_matched CHECK ((disposition = 'MATCHED') = (token_id IS NOT NULL)
+					OR disposition = 'MISMATCH'),
+				CONSTRAINT ck_blockchain_event_token_ref CHECK (
+					(chain IS NULL AND contract_address IS NULL AND token_number IS NULL)
+					OR (chain IS NOT NULL AND contract_address IS NOT NULL AND token_number IS NOT NULL
+						AND chain ~ '^[a-z0-9][a-z0-9-]{1,39}$' AND contract_address ~ '^0x[0-9a-f]{40}$'
+						AND token_number ~ '^(0|[1-9][0-9]{0,77})$')),
+				CONSTRAINT ck_blockchain_event_token_required CHECK (event_type = 'OTHER' OR token_number IS NOT NULL),
+				CONSTRAINT ck_blockchain_event_addresses CHECK (
+					(from_address IS NULL OR from_address ~ '^0x[0-9a-f]{40}$')
+					AND (to_address IS NULL OR to_address ~ '^0x[0-9a-f]{40}$')
+					AND (event_type <> 'MINT' OR (from_address IS NULL AND to_address IS NOT NULL))
+					AND (event_type <> 'BURN' OR (from_address IS NOT NULL AND to_address IS NULL))
+					AND (event_type <> 'TRANSFER' OR (from_address IS NOT NULL AND to_address IS NOT NULL)))
+			);
+			CREATE INDEX ix_blockchain_event_token ON blockchain_event (token_id) WHERE token_id IS NOT NULL;
+			CREATE INDEX ix_blockchain_event_new ON blockchain_event (first_seen_at) WHERE disposition = 'NEW';
+			CREATE INDEX ix_blockchain_event_chain_token ON blockchain_event (chain, contract_address, token_number)
+				WHERE token_number IS NOT NULL;
+
+			CREATE TABLE blockchain_cursor (
+				consumer VARCHAR(50) NOT NULL CONSTRAINT pk_blockchain_cursor PRIMARY KEY,
+				cursor_value VARCHAR(200) NOT NULL,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT ck_blockchain_cursor_consumer CHECK (consumer ~ '^[a-z][a-z0-9-]{0,49}$')
+			);
+		]]></sql>
+	</changeSet>
+</databaseChangeLog>

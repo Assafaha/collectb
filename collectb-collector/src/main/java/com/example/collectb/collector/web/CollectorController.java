@@ -11,13 +11,16 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.collectb.collector.service.BirthDateLockedException;
 import com.example.collectb.collector.service.CollectorActor;
 import com.example.collectb.collector.service.CollectorNotFoundException;
 import com.example.collectb.collector.service.CollectorService;
 import com.example.collectb.collector.service.CollectorStatusTransitionException;
+import com.example.collectb.collector.service.InvalidProfileDetailsException;
 import com.example.collectb.collector.service.InvalidStatusChangeReasonException;
 
 @RestController
@@ -33,7 +36,17 @@ public class CollectorController {
 	@GetMapping("/api/v1/collectors/me")
 	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:READ')")
 	public CollectorProfileResponse me(Authentication authentication) {
-		return CollectorProfileResponse.from(collectorService.getByUserId(CollectorActor.userId(authentication)));
+		return CollectorProfileResponse
+				.forOwner(collectorService.getByUserId(CollectorActor.userId(authentication)));
+	}
+
+	/** Sets the authenticated collector's own details. No id is accepted, so no other collector is reachable. */
+	@PutMapping("/api/v1/collectors/me/profile")
+	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:WRITE')")
+	public CollectorProfileResponse declare(@RequestBody CollectorDetailsRequest request,
+			Authentication authentication) {
+		return CollectorProfileResponse.forOwner(collectorService.declareDetails(
+				CollectorActor.userId(authentication), request.birthDate(), request.country(), request.region()));
 	}
 
 	/** Admin read of any collector. Authorization runs before the lookup, so ids cannot be probed. */
@@ -83,6 +96,16 @@ public class CollectorController {
 	@ExceptionHandler(InvalidStatusChangeReasonException.class)
 	public ResponseEntity<String> handleInvalidReason(InvalidStatusChangeReasonException ex) {
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
+	}
+
+	@ExceptionHandler(InvalidProfileDetailsException.class)
+	public ResponseEntity<String> handleInvalidDetails(InvalidProfileDetailsException ex) {
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
+	}
+
+	@ExceptionHandler(BirthDateLockedException.class)
+	public ResponseEntity<String> handleBirthDateLocked(BirthDateLockedException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
 	}
 
 	@ExceptionHandler(CollectorNotFoundException.class)

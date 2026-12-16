@@ -108,7 +108,12 @@
 				pack_status VARCHAR(20) NOT NULL,
 				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-				CONSTRAINT ck_pack_status CHECK (pack_status IN ('HELD', 'RELEASED', 'SEALED', 'OPENED', 'VOIDED'))
+				-- Who opened it, and when (PK-32). Opening happens once.
+				opened_at TIMESTAMPTZ,
+				opened_by_collector_id UUID,
+				CONSTRAINT ck_pack_status CHECK (pack_status IN ('HELD', 'RELEASED', 'SEALED', 'OPENED', 'VOIDED')),
+				CONSTRAINT ck_pack_opened CHECK ((pack_status = 'OPENED') = (opened_at IS NOT NULL)
+					AND (opened_at IS NULL) = (opened_by_collector_id IS NULL))
 			);
 			CREATE TABLE pack_slot_item (
 				pack_id UUID NOT NULL CONSTRAINT fk_pack_slot_item_pack REFERENCES pack (pack_id) ON DELETE RESTRICT,
@@ -178,6 +183,26 @@
 		</sql>
 	</changeSet>
 
+	<!-- Which ADC was made from which card of a pack (PK-31). Separate because pack_slot_item is written once. Written
+	     once too. An ADC listed here stays hidden until its pack is opened (PK-04). -->
+	<changeSet id="008-08-pack-adc" author="claude">
+		<sql splitStatements="true">
+			CREATE TABLE pack_adc (
+				pack_id UUID NOT NULL,
+				position INTEGER NOT NULL,
+				adc_id UUID NOT NULL CONSTRAINT fk_pack_adc_adc REFERENCES adc (adc_id) ON DELETE RESTRICT,
+				CONSTRAINT pk_pack_adc PRIMARY KEY (pack_id, position),
+				CONSTRAINT uq_pack_adc_adc UNIQUE (adc_id),
+				CONSTRAINT fk_pack_adc_item FOREIGN KEY (pack_id, position)
+					REFERENCES pack_slot_item (pack_id, position) ON DELETE RESTRICT
+			);
+			CREATE TRIGGER trg_pack_adc_immutable BEFORE UPDATE OR DELETE ON pack_adc
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_adc_no_truncate BEFORE TRUNCATE ON pack_adc
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+		</sql>
+	</changeSet>
+
 	<!-- Pool of pre-allocated serials for limited editions (D-01): FREE -> RESERVED -> CONFIRMED, claimed with
 	     FOR UPDATE SKIP LOCKED, released to FREE on cancel, a CONFIRMED serial is never reused. A failed issuance
 	     stays RESERVED so a retry keeps its serial. -->
@@ -210,7 +235,7 @@
 		<sql>
 			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_serial_positive CHECK (serial > 0);
 			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_status
-				CHECK (status IN ('FREE', 'RESERVED', 'CONFIRMED'));
+				CHECK (status IN ('FREE', 'RESERVED', 'CONFIRMED', 'RETIRED'));
 			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_adc
 				CHECK ((status = 'FREE') = (adc_id IS NULL AND pack_id IS NULL));
 			ALTER TABLE edition_serial ADD CONSTRAINT ck_edition_serial_confirmed_adc
@@ -388,6 +413,57 @@
 			ALTER TABLE registry_entry ADD CONSTRAINT ck_registry_entry_status
 				CHECK (registration_status IN ('REGISTERED', 'DISPUTED', 'REVOKED', 'SUPERSEDED'));
 			ALTER TABLE registry_entry ADD CONSTRAINT ck_registry_entry_hash CHECK (length(authenticity_hash) = 64 AND authenticity_hash !~ '[^0-9a-f]');
+		</sql>
+	</changeSet>
+
+	<!-- A sealed pack's moves between collectors (PK-33). The ownership ledger moves first; chain_status stays PENDING
+	     until the chain transfer of the pack's tokens is confirmed (D-05, PK-34). The idempotency key is the sender's. -->
+	<changeSet id="008-09-pack-transfer" author="claude">
+		<sql splitStatements="true">
+			CREATE TABLE pack_transfer (
+				transfer_id UUID NOT NULL CONSTRAINT pk_pack_transfer PRIMARY KEY,
+				pack_id UUID NOT NULL CONSTRAINT fk_pack_transfer_pack REFERENCES pack (pack_id) ON DELETE RESTRICT,
+				-- the order in which this pack's transfers go to the chain
+				sequence_no INTEGER NOT NULL,
+				from_collector_id UUID NOT NULL CONSTRAINT fk_pack_transfer_from
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				to_collector_id UUID NOT NULL CONSTRAINT fk_pack_transfer_to
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				idempotency_key VARCHAR(100) NOT NULL,
+				chain_status VARCHAR(20) NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL,
+				CONSTRAINT uq_pack_transfer_key UNIQUE (from_collector_id, idempotency_key),
+				CONSTRAINT uq_pack_transfer_sequence UNIQUE (pack_id, sequence_no),
+				CONSTRAINT ck_pack_transfer_key CHECK (length(btrim(idempotency_key)) > 0),
+				CONSTRAINT ck_pack_transfer_parties CHECK (from_collector_id != to_collector_id),
+				CONSTRAINT ck_pack_transfer_chain_status
+					CHECK (chain_status IN ('PENDING', 'SUBMITTED', 'CONFIRMED', 'FAILED'))
+			);
+			-- written once; only the chain progress changes
+			CREATE TRIGGER trg_pack_transfer_immutable BEFORE DELETE OR UPDATE OF transfer_id, pack_id, sequence_no,
+					from_collector_id, to_collector_id, idempotency_key, created_at ON pack_transfer
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_transfer_no_truncate BEFORE TRUNCATE ON pack_transfer
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+		</sql>
+	</changeSet>
+
+	<!-- A sealed pack voided for a refund (PK-35). Its tokens, if any, are burned afterwards: chain_status is that
+	     pending work (PK-05, PK-34). -->
+	<changeSet id="008-10-pack-void" author="claude">
+		<sql splitStatements="true">
+			CREATE TABLE pack_void (
+				pack_id UUID NOT NULL CONSTRAINT pk_pack_void PRIMARY KEY
+					CONSTRAINT fk_pack_void_pack REFERENCES pack (pack_id) ON DELETE RESTRICT,
+				chain_status VARCHAR(20) NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT ck_pack_void_chain_status
+					CHECK (chain_status IN ('NOT_REQUIRED', 'PENDING', 'SUBMITTED', 'CONFIRMED', 'FAILED'))
+			);
+			CREATE TRIGGER trg_pack_void_immutable BEFORE DELETE OR UPDATE OF pack_id, created_at ON pack_void
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_pack_void_no_truncate BEFORE TRUNCATE ON pack_void
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
 		</sql>
 	</changeSet>
 

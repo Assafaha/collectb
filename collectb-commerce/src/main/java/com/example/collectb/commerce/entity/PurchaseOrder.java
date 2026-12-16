@@ -63,6 +63,25 @@ public class PurchaseOrder {
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
 
+	@Column(name = "transaction_id")
+	private UUID transactionId;
+
+	@Column(name = "capture_requested_at")
+	private Instant captureRequestedAt;
+
+	@Column(name = "paid_at")
+	private Instant paidAt;
+
+	@Column(name = "fill_attempts", nullable = false)
+	private int fillAttempts;
+
+	@Column(name = "fill_blocked_reason")
+	private String fillBlockedReason;
+
+	/** Written by the recovery job only, so that it takes its turns in order. */
+	@Column(name = "last_recovery_at", insertable = false, updatable = false)
+	private Instant lastRecoveryAt;
+
 	protected PurchaseOrder() {
 	}
 
@@ -93,8 +112,103 @@ public class PurchaseOrder {
 		if (!status.isOpen()) {
 			throw new IllegalStateException("Order " + orderId + " is " + status + " and cannot become " + outcome);
 		}
+		if (captureRequestedAt != null && outcome != OrderStatus.FAILED) {
+			throw new IllegalStateException("Order " + orderId + " has a capture in flight and cannot become " + outcome);
+		}
 		status = outcome;
-		updatedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+		touch();
+	}
+
+	/** A sale was opened for it; the provider has not been asked yet, or has not answered. */
+	public void paymentStarted(UUID sale) {
+		require(status == OrderStatus.HELD, "start a payment");
+		transactionId = sale;
+		status = OrderStatus.PAYMENT_PENDING;
+		touch();
+	}
+
+	/** Recorded before the provider is asked to take the money. */
+	public void captureRequested() {
+		require(status == OrderStatus.PAYMENT_PENDING, "capture");
+		captureRequestedAt = now();
+		touch();
+	}
+
+	/** The provider confirmed the money. From here the pack is owed to the buyer. */
+	public void paid() {
+		require(status.isOpen(), "be paid");
+		status = OrderStatus.PAID;
+		paidAt = now();
+		touch();
+	}
+
+	public void fulfilled() {
+		require(status == OrderStatus.PAID, "be fulfilled");
+		status = OrderStatus.FULFILLED;
+		touch();
+	}
+
+	public void refundRequested() {
+		require(status == OrderStatus.FULFILLED, "be refunded");
+		status = OrderStatus.REFUND_PENDING;
+		touch();
+	}
+
+	/** Paid, but nothing can ever be delivered. */
+	public void refundUnfilled() {
+		require(status == OrderStatus.PAID, "give up filling");
+		status = OrderStatus.REFUND_PENDING;
+		touch();
+	}
+
+	public void refunded() {
+		require(status == OrderStatus.REFUND_PENDING, "complete a refund");
+		status = OrderStatus.REFUNDED;
+		touch();
+	}
+
+	/** Counts a failed fill. Only a failure that retrying cannot cure stops the retries. */
+	public void fillFailed(String reason, boolean block) {
+		require(status == OrderStatus.PAID, "fail to fill");
+		fillAttempts++;
+		if (block) {
+			fillBlockedReason = reason;
+		}
+		touch();
+	}
+
+	private void require(boolean allowed, String action) {
+		if (!allowed) {
+			throw new IllegalStateException("Order " + orderId + " is " + status + " and cannot " + action);
+		}
+	}
+
+	private static Instant now() {
+		return Instant.now().truncatedTo(ChronoUnit.MICROS);
+	}
+
+	private void touch() {
+		updatedAt = now();
+	}
+
+	public Instant getUpdatedAt() {
+		return updatedAt;
+	}
+
+	public UUID getTransactionId() {
+		return transactionId;
+	}
+
+	public Instant getCaptureRequestedAt() {
+		return captureRequestedAt;
+	}
+
+	public int getFillAttempts() {
+		return fillAttempts;
+	}
+
+	public String getFillBlockedReason() {
+		return fillBlockedReason;
 	}
 
 	public UUID getOrderId() {

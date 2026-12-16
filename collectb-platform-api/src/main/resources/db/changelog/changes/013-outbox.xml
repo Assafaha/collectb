@@ -33,4 +33,23 @@
 		]]></sql>
 	</changeSet>
 
+	<!-- E-02: delivery state. dead_at parks an event after the maximum attempts; outbox_receipt records which consumer
+	     handled which event, in the consumer's own transaction, so a repeated delivery has no second effect. -->
+	<changeSet id="013-02-outbox-publisher" author="claude">
+		<sql><![CDATA[
+			ALTER TABLE outbox_event ADD COLUMN dead_at TIMESTAMPTZ;
+			ALTER TABLE outbox_event ADD COLUMN last_error VARCHAR(200);
+			DROP INDEX ix_outbox_event_pending;
+			CREATE INDEX ix_outbox_event_pending ON outbox_event (next_attempt_at, created_at)
+				WHERE published_at IS NULL AND dead_at IS NULL;
+			CREATE TABLE outbox_receipt (
+				consumer VARCHAR(100) NOT NULL,
+				event_id UUID NOT NULL,
+				processed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT pk_outbox_receipt PRIMARY KEY (consumer, event_id)
+			);
+			CREATE INDEX ix_outbox_receipt_processed ON outbox_receipt (processed_at);
+		]]></sql>
+	</changeSet>
+
 </databaseChangeLog>

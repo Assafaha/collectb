@@ -5,9 +5,10 @@ import { useEffect, useState } from "react";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { formatOdds, formatPrice, getPacks, type PublicPack } from "@/lib/packs";
+import { BuyButton } from "./BuyButton";
 import styles from "./page.module.css";
 
-/** The packs on sale, readable signed out. Browsing only: buying comes with the purchase flow. */
+/** The packs on sale, readable signed out. Buying needs a collector account. */
 export default function Packs() {
   const [packs, setPacks] = useState<PublicPack[]>();
   const [failed, setFailed] = useState(false);
@@ -24,7 +25,7 @@ export default function Packs() {
       </header>
       <h1>Packs</h1>
       <p className="muted">
-        Buying is not available yet. Within a rarity, every card still in stock is equally likely, and no card appears
+        Payments are simulated: no money moves. Within a rarity, every card still in stock is equally likely, and no card appears
         twice in one pack.
       </p>
 
@@ -54,6 +55,7 @@ export default function Packs() {
                 </li>
               ))}
             </ul>
+            <BuyButton packDefinitionId={pack.packId} name={pack.name} />
           </li>
         ))}
       </ul>

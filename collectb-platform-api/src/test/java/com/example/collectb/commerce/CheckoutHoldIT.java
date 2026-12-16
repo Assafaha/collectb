@@ -36,6 +36,7 @@ import com.example.collectb.commerce.service.CheckoutIdempotencyConflictExceptio
 import com.example.collectb.commerce.service.HoldLimitExceededException;
 import com.example.collectb.commerce.service.HoldOrder;
 import com.example.collectb.commerce.service.HoldRateLimitExceededException;
+import com.example.collectb.commerce.service.OrderNotCancellableException;
 import com.example.collectb.commerce.service.OrderNotFoundException;
 import com.example.collectb.commerce.service.PackNotOfferableException;
 import com.example.collectb.commerce.service.PackSoldOutException;
@@ -44,7 +45,7 @@ import com.example.collectb.pack.PackFixtures.Slot;
 import com.example.collectb.pack.service.PackOfferabilityService;
 
 /** PK-21: a checkout hold is atomic, idempotent by key, and gives its serials back when it ends without a sale. */
-@SpringBootTest(properties = "collectb.commerce.hold.sweep-enabled=false")
+@SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false", "collectb.pack-mint.enabled=false" })
 @Import(PostgresTestcontainerConfiguration.class)
 class CheckoutHoldIT {
 
@@ -84,7 +85,7 @@ class CheckoutHoldIT {
 
 	private UUID buyer() {
 		UUID id = UUID.randomUUID();
-		jdbc.update("INSERT INTO collector (collector_id, user_id, display_name) VALUES (?, ?, 'Buyer')", id,
+		jdbc.update("INSERT INTO collector (collector_id, user_id, display_name, birth_date, age_confirmed_at, country, region) VALUES (?, ?, 'Buyer', DATE '1990-01-01', now(), 'US', 'NY')", id,
 				fixtures.user());
 		collectors.add(id);
 		return id;
@@ -413,7 +414,7 @@ class CheckoutHoldIT {
 		HoldOrder held = hold(buyer, pack(new Slot(1, template)));
 		jdbc.update("UPDATE purchase_order SET status = 'PAID' WHERE order_id = ?", held.orderId());
 
-		assertThatThrownBy(() -> holds.cancel(held.orderId(), buyer)).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> holds.cancel(held.orderId(), buyer)).isInstanceOf(OrderNotCancellableException.class);
 		holds.releaseExpired(held.expiresAt().plusSeconds(60));
 
 		assertThat(free(template)).isZero();
