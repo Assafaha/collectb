@@ -57,7 +57,7 @@ class BlockchainPortContractTest {
 				ProofHash.class, ProofHash.class, String.class);
 		assertThat(Arrays.stream(BlockchainPort.class.getDeclaredMethods()).map(Method::getName))
 				.containsExactlyInAnyOrder("submitMint", "submitMintBatch", "findMint", "findMintBatch",
-						"observedEvents");
+						"observedEvents", "fenceMintKey", "isMintKeyFenced");
 	}
 
 	private static Method method(String name) {
