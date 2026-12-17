@@ -7,6 +7,9 @@ import java.util.UUID;
 import com.example.collectb.blockchain.model.ChainEventPage;
 import com.example.collectb.blockchain.model.MintItem;
 import com.example.collectb.blockchain.model.MintView;
+import com.example.collectb.blockchain.model.TokenRef;
+import com.example.collectb.blockchain.model.TransferView;
+import com.example.collectb.blockchain.model.WalletAddress;
 
 /**
  * The blockchain context's side of a chain provider (D-03: sandbox first, Polygon Amoy before a public launch). The
@@ -29,6 +32,20 @@ public interface ChainProvider {
 
 	/** The current view of one item of an earlier submission, which is how a pending mint is found to be confirmed. */
 	Optional<MintView> findMint(String requestKey, UUID adcId);
+
+	/**
+	 * Submits the move of all {@code tokens} from one wallet to another as one transaction, signed by the platform's
+	 * operator account: all of them move or none does. The events are TRANSFER events, the log index is the position.
+	 */
+	default TransferView submitTransfer(List<TokenRef> tokens, WalletAddress from, WalletAddress to,
+			String requestKey) {
+		throw new UnsupportedOperationException("this provider does not transfer tokens");
+	}
+
+	/** The current view of an earlier transfer submission. */
+	default Optional<TransferView> findTransfer(String requestKey) {
+		throw new UnsupportedOperationException("this provider does not transfer tokens");
+	}
 
 	/** Events in delivery order after {@code cursor}; see {@code BlockchainPort#observedEvents}. */
 	ChainEventPage events(String cursor, int limit);

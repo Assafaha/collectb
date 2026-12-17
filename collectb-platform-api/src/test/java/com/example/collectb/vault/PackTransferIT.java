@@ -51,7 +51,7 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-33: a sealed pack moves to another collector with all its cards, once, and stays sealed. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false", "collectb.pack-transfer.enabled=false" })
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
 class PackTransferIT {

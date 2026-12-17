@@ -1132,3 +1132,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Removed the hardcoded "Collectb Admin Portal" footer (and its `.footer` CSS) from the Thymeleaf `login.html`: the page is the shared sign-in for collectors, brand users and admins, so it must not name one portal.
 - No per-audience footer: admins and brand users share a client, so they cannot be told apart before login; the card header already says "Collectb".
 - Verified with `CollectorSessionRenewalIT`, `Oauth2PkceAuthorizationCodeFlowIT`, `CollectorOauth2ClientIT` (9 tests, green) and by viewing the template in a browser.
+
+## 2026-12-17 - Sealed-pack transfers go to the chain in order (PK-34b)
+
+- After a sealed pack changes hands, a job sends its tokens to the new holder's custody wallet: one transaction per ledger transfer, strictly in sequence order, retried under a new key only after a recorded failure.
+- The blockchain module stores each request before sending it and remembers every transaction hash it was seen in, so reconciliation can tell a reorg of our own transfer from a transfer we never asked for (both reviews found the first version got this wrong).
+- Open, on the board: a suspended or closed intermediate recipient blocks the chain transfers to every later holder of the pack.
+- Verified with `PackTransferChainIT` on the sandbox chain and the full backend suite. Changeset 020 is appended, no local database reset needed.

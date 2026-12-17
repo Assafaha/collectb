@@ -42,7 +42,7 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-32: a sealed pack shows nothing of its contents, and only its holder can open it, once. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false", "collectb.pack-transfer.enabled=false" })
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
 class PackOpenIT {

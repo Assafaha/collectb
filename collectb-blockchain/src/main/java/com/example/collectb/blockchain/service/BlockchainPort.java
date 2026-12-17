@@ -9,6 +9,7 @@ import com.example.collectb.blockchain.model.MintBatch;
 import com.example.collectb.blockchain.model.MintBatchView;
 import com.example.collectb.blockchain.model.MintView;
 import com.example.collectb.blockchain.model.ProofHash;
+import com.example.collectb.blockchain.model.TransferView;
 import com.example.collectb.blockchain.model.WalletAddress;
 
 /**
@@ -40,8 +41,8 @@ import com.example.collectb.blockchain.model.WalletAddress;
  *
  * <p><b>Trust and use.</b> The service behind this port trusts its caller: the caller decides which ADC may be minted, to which wallet (an ACTIVE custody wallet of the right owner) and with which hashes, and derives idempotency keys on the server, never from client input. The key namespace is global, so anyone holding a key can read its batch, and a single submit for an ADC that already has a live mint under another key returns that mint without checking that its wallet and hashes are the ones asked for (the view carries neither). A batch containing such an ADC is refused with a {@link MintInFlightException}. Never call the port inside a database transaction: the intent must be durable before the chain is called.
  *
- * <p>Not here yet, and addable without changing what exists: transfers and burns (they will generalize the mint views
- * into operation views), the sealed-pack reveal, registry checkpoints (B-09).
+ * <p>Not here yet, and addable without changing what exists: burns, the sealed-pack reveal, registry checkpoints
+ * (B-09).
  */
 public interface BlockchainPort {
 
@@ -81,6 +82,21 @@ public interface BlockchainPort {
 
 	/** Whether {@link #fenceMintKey} has taken this key out of use. */
 	boolean isMintKeyFenced(String idempotencyKey);
+
+	/**
+	 * Submits the move of the tokens of {@code adcIds} to {@code to}, as one transaction: all move or none does. They
+	 * move from the wallet this context has on record as their owner. Idempotent by key like a mint; while the transfer
+	 * is not final no other key can move these tokens, and they belong to {@code to} only once it is CONFIRMED. A new
+	 * key for the same tokens is for after the previous one FAILED.
+	 *
+	 * @throws TransferNotReadyException when the tokens cannot be moved now; nothing was stored under the key
+	 * @throws IdempotencyConflictException when the key was used with other content
+	 * @throws BlockchainUnavailableException when the outcome is unknown; retry with the same key
+	 */
+	TransferView submitTransfer(Collection<UUID> adcIds, WalletAddress to, String idempotencyKey);
+
+	/** A transfer by its key, refreshed from the chain while it is not final. Empty when nothing was submitted. */
+	Optional<TransferView> findTransfer(String idempotencyKey);
 
 	/**
 	 * Events seen on-chain, in the order they are delivered after {@code cursor} (the empty string starts at the
