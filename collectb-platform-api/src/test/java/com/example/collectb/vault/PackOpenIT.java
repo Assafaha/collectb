@@ -52,6 +52,8 @@ class PackOpenIT {
 	private static final int CARDS = 3;
 
 	@Autowired
+	private com.example.collectb.collector.service.CollectorEligibilityPolicy eligibility;
+	@Autowired
 	private MockMvc mockMvc;
 	@Autowired
 	private JdbcTemplate jdbc;
@@ -279,7 +281,7 @@ class PackOpenIT {
 	}
 
 	private com.example.collectb.packmint.PackMintOrchestrator orchestrator() {
-		return new com.example.collectb.packmint.PackMintOrchestrator(mints, custody, blockchain, java.time.Duration.ofHours(1));
+		return new com.example.collectb.packmint.PackMintOrchestrator(mints, custody, blockchain, eligibility, java.time.Duration.ofHours(1));
 	}
 
 	private com.example.collectb.blockchain.provider.SandboxChainProvider sandbox() {

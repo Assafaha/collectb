@@ -66,8 +66,16 @@ public class BlockchainReconciler {
 	private final ChainProvider provider;
 	private final BlockchainService service;
 
+	private final MintResendPolicy resendPolicy;
+
 	public BlockchainReconciler(JdbcClient jdbc, TransactionOperations tx, ChainProvider provider,
 			BlockchainService service) {
+		this(jdbc, tx, provider, service, adcIds -> true);
+	}
+
+	public BlockchainReconciler(JdbcClient jdbc, TransactionOperations tx, ChainProvider provider,
+			BlockchainService service, MintResendPolicy resendPolicy) {
+		this.resendPolicy = Objects.requireNonNull(resendPolicy, "resendPolicy");
 		this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
 		this.tx = Objects.requireNonNull(tx, "tx");
 		this.provider = Objects.requireNonNull(provider, "provider");
@@ -167,6 +175,9 @@ public class BlockchainReconciler {
 					.param("id", row.tokenId()).query((rs, n) -> List.of(rs.getString(1), rs.getString(2))).single();
 			items.add(new MintItem(row.adcId(), new WalletAddress(row.mintWallet()), new ProofHash(hashes.get(0)),
 					new ProofHash(hashes.get(1))));
+		}
+		if (!resendPolicy.mayResend(rows.stream().map(TokenRow::adcId).toList())) {
+			return;
 		}
 		if (!service.claimSend(key)) {
 			return;
