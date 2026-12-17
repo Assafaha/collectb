@@ -31,6 +31,8 @@ import com.example.collectb.blockchain.service.BlockchainUnavailableException;
 import com.example.collectb.blockchain.service.IdempotencyConflictException;
 import com.example.collectb.blockchain.service.MintInFlightException;
 import com.example.collectb.blockchain.service.MintKeyFencedException;
+import com.example.collectb.collector.service.CollectorEligibilityPolicy;
+import com.example.collectb.collector.service.CollectorEligibilityResult;
 import com.example.collectb.custody.model.CustodyWallet;
 import com.example.collectb.custody.model.WalletStatus;
 import com.example.collectb.custody.service.CustodyException;
@@ -43,7 +45,8 @@ import com.example.collectb.custody.service.CustodyPort;
  * its key, which is safe to repeat) and SUBMITTED (read the batch and settle every card from it). Whatever cannot be
  * done now (the wallet is not ACTIVE yet, the chain or custody is unavailable) is left as it is and tried again on the
  * next run, so a crash or an outage loses nothing. The tokens go to the wallet of the collector the cards were issued
- * to, even if the sealed pack moved meanwhile; a transfer of a sealed pack is sent to the chain after this mint
+ * to, even if the sealed pack moved meanwhile, and only while that collector is eligible: nothing is created or sent
+ * for a suspended, closed or ineligible one. A transfer of a sealed pack is sent to the chain after this mint
  * confirms (a later card).
  */
 @Component
@@ -55,10 +58,13 @@ public class PackMintOrchestrator {
 	private final PackMintService mints;
 	private final CustodyPort custody;
 	private final BlockchainPort blockchain;
+	private final CollectorEligibilityPolicy eligibility;
 	private final Duration stuckAfter;
 
 	public PackMintOrchestrator(PackMintService mints, CustodyPort custody, BlockchainPort blockchain,
+			CollectorEligibilityPolicy eligibility,
 			@Value("${collectb.pack-mint.stuck-after:PT1H}") Duration stuckAfter) {
+		this.eligibility = eligibility;
 		this.stuckAfter = stuckAfter;
 		this.mints = mints;
 		this.custody = custody;
@@ -138,7 +144,8 @@ public class PackMintOrchestrator {
 					submit(attempt, wallet.get(), mints.cards(attempt.packId(), attempt.attempt()));
 				}
 				else if (blockchain.findMintBatch(attempt.key()).isPresent()) {
-					// an earlier call got through before the wallet was suspended: the batch can still settle
+					// the batch is stored, and an earlier call may have got through: follow it to its end. Whether it is sent
+					// again is up to reconciliation, which asks EligibleMintResendPolicy first
 					mints.submitted(attempt.packId(), attempt.attempt());
 				}
 			}
@@ -150,6 +157,10 @@ public class PackMintOrchestrator {
 	private Optional<WalletAddress> wallet(UUID packId) {
 		UUID collector = mints.recipient(packId).orElse(null);
 		if (collector == null) {
+			return Optional.empty();
+		}
+		// before custody is asked, which would create the wallet; the attempt waits, and is flagged if it waits too long
+		if (!(eligibility.evaluate(collector) instanceof CollectorEligibilityResult.Eligible)) {
 			return Optional.empty();
 		}
 		CustodyWallet wallet = custody.resolveOrCreateWallet(collector, "pack-mint:" + packId);

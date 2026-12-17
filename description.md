@@ -1116,3 +1116,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - If a mint reached the chain but its answer was lost, a refusal of the re-send used to record the mint FAILED, so the pack could be refunded and still get its token. Sends are now counted per key (`send_count`, changeset 019 appended), and a refusal is final only for the only send; this covers the reconciler's re-send too.
 - Fails closed: a mint whose re-sends are refused for good stays stuck until a person looks at it. The operator action for that and the requirements on a real chain adapter are card B-04c.
 - Verified with 5 new tests in `BlockchainServiceIT` (the first four failed before the fix) plus the blockchain and pack suites; code and security review findings applied or carded.
+
+## 2026-12-17 - No wallet or mint for a suspended or closed buyer (PK-34e)
+- The pack mint checks the buyer's eligibility before it creates a custody wallet or sends the batch, and reconciliation checks it again before re-sending a stored batch (`MintResendPolicy`). The pack waits, and can be refunded or released for refund unless its batch is already stored.
+- The re-send path was found by the security and code reviews; it has a regression test.
+- Verified with 6 new tests in `PackRefundIT` plus the pack, blockchain and custody suites. Whether a sealed pack may be transferred while its mint is in flight is left as an open product question.
