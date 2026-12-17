@@ -1126,3 +1126,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Owner decision: a sealed pack can be transferred only once every card in it is ISSUED. Otherwise the buyer and the holder could differ while the mint is stuck, the buyer is suspended or a refund is due.
 - `PackTransferService` refuses with 409 "This pack is still being confirmed" under the pack lock, before the recipient is checked. The collector portal has no transfer action yet.
 - Verified with 2 new tests in `PackTransferIT` (both failed before the change) plus the pack, vault and purchase suites.
+
+## 2026-12-17 - Neutral hosted login page
+
+- Removed the hardcoded "Collectb Admin Portal" footer (and its `.footer` CSS) from the Thymeleaf `login.html`: the page is the shared sign-in for collectors, brand users and admins, so it must not name one portal.
+- No per-audience footer: admins and brand users share a client, so they cannot be told apart before login; the card header already says "Collectb".
+- Verified with `CollectorSessionRenewalIT`, `Oauth2PkceAuthorizationCodeFlowIT`, `CollectorOauth2ClientIT` (9 tests, green) and by viewing the template in a browser.
