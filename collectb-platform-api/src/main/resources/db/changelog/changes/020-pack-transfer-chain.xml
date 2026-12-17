@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- Sending a sealed pack's transfers to the chain (PK-34b). Appended rather than edited into 008 and 016, so an
+	     existing local database needs no reset.
+
+	     pack_transfer (ADC context) gets the progress of its chain transfer: chain_attempt is part of the idempotency
+	     key and goes up only after the previous attempt FAILED. The unique index allows one transfer of a pack to be
+	     with the chain at a time.
+
+	     blockchain_transfer (Blockchain context): one row per idempotency key, moving the tokens listed in
+	     blockchain_transfer_item in one transaction. Wallet addresses are public; no collector id is stored here. -->
+	<changeSet id="020-01-pack-transfer-chain" author="claude">
+		<sql><![CDATA[
+			ALTER TABLE pack_transfer
+				ADD COLUMN chain_attempt INTEGER NOT NULL DEFAULT 1,
+				ADD COLUMN chain_sent_at TIMESTAMPTZ,
+				ADD COLUMN chain_next_at TIMESTAMPTZ,
+				ADD COLUMN chain_checked_at TIMESTAMPTZ,
+				ADD COLUMN chain_progressed_at TIMESTAMPTZ,
+				ADD COLUMN stuck_at TIMESTAMPTZ,
+				ADD CONSTRAINT ck_pack_transfer_chain_attempt CHECK (chain_attempt >= 1);
+			CREATE UNIQUE INDEX uq_pack_transfer_in_flight ON pack_transfer (pack_id)
+				WHERE chain_status IN ('SUBMITTED', 'FAILED');
+			CREATE INDEX ix_pack_transfer_open ON pack_transfer (pack_id, sequence_no) WHERE chain_status <> 'CONFIRMED';
+
+			CREATE TABLE blockchain_transfer (
+				request_key VARCHAR(200) NOT NULL CONSTRAINT pk_blockchain_transfer PRIMARY KEY,
+				fingerprint VARCHAR(64) NOT NULL,
+				from_address VARCHAR(42) NOT NULL,
+				to_address VARCHAR(42) NOT NULL,
+				item_count INTEGER NOT NULL,
+				transfer_state VARCHAR(20) NOT NULL DEFAULT 'SUBMITTED',
+				failure_code VARCHAR(20),
+				confirmations INTEGER NOT NULL DEFAULT 0,
+				required_confirmations INTEGER NOT NULL,
+				tx_hash VARCHAR(66),
+				block_number BIGINT,
+				send_count INTEGER NOT NULL DEFAULT 0,
+				mismatch_code VARCHAR(30),
+				mismatch_at TIMESTAMPTZ,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT ck_blockchain_transfer_key CHECK (length(request_key) > 0),
+				CONSTRAINT ck_blockchain_transfer_fingerprint CHECK (fingerprint ~ '^[0-9a-f]{64}$'),
+				CONSTRAINT ck_blockchain_transfer_wallets CHECK (from_address ~ '^0x[0-9a-f]{40}$'
+					AND to_address ~ '^0x[0-9a-f]{40}$' AND from_address <> to_address),
+				CONSTRAINT ck_blockchain_transfer_count CHECK (item_count BETWEEN 1 AND 500 AND send_count >= 0),
+				CONSTRAINT ck_blockchain_transfer_state CHECK (transfer_state IN
+					('SUBMITTED', 'CONFIRMING', 'CONFIRMED', 'FAILED', 'REVERTED')),
+				CONSTRAINT ck_blockchain_transfer_failure CHECK ((transfer_state = 'FAILED') = (failure_code IS NOT NULL)
+					AND (failure_code IS NULL OR failure_code IN ('REJECTED', 'EXPIRED', 'CONTRACT_ERROR', 'UNKNOWN'))),
+				CONSTRAINT ck_blockchain_transfer_confirmations CHECK (confirmations >= 0 AND required_confirmations >= 1
+					AND (transfer_state <> 'CONFIRMED' OR confirmations >= required_confirmations)),
+				CONSTRAINT ck_blockchain_transfer_tx CHECK ((tx_hash IS NULL) = (block_number IS NULL)
+					AND (tx_hash IS NULL OR (tx_hash ~ '^0x[0-9a-f]{64}$' AND block_number >= 0))
+					AND (transfer_state NOT IN ('CONFIRMING', 'CONFIRMED') OR tx_hash IS NOT NULL)),
+				CONSTRAINT ck_blockchain_transfer_mismatch CHECK ((mismatch_code IS NULL) = (mismatch_at IS NULL)
+					AND (mismatch_code IS NULL OR mismatch_code ~ '^[A-Z][A-Z0-9_]{1,29}$'))
+			);
+			CREATE UNIQUE INDEX uq_blockchain_transfer_tx ON blockchain_transfer (tx_hash) WHERE tx_hash IS NOT NULL;
+
+			CREATE TABLE blockchain_transfer_item (
+				request_key VARCHAR(200) NOT NULL CONSTRAINT fk_blockchain_transfer_item_request
+					REFERENCES blockchain_transfer (request_key) ON DELETE RESTRICT,
+				token_id UUID NOT NULL CONSTRAINT fk_blockchain_transfer_item_token
+					REFERENCES blockchain_token (token_id) ON DELETE RESTRICT,
+				position INTEGER NOT NULL,
+				CONSTRAINT pk_blockchain_transfer_item PRIMARY KEY (request_key, token_id),
+				CONSTRAINT uq_blockchain_transfer_item_position UNIQUE (request_key, position),
+				CONSTRAINT ck_blockchain_transfer_item_position CHECK (position BETWEEN 0 AND 499)
+			);
+			CREATE INDEX ix_blockchain_transfer_item_token ON blockchain_transfer_item (token_id);
+
+			-- every transaction a request was ever seen in: a reorg re-includes the same request under another hash, and
+			-- the events of the earlier one are still ours
+			CREATE TABLE blockchain_transfer_hash (
+				request_key VARCHAR(200) NOT NULL CONSTRAINT fk_blockchain_transfer_hash_request
+					REFERENCES blockchain_transfer (request_key) ON DELETE CASCADE,
+				tx_hash VARCHAR(66) NOT NULL,
+				CONSTRAINT pk_blockchain_transfer_hash PRIMARY KEY (request_key, tx_hash),
+				CONSTRAINT ck_blockchain_transfer_hash CHECK (tx_hash ~ '^0x[0-9a-f]{64}$')
+			);
+		]]></sql>
+	</changeSet>
+</databaseChangeLog>

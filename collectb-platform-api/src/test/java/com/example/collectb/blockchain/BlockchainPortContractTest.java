@@ -49,7 +49,7 @@ class BlockchainPortContractTest {
 
 	@Test
 	void everyChangingCallEndsInTheIdempotencyKeyAndTheSurfaceIsTheKnownOne() {
-		for (String name : List.of("submitMint", "submitMintBatch")) {
+		for (String name : List.of("submitMint", "submitMintBatch", "submitTransfer")) {
 			Method method = method(name);
 			assertThat(method.getParameterTypes()[method.getParameterCount() - 1]).as(name).isEqualTo(String.class);
 		}
@@ -57,7 +57,7 @@ class BlockchainPortContractTest {
 				ProofHash.class, ProofHash.class, String.class);
 		assertThat(Arrays.stream(BlockchainPort.class.getDeclaredMethods()).map(Method::getName))
 				.containsExactlyInAnyOrder("submitMint", "submitMintBatch", "findMint", "findMintBatch",
-						"observedEvents", "fenceMintKey", "isMintKeyFenced");
+						"observedEvents", "fenceMintKey", "isMintKeyFenced", "submitTransfer", "findTransfer");
 	}
 
 	private static Method method(String name) {

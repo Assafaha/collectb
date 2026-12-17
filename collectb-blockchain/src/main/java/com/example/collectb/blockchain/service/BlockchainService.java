@@ -28,6 +28,7 @@ import com.example.collectb.blockchain.model.MintView;
 import com.example.collectb.blockchain.model.ProofHash;
 import com.example.collectb.blockchain.model.TokenRef;
 import com.example.collectb.blockchain.model.TransactionHash;
+import com.example.collectb.blockchain.model.TransferView;
 import com.example.collectb.blockchain.model.WalletAddress;
 import com.example.collectb.blockchain.provider.ChainProvider;
 
@@ -82,6 +83,7 @@ public class BlockchainService implements BlockchainPort {
 	private final TransactionOperations tx;
 	private final ChainProvider provider;
 	private final int requiredConfirmations;
+	private final BlockchainTransfers transfers;
 
 	/**
 	 * @param requiredConfirmations N of decision D-03, stored with a new mint until the chain's own answer says
@@ -96,6 +98,19 @@ public class BlockchainService implements BlockchainPort {
 			throw new IllegalArgumentException("at least one confirmation is required");
 		}
 		this.requiredConfirmations = requiredConfirmations;
+		this.transfers = new BlockchainTransfers(jdbc, tx, provider, requiredConfirmations);
+	}
+
+	@Override
+	public TransferView submitTransfer(Collection<UUID> adcIds, WalletAddress to, String idempotencyKey) {
+		notInTransaction();
+		return transfers.submit(adcIds, to, key(idempotencyKey));
+	}
+
+	@Override
+	public Optional<TransferView> findTransfer(String idempotencyKey) {
+		notInTransaction();
+		return transfers.find(key(idempotencyKey));
 	}
 
 	@Override
