@@ -247,7 +247,7 @@ class MfaEnrollmentIT {
 	/** A token issued after a second factor (what M-02 issues). */
 	private RequestPostProcessor secondFactor() {
 		return jwt().jwt(j -> j.subject(userId.toString()).claim("user_id", userId.toString())
-				.claim("auth_strength", "mfa_pwd"));
+				.claim("auth_strength", "mfa_pwd").claim("mfa_at", Instant.now().getEpochSecond()));
 	}
 
 	private String login(String email) throws Exception {

@@ -365,7 +365,7 @@ class CatalogTemplateLifecycleRejectionIT {
 		return jwt().jwt(token -> token
 				.subject(user.email())
 				.claim("user_id", user.userId())
-				.claim("auth_strength", "mfa")
+				.claim("auth_strength", "mfa").claim("mfa_at", java.time.Instant.now().getEpochSecond())
 				.claim("scopes", List.of(Map.of(
 						"role", "BRAND_ADMIN",
 						"scope_type", "BRAND",

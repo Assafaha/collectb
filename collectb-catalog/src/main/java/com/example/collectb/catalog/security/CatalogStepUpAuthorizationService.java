@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 public class CatalogStepUpAuthorizationService {
 
 	private final boolean mfaRequired;
+	private final java.time.Duration window;
 
 	public CatalogStepUpAuthorizationService(Environment environment) {
 		boolean bypass = environment.getProperty("collectb.catalog.allow-development-mfa-bypass", Boolean.class, false);
@@ -19,6 +20,7 @@ public class CatalogStepUpAuthorizationService {
 			throw new IllegalStateException("Catalog MFA bypass is allowed only in the development profile, never Production");
 		}
 		mfaRequired = !bypass;
+		window = java.time.Duration.parse(environment.getProperty("collectb.security.step-up-window", "PT10M"));
 		if (bypass) {
 			LoggerFactory.getLogger(CatalogStepUpAuthorizationService.class)
 					.warn("Catalog MFA bypass enabled for development. MFA is mandatory for Production.");
@@ -38,6 +40,22 @@ public class CatalogStepUpAuthorizationService {
 			return false;
 		}
 		String strength = jwtAuthentication.getToken().getClaimAsString("auth_strength");
-		return "mfa".equalsIgnoreCase(strength) || "mfa_pwd".equalsIgnoreCase(strength);
+		if (!("mfa".equalsIgnoreCase(strength) || "mfa_pwd".equalsIgnoreCase(strength))) {
+			return false;
+		}
+		// recent (D-09): judged by when the second factor was verified, not by the age of the token
+		Object verifiedAt = jwtAuthentication.getToken().getClaims().get("mfa_at");
+		long at;
+		if (verifiedAt instanceof Number number) {
+			at = number.longValue();
+		}
+		else if (verifiedAt instanceof java.time.Instant instant) {
+			at = instant.getEpochSecond();
+		}
+		else {
+			return false;
+		}
+		long now = java.time.Instant.now().getEpochSecond();
+		return at <= now + 5 && now - at <= window.toSeconds();
 	}
 }

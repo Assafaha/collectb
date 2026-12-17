@@ -246,7 +246,7 @@ class CatalogWorkflowIT {
 		return jwt().jwt(token -> token
 				.subject(email)
 				.claim("user_id", userId)
-				.claim("auth_strength", "mfa")
+				.claim("auth_strength", "mfa").claim("mfa_at", java.time.Instant.now().getEpochSecond())
 				.claim("scopes", java.util.List.of(Map.of(
 						"role", "BRAND_ADMIN",
 						"scope_type", "BRAND",

@@ -52,9 +52,11 @@ public class MfaController {
 	}
 
 	private final MfaFactorService mfa;
+	private final MfaStepUp stepUp;
 
-	public MfaController(MfaFactorService mfa) {
+	public MfaController(MfaFactorService mfa, MfaStepUp stepUp) {
 		this.mfa = mfa;
+		this.stepUp = stepUp;
 	}
 
 	@GetMapping("/api/v1/me/mfa")
@@ -110,8 +112,8 @@ public class MfaController {
 				.body(new ErrorResponse("code_not_accepted", "The code was not accepted. Check it, or try again later."));
 	}
 
-	private static void requireSecondFactor(Authentication authentication) {
-		if (!MfaStepUp.hasMfaStrength(authentication)) {
+	private void requireSecondFactor(Authentication authentication) {
+		if (!stepUp.isFresh(authentication)) {
 			throw new AccessDeniedException("A second factor is required");
 		}
 	}
