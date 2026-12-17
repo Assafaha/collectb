@@ -193,21 +193,19 @@ class PackTransferChainIT {
 	}
 
 	@Test
-	void aPacksTransfersReachTheChainInOrderOneAtATime() throws Exception {
+	void aPacksTransfersReachTheChainInOrderAndTheNextWaitsForTheLastToConfirm() throws Exception {
 		give(alice, bob);
-		give(bob, carol);
-
 		transfers.runOnce();
-		transfers.runOnce();
-		assertThat(statuses()).containsExactly("SUBMITTED", "PENDING");
-		assertThat(requests()).as("the second waits for the first").isOne();
-		assertConfirming(true);
+		assertThat(statuses()).containsExactly("SUBMITTED");
+		giveRefused(bob, carol);
 
 		sandbox().mine(3);
 		transfers.runOnce();
+		assertThat(statuses()).containsExactly("CONFIRMED");
+
+		give(bob, carol);
 		assertThat(statuses()).containsExactly("CONFIRMED", "PENDING");
 		assertConfirming(true);
-
 		transfers.runOnce();
 		assertThat(statuses()).containsExactly("CONFIRMED", "SUBMITTED");
 		assertThat(wallet(2, "from_address")).isEqualTo(wallet(1, "to_address"));
@@ -235,34 +233,33 @@ class PackTransferChainIT {
 	}
 
 	@Test
-	void aFailedTransferIsRetriedUnderANewKeyAndNothingPassesIt() throws Exception {
+	void aFailedTransferIsRetriedUnderANewKeyAndTheNextWaitsForIt() throws Exception {
 		give(alice, bob);
-		give(bob, carol);
 		scenario.failOnChainNext(1);
 
 		transfers.runOnce();
 		sandbox().mine(3);
 		transfers.runOnce();
-		assertThat(statuses()).containsExactly("FAILED", "PENDING");
+		assertThat(statuses()).containsExactly("FAILED");
 		assertThat(tokenStatuses()).as("a failed transfer releases its tokens").containsOnly("MINTED");
-		assertConfirming(true);
+		giveRefused(bob, carol);
 
 		transfers.runOnce();
 		transfers.runOnce();
-		assertThat(statuses()).as("nothing happens before the retry is due").containsExactly("FAILED", "PENDING");
+		assertThat(statuses()).as("nothing happens before the retry is due").containsExactly("FAILED");
 		assertThat(requests()).isOne();
 
-		jdbc.update("UPDATE pack_transfer SET chain_next_at = now() - interval '1 second' WHERE pack_id = ? "
-				+ "AND sequence_no = 1", order.packId());
+		jdbc.update("UPDATE pack_transfer SET chain_next_at = now() - interval '1 second' WHERE pack_id = ?",
+				order.packId());
 		transfers.runOnce();
-		assertThat(statuses()).containsExactly("SUBMITTED", "PENDING");
+		assertThat(statuses()).containsExactly("SUBMITTED");
 		assertThat(jdbc.queryForList("SELECT request_key FROM blockchain_transfer ORDER BY request_key", String.class))
 				.containsExactly(key(1, 1), key(1, 2));
 
 		sandbox().mine(3);
 		transfers.runOnce();
-		transfers.runOnce();
-		assertThat(statuses()).containsExactly("CONFIRMED", "SUBMITTED");
+		assertThat(statuses()).containsExactly("CONFIRMED");
+		give(bob, carol);
 	}
 
 	@Test
@@ -588,6 +585,13 @@ class PackTransferChainIT {
 		as(from, post(PACKS + "/" + order.packId() + "/transfer").header("Idempotency-Key", UUID.randomUUID().toString())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"recipientCollectorId\":\"" + to.collectorId() + "\"}")).andExpect(status().isOk());
+	}
+
+	/** Passing the pack on before its last transfer is confirmed on the chain (PK-34g). */
+	private void giveRefused(Collector from, Collector to) throws Exception {
+		as(from, post(PACKS + "/" + order.packId() + "/transfer").header("Idempotency-Key", UUID.randomUUID().toString())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"recipientCollectorId\":\"" + to.collectorId() + "\"}")).andExpect(status().isConflict());
 	}
 
 	private void assertConfirming(boolean expected) throws Exception {
