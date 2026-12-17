@@ -1139,3 +1139,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The blockchain module stores each request before sending it and remembers every transaction hash it was seen in, so reconciliation can tell a reorg of our own transfer from a transfer we never asked for (both reviews found the first version got this wrong).
 - Open, on the board: a suspended or closed intermediate recipient blocks the chain transfers to every later holder of the pack.
 - Verified with `PackTransferChainIT` on the sandbox chain and the full backend suite. Changeset 020 is appended, no local database reset needed.
+
+## 2026-12-17 - MFA factor and step-up rules decided (D-09)
+
+- Recommended option taken at the owner's instruction: passkeys primary, authenticator app (TOTP) as the supported fallback, email OTP only in an admin-approved recovery flow, no SMS. TOTP is built first (M-01, M-02) and passkeys follow as their own card.
+- A step-up is valid for 10 minutes, configurable, counted from when the second factor was verified. The list of operations that require it is in the design doc; each is switched on by its own card.
+- Docs only, no code change.
