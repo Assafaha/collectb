@@ -11,6 +11,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionOperations;
@@ -43,7 +45,7 @@ import com.example.collectb.blockchain.provider.ChainProvider;
  *
  * <p>The idempotency key is one namespace for single and batch submits. At most one live (not FAILED) mint exists per
  * ADC: a single submit for an ADC that has one under another key returns that mint and submits nothing, a batch
- * containing such an ADC is refused with a {@link MintInFlightException}. A definitive refusal by the chain is stored as a FAILED mint (REJECTED), so no row stays pending for ever; a row that is still SUBMITTED is one whose call or answer was lost, and the same key (stored content and all) completes it. {@code findMint} and {@code findMintBatch} refresh a mint that is not final from
+ * containing such an ADC is refused with a {@link MintInFlightException}. A definitive refusal of the only send of a key is stored as a FAILED mint (REJECTED). A refusal of a re-send is not, because the earlier send may have been minted: its rows stay open. A row that is still SUBMITTED is one whose call or answer was lost, or whose re-send was refused. {@code findMint} and {@code findMintBatch} refresh a mint that is not final from
  * the chain, and fall back to the stored record when the chain cannot be reached. Callers derive idempotency keys on
  * the server, never from client input, and decide which ADCs may be minted and to which wallet: this service trusts
  * its caller, as the custody service does.
@@ -51,6 +53,8 @@ import com.example.collectb.blockchain.provider.ChainProvider;
 public class BlockchainService implements BlockchainPort {
 
 	public static final int MAX_KEY_LENGTH = 200;
+
+	private static final Logger log = LoggerFactory.getLogger(BlockchainService.class);
 
 	record TokenRow(UUID tokenId, UUID adcId, String requestKey, String requestKind, String mintWallet,
 			MintState state, String chain, String contract, String tokenNumber, String txHash, Long block,
@@ -190,6 +194,10 @@ public class BlockchainService implements BlockchainPort {
 		if (rows.stream().allMatch(row -> row.state().isFinal())) {
 			return rows.stream().map(TokenRow::toView).toList();
 		}
+		if (!claimSend(key)) {
+			// another call brought the request to its end since we read it: nothing is left to send
+			return rowsOfRequest(key).stream().map(TokenRow::toView).toList();
+		}
 		List<MintView> answer;
 		try {
 			answer = call(() -> provider.submitMints(items, key));
@@ -198,9 +206,7 @@ public class BlockchainService implements BlockchainPort {
 			throw e;
 		}
 		catch (BlockchainException e) {
-			// a definitive refusal is recorded, so the rows do not stay pending for ever and free their ADCs
-			answer = rows.stream().map(row -> new MintView(row.adcId(), MintState.FAILED, null, null, null, null, 0,
-					row.required(), MintFailure.REJECTED)).toList();
+			return recordRefusal(key);
 		}
 		List<MintView> recorded = answer;
 		try {
@@ -209,6 +215,55 @@ public class BlockchainService implements BlockchainPort {
 		catch (DataIntegrityViolationException e) {
 			throw new BlockchainUnavailableException("The answer could not be stored; retry with the same key");
 		}
+	}
+
+	/**
+	 * Counts a send of the key, committed before the chain is called. Every path that calls
+	 * {@link ChainProvider#submitMints} claims first. False when no mint of the key is open any more: nothing may be
+	 * sent then, because a key recorded as FAILED must never reach the chain again.
+	 */
+	boolean claimSend(String key) {
+		return Boolean.TRUE.equals(tx.execute(status -> {
+			lockRequest(key);
+			if (rowsOfRequest(key).stream().allMatch(row -> row.state().isFinal())) {
+				return false;
+			}
+			jdbc.sql("UPDATE blockchain_mint_request SET send_count = send_count + 1 WHERE request_key = :key")
+					.param("key", key).update();
+			return true;
+		}));
+	}
+
+	/**
+	 * A refusal says the chain did not take this send. That settles the mint only if this was the only send of the
+	 * key: an earlier one whose answer was lost, or a concurrent one, may have been taken. Then the rows stay open, for
+	 * reconciliation to find the mint or for a person to look at.
+	 */
+	private List<MintView> recordRefusal(String key) {
+		List<MintView> recorded = tx.execute(status -> {
+			int sends = lockRequest(key);
+			// locked before their state is judged: a refresh or reconciliation moves them without the request lock
+			jdbc.sql("SELECT 1 FROM blockchain_token WHERE request_key = :key FOR UPDATE").param("key", key)
+					.query(Integer.class).list();
+			List<TokenRow> rows = rowsOfRequest(key);
+			if (sends != 1 || !rows.stream().allMatch(row -> row.state() == MintState.SUBMITTED)) {
+				return null;
+			}
+			return record(rows, rows.stream().map(row -> new MintView(row.adcId(), MintState.FAILED, null, null, null,
+					null, 0, row.required(), MintFailure.REJECTED)).toList());
+		});
+		if (recorded == null) {
+			log.error("mint_resend_refused request_key={}: the chain refused a send that was not the only one", key);
+			throw new BlockchainUnavailableException(
+					"The chain refused a repeat of the request; whether an earlier send was minted is not known");
+		}
+		return recorded;
+	}
+
+	/** Locks the request row, which serializes send counting against recording a refusal; returns the send count. */
+	private int lockRequest(String key) {
+		return jdbc.sql("SELECT send_count FROM blockchain_mint_request WHERE request_key = :key FOR NO KEY UPDATE")
+				.param("key", key).query(Integer.class).single();
 	}
 
 	/** One transaction: the request, then its rows in state SUBMITTED; a repeat finds them and changes nothing. */

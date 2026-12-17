@@ -20,6 +20,7 @@
 	<include file="changes/016-blockchain.xml" relativeToChangelogFile="true"/>
 	<include file="changes/017-pack-mint.xml" relativeToChangelogFile="true"/>
 	<include file="changes/018-pack-mint-stuck.xml" relativeToChangelogFile="true"/>
+	<include file="changes/019-blockchain-send-count.xml" relativeToChangelogFile="true"/>
 	<!-- Demo data last: it provisions edition serials, so the 008 tables must exist. -->
 	<include file="changes/007-seed-catalog-demo.xml" relativeToChangelogFile="true"/>
 	<include file="changes/012-seed-adc-demo.xml" relativeToChangelogFile="true"/>

@@ -168,7 +168,21 @@ public class BlockchainReconciler {
 			items.add(new MintItem(row.adcId(), new WalletAddress(row.mintWallet()), new ProofHash(hashes.get(0)),
 					new ProofHash(hashes.get(1))));
 		}
-		List<MintView> answer = provider.submitMints(items, key);
+		if (!service.claimSend(key)) {
+			return;
+		}
+		List<MintView> answer;
+		try {
+			answer = provider.submitMints(items, key);
+		}
+		catch (BlockchainUnavailableException | IdempotencyConflictException e) {
+			throw e;
+		}
+		catch (BlockchainException e) {
+			// a re-send is never the proof that a mint did not happen (see BlockchainService): only report it
+			log.error("mint_resend_refused request_key={}: the chain refused a re-send by reconciliation", key);
+			throw e;
+		}
 		if (answer.size() != rows.size()) {
 			throw new BlockchainException("The chain answered with another number of mints");
 		}
