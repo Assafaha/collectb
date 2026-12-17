@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
@@ -124,6 +125,32 @@ public class BlockchainService implements BlockchainPort {
 			return Optional.empty();
 		}
 		return Optional.of(new MintBatchView(key, rows.stream().map(row -> refresh(row).toView()).toList()));
+	}
+
+	@Override
+	public boolean fenceMintKey(String idempotencyKey, Collection<UUID> adcIds) {
+		notInTransaction();
+		String key = key(idempotencyKey);
+		if (adcIds == null || adcIds.isEmpty()) {
+			throw new IllegalArgumentException("a fence names the ADCs it is for");
+		}
+		// checked before the fence is placed, so a refused fence leaves no trace
+		if (jdbc.sql("SELECT count(*) FROM blockchain_token WHERE adc_id IN (:adcs) AND mint_state <> 'FAILED'")
+				.param("adcs", adcIds).query(Long.class).single() > 0) {
+			return false;
+		}
+		// the primary key decides: an uncommitted registration makes this insert wait for its outcome
+		int inserted = jdbc.sql("""
+				INSERT INTO blockchain_mint_request (request_key, request_kind, item_count, fingerprint)
+				VALUES (:key, 'FENCED', 0, repeat('0', 64)) ON CONFLICT (request_key) DO NOTHING
+				""").param("key", key).update();
+		return inserted == 1 || isMintKeyFenced(key);
+	}
+
+	@Override
+	public boolean isMintKeyFenced(String idempotencyKey) {
+		return jdbc.sql("SELECT request_kind FROM blockchain_mint_request WHERE request_key = :key")
+				.param("key", key(idempotencyKey)).query(String.class).optional().map("FENCED"::equals).orElse(false);
 	}
 
 	/**
@@ -311,6 +338,9 @@ public class BlockchainService implements BlockchainPort {
 				.param("key", key).query((rs, n) -> List.of(rs.getString(1), rs.getString(2))).optional();
 		if (stored.isEmpty()) {
 			return null;
+		}
+		if (stored.get().get(0).equals("FENCED")) {
+			throw new MintKeyFencedException();
 		}
 		if (!stored.get().get(0).equals(kind) || !stored.get().get(1).equals(fingerprint)) {
 			throw new IdempotencyConflictException("The key was already used with other content");

@@ -1,5 +1,29 @@
 package com.example.collectb.vault;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Duration;
+
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mockito;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+
+import com.example.collectb.adc.service.PackMintService;
+import com.example.collectb.adc.service.PackMintService.MintCard;
+import com.example.collectb.blockchain.model.MintBatch;
+import com.example.collectb.blockchain.model.MintItem;
+import com.example.collectb.blockchain.model.ProofHash;
+import com.example.collectb.blockchain.model.WalletAddress;
+import com.example.collectb.blockchain.provider.ChainProvider;
+import com.example.collectb.blockchain.provider.SandboxChainProvider;
+import com.example.collectb.blockchain.provider.SandboxChainScenario;
+import com.example.collectb.blockchain.service.BlockchainPort;
+import com.example.collectb.blockchain.service.MintInFlightException;
+import com.example.collectb.blockchain.service.MintKeyFencedException;
+import com.example.collectb.custody.service.CustodyPort;
+import com.example.collectb.packmint.PackMintOrchestrator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -43,7 +67,9 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-35: an administrator takes back a sealed pack the buyer still holds, once, and the money goes back once. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=true", "collectb.pack-mint.interval=PT24H",
+		"collectb.blockchain.reconciliation.enabled=false", "collectb.blockchain.sandbox.block-time=PT0S" })
+@ExtendWith(OutputCaptureExtension.class)
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
 class PackRefundIT {
@@ -64,6 +90,18 @@ class PackRefundIT {
 	private PurchaseService purchases;
 	@Autowired
 	private MockPaymentProvider provider;
+	@Autowired
+	private PackMintService mints;
+	@Autowired
+	private PackMintOrchestrator orchestrator;
+	@Autowired
+	private CustodyPort custody;
+	@Autowired
+	private BlockchainPort blockchain;
+	@Autowired
+	private ChainProvider chain;
+	@Autowired
+	private SandboxChainScenario scenario;
 
 	private record Collector(String token, UUID collectorId) {
 	}
@@ -115,6 +153,12 @@ class PackRefundIT {
 				"DELETE FROM pack_void WHERE pack_id IN " + packs,
 				"DELETE FROM pack_transfer WHERE pack_id IN " + packs,
 				"DELETE FROM pack_adc WHERE pack_id IN " + packs);
+		PackRecordForger.run(jdbc, "DELETE FROM pack_mint_operator_action WHERE pack_id IN " + packs);
+		jdbc.update("DELETE FROM pack_mint_item WHERE pack_id IN " + packs);
+		jdbc.update("DELETE FROM pack_mint WHERE pack_id IN " + packs);
+		jdbc.update("DELETE FROM blockchain_token WHERE adc_id IN " + adcs);
+		jdbc.update("DELETE FROM blockchain_mint_request r WHERE r.request_key LIKE 'pack-mint:%' AND NOT EXISTS "
+				+ "(SELECT 1 FROM blockchain_token t WHERE t.request_key = r.request_key)");
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id IN " + adcs);
 		jdbc.update("DELETE FROM registry_entry WHERE adc_id IN " + adcs);
 		templates.forEach(t -> jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", t));
@@ -316,6 +360,262 @@ class PackRefundIT {
 		assertThat(results.stream().filter(code -> code == 200)).hasSize(1);
 		assertThat(results).allMatch(code -> code == 200 || code == 404 || code == 409);
 		assertThat(refunds()).isEqualTo("VOIDED".equals(packStatus()) ? 1 : 0);
+	}
+
+	// ---- pack mints that cannot finish (PK-34d) ----
+
+	@Test
+	void aMintThatDoesNotMoveIsFlaggedAndAlertsOnce(CapturedOutput output) {
+		mints.request(order.packId());
+		PackMintOrchestrator noWallet = new PackMintOrchestrator(mints, Mockito.mock(CustodyPort.class), blockchain,
+				Duration.ofHours(1));
+		noWallet.runOnce();
+		assertThat(stuckReason()).as("a fresh attempt is not stuck").isNull();
+
+		ageAttempts();
+		noWallet.runOnce();
+		noWallet.runOnce();
+
+		assertThat(stuckReason()).isEqualTo("NO_PROGRESS");
+		assertThat(output.getAll().split("pack_mint_stuck pack_id=" + order.packId(), -1)).hasSize(2);
+	}
+
+	@Test
+	void anAttemptThatMovesAgainIsNoLongerStuck() {
+		mints.request(order.packId());
+		mints.prepare(order.packId(), 1);
+		stick();
+
+		mints.submitted(order.packId(), 1);
+
+		assertThat(stuckReason()).isNull();
+	}
+
+	@Test
+	void aLastFailedAttemptIsFlaggedAndCanBeRetried() throws Exception {
+		mint("FAILED", "PENDING_ISSUANCE");
+		for (int attempt = 1; attempt <= PackMintService.MAX_ATTEMPTS; attempt++) {
+			jdbc.update("INSERT INTO pack_mint (pack_id, attempt, idempotency_key, mint_status) VALUES (?, ?, ?, 'FAILED')",
+					order.packId(), attempt, "pack-mint:" + order.packId() + (attempt == 1 ? "" : ":" + attempt));
+		}
+
+		mints.markStuck(Duration.ofHours(1));
+
+		assertThat(jdbc.queryForList("SELECT attempt FROM pack_mint WHERE pack_id = ? AND stuck_reason = 'ATTEMPTS_EXHAUSTED'",
+				Integer.class, order.packId())).containsExactly(PackMintService.MAX_ATTEMPTS);
+		operate("retry", 3, admin).andExpect(status().isOk()).andExpect(jsonPath("$.attempt").value(4));
+		assertThat(attemptStatus(4)).isEqualTo("PENDING");
+	}
+
+	@Test
+	void aReleasedMintCanBeRefunded() throws Exception {
+		mints.request(order.packId());
+		mints.prepare(order.packId(), 1);
+		refund(admin).andExpect(status().isConflict());
+		operate("release", 1, admin).andExpect(status().isConflict());
+		stick();
+
+		operate("release", 1, admin).andExpect(status().isOk());
+
+		assertThat(attemptStatus(1)).isEqualTo("RELEASED");
+		assertThat(cards("mint_status")).containsOnly("FAILED");
+		assertThat(jdbc.queryForMap("""
+				SELECT a.action, a.reason, u.email FROM pack_mint_operator_action a
+				JOIN platform_user u ON u.user_id = a.user_id WHERE a.pack_id = ?
+				""", order.packId())).containsEntry("action", "RELEASE_REQUESTED").containsEntry("reason", "test reason")
+				.containsEntry("email", "admin@example.com");
+		operate("release", 1, admin).andExpect(status().isOk());
+		assertThat(operatorActions()).as("a repeat records nothing new").isOne();
+		refund(admin).andExpect(status().isOk());
+		assertThat(packStatus()).isEqualTo("VOIDED");
+		assertThat(serials()).containsOnly("RETIRED");
+	}
+
+	@Test
+	void aSubmitThatArrivesAfterTheReleaseMintsNothing() throws Exception {
+		mints.request(order.packId());
+		List<MintCard> prepared = mints.prepare(order.packId(), 1);
+		stick();
+		operate("release", 1, admin).andExpect(status().isOk());
+
+		assertThatThrownBy(() -> blockchain.submitMintBatch(batch(prepared), key(1)))
+				.isInstanceOf(MintKeyFencedException.class);
+
+		assertThat(tokens()).isZero();
+	}
+
+	@Test
+	void aBatchThatWasRegisteredCannotBeReleased() throws Exception {
+		scenario.reset();
+		mints.request(order.packId());
+		List<MintCard> prepared = mints.prepare(order.packId(), 1);
+		// it got through, but the caller never heard: the attempt is still SUBMITTING
+		blockchain.submitMintBatch(batch(prepared), key(1));
+		stick();
+
+		operate("release", 1, admin).andExpect(status().isConflict());
+
+		assertThat(attemptStatus(1)).isEqualTo("SUBMITTING");
+		assertThat(cards("mint_status")).containsOnly("SUBMITTED");
+		assertThat(operatorActions()).as("the request is on record, though it was refused").isOne();
+		refund(admin).andExpect(status().isConflict());
+	}
+
+	@Test
+	void aLiveMintUnderAnotherKeyBlocksTheRelease() throws Exception {
+		scenario.reset();
+		mints.request(order.packId());
+		List<MintCard> prepared = mints.prepare(order.packId(), 1);
+		blockchain.submitMintBatch(batch(prepared), "pack-mint:" + order.packId() + ":other");
+		stick();
+
+		operate("release", 1, admin).andExpect(status().isConflict());
+
+		assertThat(blockchain.isMintKeyFenced(key(1))).isFalse();
+		assertThat(cards("mint_status")).containsOnly("SUBMITTED");
+		refund(admin).andExpect(status().isConflict());
+	}
+
+	@Test
+	void aFenceTheJobPlacedItselfEndsAsAFailedAttemptThatIsRetried() {
+		mints.request(order.packId());
+		List<MintCard> prepared = mints.prepare(order.packId(), 1);
+		assertThat(blockchain.fenceMintKey(key(1), prepared.stream().map(MintCard::adcId).toList())).isTrue();
+
+		orchestrator.runOnce();
+
+		assertThat(attemptStatus(1)).isEqualTo("FAILED");
+		assertThat(attemptStatus(2)).isEqualTo("PENDING");
+	}
+
+	@Test
+	void aReleaseThatStoppedAfterTheFenceIsFinishedByTheNextRun() {
+		mints.request(order.packId());
+		mints.prepare(order.packId(), 1);
+		stick();
+		PackMintService.Releasable asked = mints.requestRelease(order.packId(), 1, adminId(), "test reason");
+		assertThat(blockchain.fenceMintKey(asked.key(), asked.cards())).isTrue();
+
+		// even with no wallet to be had, which may be why it was released
+		new PackMintOrchestrator(mints, Mockito.mock(CustodyPort.class), blockchain, Duration.ofHours(1)).runOnce();
+
+		assertThat(attemptStatus(1)).isEqualTo("RELEASED");
+		assertThat(cards("mint_status")).containsOnly("FAILED");
+		assertThat(tokens()).isZero();
+	}
+
+	@Test
+	void aMintInFlightUnderAnotherKeyFailsNothing() {
+		mints.request(order.packId());
+		mints.prepare(order.packId(), 1);
+		BlockchainPort inFlight = Mockito.mock(BlockchainPort.class);
+		Mockito.when(inFlight.submitMintBatch(Mockito.any(), Mockito.anyString()))
+				.thenThrow(new MintInFlightException(List.of(UUID.randomUUID())));
+
+		new PackMintOrchestrator(mints, custody, inFlight, Duration.ofHours(1)).runOnce();
+
+		assertThat(attemptStatus(1)).isEqualTo("SUBMITTING");
+		assertThat(cards("mint_status")).containsOnly("SUBMITTED");
+		Mockito.verify(inFlight, Mockito.never()).fenceMintKey(Mockito.anyString(), Mockito.any());
+	}
+
+	@Test
+	void retryingAnOpenAttemptKeepsItsKey() throws Exception {
+		mints.request(order.packId());
+		operate("retry", 1, admin).andExpect(status().isConflict());
+		stick();
+
+		operate("retry", 1, admin).andExpect(status().isOk()).andExpect(jsonPath("$.attempt").value(1));
+
+		assertThat(stuckReason()).isNull();
+		assertThat(jdbc.queryForList("SELECT idempotency_key FROM pack_mint WHERE pack_id = ?", String.class,
+				order.packId())).containsExactly(key(1));
+	}
+
+	@Test
+	void retryingAfterAReleaseMintsUnderANewKey() throws Exception {
+		scenario.reset();
+		mints.request(order.packId());
+		stick();
+		operate("release", 1, admin).andExpect(status().isOk());
+
+		operate("retry", 1, admin).andExpect(status().isOk()).andExpect(jsonPath("$.attempt").value(2));
+		operate("retry", 1, admin).andExpect(status().isConflict());
+		for (int i = 0; i < 12; i++) {
+			orchestrator.runOnce();
+			((SandboxChainProvider) chain).mine(1);
+		}
+
+		assertThat(attemptStatus(2)).isEqualTo("CONFIRMED");
+		assertThat(cards("issuance_status")).containsOnly("ISSUED");
+		assertThat(jdbc.queryForList("SELECT DISTINCT request_key FROM blockchain_token WHERE adc_id IN "
+				+ "(SELECT adc_id FROM pack_adc WHERE pack_id = ?)", String.class, order.packId())).containsExactly(key(2));
+		open().andExpect(status().isOk());
+	}
+
+	@Test
+	void onlyAPlatformAdministratorOperatesAMint() throws Exception {
+		mints.request(order.packId());
+		stick();
+
+		operate("release", 1, alice.token()).andExpect(status().isForbidden());
+		operate("retry", 1, alice.token()).andExpect(status().isForbidden());
+		operate("retry", 9, admin).andExpect(status().isNotFound());
+
+		assertThat(attemptStatus(1)).isEqualTo("PENDING");
+		assertThat(operatorActions()).isZero();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM blockchain_mint_request WHERE request_key = ?",
+				Integer.class, key(1))).as("nothing was fenced").isZero();
+	}
+
+	private ResultActions operate(String action, int attempt, String token) throws Exception {
+		return mockMvc.perform(post("/api/v1/admin/packs/" + order.packId() + "/mint/" + action)
+				.header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"attempt\":" + attempt + ",\"reason\":\"test reason\"}"));
+	}
+
+	private UUID adminId() {
+		return jdbc.queryForObject("SELECT user_id FROM platform_user WHERE email = 'admin@example.com'", UUID.class);
+	}
+
+	private void ageAttempts() {
+		jdbc.update("UPDATE pack_mint SET progressed_at = now() - interval '2 hours' WHERE pack_id = ?", order.packId());
+	}
+
+	private void stick() {
+		ageAttempts();
+		mints.markStuck(Duration.ofHours(1));
+		assertThat(stuckReason()).isEqualTo("NO_PROGRESS");
+	}
+
+	private String stuckReason() {
+		return jdbc.queryForObject("SELECT max(stuck_reason) FROM pack_mint WHERE pack_id = ?", String.class,
+				order.packId());
+	}
+
+	private String attemptStatus(int attempt) {
+		return jdbc.queryForObject("SELECT mint_status FROM pack_mint WHERE pack_id = ? AND attempt = ?", String.class,
+				order.packId(), attempt);
+	}
+
+	private int operatorActions() {
+		return jdbc.queryForObject("SELECT count(*) FROM pack_mint_operator_action WHERE pack_id = ?", Integer.class,
+				order.packId());
+	}
+
+	private int tokens() {
+		return jdbc.queryForObject("SELECT count(*) FROM blockchain_token WHERE adc_id IN "
+				+ "(SELECT adc_id FROM pack_adc WHERE pack_id = ?)", Integer.class, order.packId());
+	}
+
+	private String key(int attempt) {
+		return "pack-mint:" + order.packId() + (attempt == 1 ? "" : ":" + attempt);
+	}
+
+	private static MintBatch batch(List<MintCard> cards) {
+		return new MintBatch(cards.stream().map(card -> new MintItem(card.adcId(),
+				new WalletAddress("0x" + "1".repeat(40)), new ProofHash(card.issuanceHash()),
+				new ProofHash(card.passportHash()))).toList());
 	}
 
 	private void assertUntouched() {

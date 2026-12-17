@@ -1,6 +1,7 @@
 package com.example.collectb.adc.service;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -115,7 +116,7 @@ public class PackMintService {
 		// cards locked in id order (the order of the void), their pack position kept separately
 		List<?> rows = em.createNativeQuery("""
 				SELECT p.adc_id, p.position FROM pack_adc p JOIN adc a ON a.adc_id = p.adc_id
-				WHERE p.pack_id = :p AND (:attempt = 1 OR a.mint_status = 'FAILED') ORDER BY p.adc_id
+				WHERE p.pack_id = :p AND (:attempt = 1 OR a.mint_status IN ('NOT_SUBMITTED', 'FAILED')) ORDER BY p.adc_id
 				""").setParameter("p", packId).setParameter("attempt", attempt).getResultList();
 		int position = 0;
 		List<Adc> locked = new ArrayList<>();
@@ -184,7 +185,7 @@ public class PackMintService {
 	/** SUBMITTING to SUBMITTED, once the chain accepted the batch. */
 	@Transactional
 	public void submitted(UUID packId, int attempt) {
-		em.createNativeQuery("UPDATE pack_mint SET mint_status = 'SUBMITTED', updated_at = now() WHERE pack_id = :p "
+		em.createNativeQuery("UPDATE pack_mint SET mint_status = 'SUBMITTED', updated_at = now(), progressed_at = now(), stuck_at = NULL, stuck_reason = NULL WHERE pack_id = :p "
 				+ "AND attempt = :a AND mint_status = 'SUBMITTING'").setParameter("p", packId)
 				.setParameter("a", attempt).executeUpdate();
 	}
@@ -212,14 +213,17 @@ public class PackMintService {
 				""", UUID.class).setParameter("p", packId).setParameter("a", attempt).getResultList();
 		boolean open = false;
 		boolean failed = false;
+		boolean moved = false;
 		for (Object id : ids) {
 			Adc card = em.find(Adc.class, id, LockModeType.PESSIMISTIC_WRITE);
 			Outcome outcome = outcomes.getOrDefault(card.getAdcId(), Outcome.OPEN);
 			if (outcome == Outcome.CONFIRMED && card.getMintStatus() == MintStatus.SUBMITTED) {
 				card.transitionMint(MintStatus.CONFIRMED);
+				moved = true;
 			}
 			else if (outcome == Outcome.FAILED && card.getMintStatus() == MintStatus.SUBMITTED) {
 				card.transitionMint(MintStatus.FAILED);
+				moved = true;
 			}
 			if (card.getMintStatus() == MintStatus.CONFIRMED && card.getIssuanceStatus() == IssuanceStatus.PENDING_ISSUANCE) {
 				card.transitionIssuance(IssuanceStatus.ISSUED, null);
@@ -234,6 +238,9 @@ public class PackMintService {
 		}
 		em.flush();
 		if (open) {
+			if (moved) {
+				setStatus(packId, attempt, state);
+			}
 			return;
 		}
 		if (!failed) {
@@ -246,6 +253,195 @@ public class PackMintService {
 					.setParameter("p", packId).setParameter("a", attempt + 1).setParameter("k", key(packId, attempt + 1))
 					.executeUpdate();
 		}
+	}
+
+	/** An attempt that was just flagged for an operator. */
+	public record StuckAttempt(UUID packId, int attempt, String status, String reason) {
+	}
+
+	/**
+	 * Flags, and returns, the attempts that newly need an operator: an open attempt that has not moved for
+	 * {@code after}, and a failed last attempt that no automatic retry follows. Only of sealed packs. The status is not
+	 * changed, so a slow attempt is still polled and can still confirm; moving clears the flag.
+	 */
+	@Transactional
+	public List<StuckAttempt> markStuck(Duration after) {
+		List<?> rows = em.createNativeQuery("""
+				WITH flagged AS (
+					UPDATE pack_mint m SET stuck_at = now(),
+						stuck_reason = CASE WHEN m.mint_status = 'FAILED' THEN 'ATTEMPTS_EXHAUSTED' ELSE 'NO_PROGRESS' END
+					FROM pack p
+					WHERE p.pack_id = m.pack_id AND p.pack_status = 'SEALED' AND m.stuck_at IS NULL
+					AND ((m.mint_status IN ('PENDING', 'SUBMITTING', 'SUBMITTED')
+							AND m.progressed_at < now() - make_interval(secs => :seconds))
+						OR (m.mint_status = 'FAILED' AND m.attempt >= :max AND NOT EXISTS
+							(SELECT 1 FROM pack_mint l WHERE l.pack_id = m.pack_id AND l.attempt > m.attempt)))
+					RETURNING m.pack_id, m.attempt, m.mint_status, m.stuck_reason)
+				SELECT * FROM flagged
+				""").setParameter("seconds", (double) after.toSeconds()).setParameter("max", MAX_ATTEMPTS)
+				.getResultList();
+		List<StuckAttempt> result = new ArrayList<>();
+		for (Object row : rows) {
+			Object[] r = (Object[]) row;
+			result.add(new StuckAttempt((UUID) r[0], ((Number) r[1]).intValue(), (String) r[2], (String) r[3]));
+		}
+		return result;
+	}
+
+	/** What an operator's release has to fence: the attempt's key, for the pack's cards that have no token. */
+	public record Releasable(String key, List<UUID> cards) {
+	}
+
+	/**
+	 * Checks that an operator may release the attempt (the latest one of a sealed pack, stuck and not yet accepted by
+	 * the chain) and records the request with the operator and the reason. Committed before the caller fences the key,
+	 * so a release is never without its audit row, however it is finished. An attempt that is already RELEASED passes
+	 * and records nothing, so a repeat is harmless.
+	 *
+	 * @throws PackMintNotFoundException no such attempt
+	 * @throws PackMintConflictException it may not be released
+	 */
+	@Transactional
+	public Releasable requestRelease(UUID packId, int attempt, UUID userId, String reason) {
+		Attempt found = lockLatest(packId, attempt);
+		Releasable releasable = new Releasable(found.key(), unmintedCards(packId));
+		if (found.status().equals("RELEASED")) {
+			return releasable;
+		}
+		if (!found.sealed()) {
+			throw new PackMintConflictException("The pack is no longer sealed");
+		}
+		if (!found.status().equals("PENDING") && !found.status().equals("SUBMITTING")) {
+			throw new PackMintConflictException("Only an attempt the chain has not accepted can be released; this one is "
+					+ found.status());
+		}
+		if (!found.stuck()) {
+			throw new PackMintConflictException("This attempt is not stuck");
+		}
+		record(packId, attempt, "RELEASE_REQUESTED", userId, reason);
+		return releasable;
+	}
+
+	/** Whether an operator asked for this attempt to be released. */
+	@Transactional(readOnly = true)
+	public boolean releaseRequested(UUID packId, int attempt) {
+		return !em.createNativeQuery("SELECT 1 FROM pack_mint_operator_action WHERE pack_id = :p AND attempt = :a "
+				+ "AND action = 'RELEASE_REQUESTED' LIMIT 1").setParameter("p", packId).setParameter("a", attempt)
+				.getResultList().isEmpty();
+	}
+
+	/** The pack's cards that are not minted. */
+	@Transactional(readOnly = true)
+	public List<UUID> unmintedCards(UUID packId) {
+		List<?> ids = em.createNativeQuery("""
+				SELECT p.adc_id FROM pack_adc p JOIN adc a ON a.adc_id = p.adc_id
+				WHERE p.pack_id = :p AND a.mint_status <> 'CONFIRMED' ORDER BY p.adc_id
+				""", UUID.class).setParameter("p", packId).getResultList();
+		return ids.stream().map(UUID.class::cast).toList();
+	}
+
+	/**
+	 * Ends an attempt whose key is fenced on an operator's request: it becomes RELEASED and its cards that were marked
+	 * SUBMITTED become FAILED, which is what lets the pack be refunded. The caller must have fenced the key first
+	 * ({@code BlockchainPort.fenceMintKey}); that is what makes FAILED true.
+	 */
+	@Transactional
+	public void release(UUID packId, int attempt) {
+		em.createNativeQuery("SELECT 1 FROM pack WHERE pack_id = :p FOR UPDATE").setParameter("p", packId)
+				.getResultList();
+		List<?> ids = em.createNativeQuery(
+				"SELECT adc_id FROM pack_mint_item WHERE pack_id = :p AND attempt = :a ORDER BY adc_id", UUID.class)
+				.setParameter("p", packId).setParameter("a", attempt).getResultList();
+		List<Adc> cards = ids.stream().map(id -> em.find(Adc.class, id, LockModeType.PESSIMISTIC_WRITE)).toList();
+		String state = (String) em.createNativeQuery("SELECT mint_status FROM pack_mint WHERE pack_id = :p AND attempt = :a "
+				+ "FOR UPDATE").setParameter("p", packId).setParameter("a", attempt).getResultList().stream()
+				.findFirst().orElse(null);
+		if (state == null) {
+			throw new PackMintNotFoundException();
+		}
+		if (state.equals("RELEASED")) {
+			return;
+		}
+		if (!state.equals("PENDING") && !state.equals("SUBMITTING")) {
+			throw new PackMintConflictException("Only an attempt the chain has not accepted can be released; this one is "
+					+ state);
+		}
+		if (state.equals("SUBMITTING")) {
+			for (Adc card : cards) {
+				if (card.getMintStatus() == MintStatus.SUBMITTED) {
+					card.transitionMint(MintStatus.FAILED);
+				}
+			}
+		}
+		em.flush();
+		setStatus(packId, attempt, "RELEASED");
+	}
+
+	/**
+	 * Gives a stuck or released mint another go. An open attempt keeps its number and its key, because what happened
+	 * under that key may be unknown; a failed or released one is followed by a new attempt under a new key, for the
+	 * cards that are not minted.
+	 *
+	 * @param attempt the attempt the operator saw, which must still be the latest, so a double request retries once
+	 * @return the attempt that will run
+	 */
+	@Transactional
+	public int retry(UUID packId, int attempt, UUID userId, String reason) {
+		Attempt found = lockLatest(packId, attempt);
+		if (!found.sealed()) {
+			throw new PackMintConflictException("The pack is no longer sealed");
+		}
+		int next;
+		switch (found.status()) {
+			case "PENDING", "SUBMITTING", "SUBMITTED" -> {
+				if (!found.stuck()) {
+					throw new PackMintConflictException("This attempt is not stuck");
+				}
+				setStatus(packId, attempt, found.status());
+				next = attempt;
+			}
+			case "FAILED", "RELEASED" -> {
+				if (found.status().equals("FAILED") && !found.stuck()) {
+					throw new PackMintConflictException("This attempt is not stuck");
+				}
+				next = attempt + 1;
+				em.createNativeQuery("INSERT INTO pack_mint (pack_id, attempt, idempotency_key) VALUES (:p, :a, :k)")
+						.setParameter("p", packId).setParameter("a", next).setParameter("k", key(packId, next))
+						.executeUpdate();
+			}
+			default -> throw new PackMintConflictException("There is nothing to retry; this attempt is " + found.status());
+		}
+		record(packId, attempt, "RETRY", userId, reason);
+		return next;
+	}
+
+	private record Attempt(boolean sealed, String key, String status, boolean stuck) {
+	}
+
+	private Attempt lockLatest(UUID packId, int attempt) {
+		List<?> pack = em.createNativeQuery("SELECT pack_status FROM pack WHERE pack_id = :p FOR UPDATE")
+				.setParameter("p", packId).getResultList();
+		List<?> rows = em.createNativeQuery("""
+				SELECT idempotency_key, mint_status, stuck_at IS NOT NULL FROM pack_mint
+				WHERE pack_id = :p AND attempt = :a FOR UPDATE
+				""").setParameter("p", packId).setParameter("a", attempt).getResultList();
+		if (rows.isEmpty()) {
+			throw new PackMintNotFoundException();
+		}
+		if (!em.createNativeQuery("SELECT 1 FROM pack_mint WHERE pack_id = :p AND attempt > :a LIMIT 1")
+				.setParameter("p", packId).setParameter("a", attempt).getResultList().isEmpty()) {
+			throw new PackMintConflictException("A later attempt exists for this pack");
+		}
+		Object[] r = (Object[]) rows.get(0);
+		return new Attempt(pack.contains("SEALED"), (String) r[0], (String) r[1], (Boolean) r[2]);
+	}
+
+	private void record(UUID packId, int attempt, String action, UUID userId, String reason) {
+		em.createNativeQuery("""
+				INSERT INTO pack_mint_operator_action (pack_id, attempt, action, user_id, reason)
+				VALUES (:p, :a, :action, :u, :r)
+				""").setParameter("p", packId).setParameter("a", attempt).setParameter("action", action)
+				.setParameter("u", userId).setParameter("r", reason).executeUpdate();
 	}
 
 	private void ensureRegistryEntry(Adc card) {
@@ -262,7 +458,7 @@ public class PackMintService {
 	}
 
 	private void setStatus(UUID packId, int attempt, String status) {
-		em.createNativeQuery("UPDATE pack_mint SET mint_status = :s, updated_at = now() WHERE pack_id = :p AND attempt = :a")
+		em.createNativeQuery("UPDATE pack_mint SET mint_status = :s, updated_at = now(), progressed_at = now(), stuck_at = NULL, stuck_reason = NULL WHERE pack_id = :p AND attempt = :a")
 				.setParameter("s", status).setParameter("p", packId).setParameter("a", attempt).executeUpdate();
 	}
 

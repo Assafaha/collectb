@@ -279,7 +279,7 @@ class PackOpenIT {
 	}
 
 	private com.example.collectb.packmint.PackMintOrchestrator orchestrator() {
-		return new com.example.collectb.packmint.PackMintOrchestrator(mints, custody, blockchain);
+		return new com.example.collectb.packmint.PackMintOrchestrator(mints, custody, blockchain, java.time.Duration.ofHours(1));
 	}
 
 	private com.example.collectb.blockchain.provider.SandboxChainProvider sandbox() {

@@ -16,7 +16,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.example.collectb.PostgresTestcontainerConfiguration;
 
 /** PK-35: outside the development bypass, a refund needs MFA, which a password login does not give. */
-@SpringBootTest(properties = "collectb.catalog.allow-development-mfa-bypass=false")
+@SpringBootTest(properties = { "collectb.catalog.allow-development-mfa-bypass=false", "collectb.pack-mint.enabled=true",
+		"collectb.pack-mint.interval=PT24H" })
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
 class PackRefundMfaIT {
@@ -37,6 +38,23 @@ class PackRefundMfaIT {
 				.header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"reason\":\"test\"}"))
 				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void retryingOrReleasingAMintNeedsMfaToo() throws Exception {
+		String response = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"email": "admin@example.com", "password": "abc123"}
+						"""))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		String token = response.split("\"accessToken\":\"")[1].split("\"")[0];
+
+		for (String action : new String[] { "retry", "release" }) {
+			mockMvc.perform(post("/api/v1/admin/packs/" + UUID.randomUUID() + "/mint/" + action)
+					.header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+					.content("{\"attempt\":1,\"reason\":\"test\"}"))
+					.andExpect(status().isForbidden());
+		}
 	}
 
 	@Test
