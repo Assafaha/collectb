@@ -288,6 +288,7 @@ class PackRefundIT {
 
 	@Test
 	void aTransferredPackCannotBeRefundedEvenAfterItCameBack() throws Exception {
+		mint("CONFIRMED", "ISSUED");
 		transfer(alice, bob).andExpect(status().isOk());
 		refund(admin).andExpect(status().isConflict());
 
@@ -359,6 +360,7 @@ class PackRefundIT {
 
 	@Test
 	void refundingAndTransferringAtOnceDoOnlyOneOfThem() throws Exception {
+		mint("CONFIRMED", "ISSUED");
 		List<Integer> results = together(() -> refund(admin), () -> transfer(alice, bob));
 
 		assertThat(results.stream().filter(code -> code == 200)).hasSize(1);
