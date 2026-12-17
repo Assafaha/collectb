@@ -1111,3 +1111,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - A pack mint that has not moved for an hour, or whose last attempt failed, is flagged and logged as `pack_mint_stuck`. A platform admin (`PACK_MINT:OPERATE`, MFA) can retry it or release it so the pack can be refunded; both are audited in `pack_mint_operator_action`. Changeset 018 is appended, no database reset needed.
 - A release is safe only behind `BlockchainPort.fenceMintKey`: the key is taken out of use, and refused if it was ever registered or a card has a live mint under another key. Code and security review found the other-key hole and an unaudited crash path in the first draft; both fixed with regression tests. Also fixes PK-34 treating a mint in flight as a failed mint.
 - Verified with 11 new tests (`PackRefundIT` 26, `PackRefundMfaIT` 3) plus `PackOpenIT`, `PackTransferIT`, `RegistryEntryIT` and the blockchain suites. Not run against the live app; there is no admin screen yet.
+
+## 2026-12-17 - A refused re-send of a mint no longer marks the mint failed (B-04b)
+- If a mint reached the chain but its answer was lost, a refusal of the re-send used to record the mint FAILED, so the pack could be refunded and still get its token. Sends are now counted per key (`send_count`, changeset 019 appended), and a refusal is final only for the only send; this covers the reconciler's re-send too.
+- Fails closed: a mint whose re-sends are refused for good stays stuck until a person looks at it. The operator action for that and the requirements on a real chain adapter are card B-04c.
+- Verified with 5 new tests in `BlockchainServiceIT` (the first four failed before the fix) plus the blockchain and pack suites; code and security review findings applied or carded.

@@ -3,6 +3,7 @@ package com.example.collectb.blockchain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +37,7 @@ import com.example.collectb.blockchain.provider.SandboxChainProvider;
 import com.example.collectb.blockchain.provider.SandboxChainScenario;
 import com.example.collectb.blockchain.service.BlockchainException;
 import com.example.collectb.blockchain.service.BlockchainPort;
+import com.example.collectb.blockchain.service.BlockchainReconciler;
 import com.example.collectb.blockchain.service.BlockchainService;
 import com.example.collectb.blockchain.service.BlockchainUnavailableException;
 import com.example.collectb.blockchain.service.IdempotencyConflictException;
@@ -54,6 +56,8 @@ class BlockchainServiceIT {
 	private BlockchainPort port;
 	@Autowired
 	private ChainProvider chain;
+	@Autowired
+	private BlockchainReconciler reconciler;
 	@Autowired
 	private SandboxChainScenario scenario;
 	@Autowired
@@ -283,6 +287,103 @@ class BlockchainServiceIT {
 		assertThat(view.failure()).isEqualTo(MintFailure.REJECTED);
 		assertThat(stored(adc, "mint_state")).isEqualTo("FAILED");
 		assertThat(mint(adc, key()).state()).as("the ADC can be minted under a new key").isEqualTo(MintState.SUBMITTED);
+	}
+
+	private static ChainProvider refusingAfter(Runnable before) {
+		return stub(items -> {
+			before.run();
+			throw new BlockchainException("refused");
+		}, id -> Optional.empty());
+	}
+
+	@Test
+	void aRefusedResendOfAMintWhoseAnswerWasLostStaysPendingAndConfirms() {
+		UUID adc = adc();
+		String key = key();
+		scenario.failAfterSubmitNext(1);
+		assertThatThrownBy(() -> mint(adc, key)).isInstanceOf(BlockchainUnavailableException.class);
+		BlockchainService service = serviceOn(refusingAfter(() -> {
+		}));
+		assertThatThrownBy(() -> service.submitMint(adc, WALLET, HASH, HASH, key))
+				.isInstanceOf(BlockchainUnavailableException.class);
+		assertThat(stored(adc, "mint_state")).as("the first send may have been minted").isEqualTo("SUBMITTED");
+		assertThat(port.fenceMintKey(key, List.of(adc))).isFalse();
+		sandbox().mine(3);
+		assertThat(port.findMint(adc).orElseThrow().state()).isEqualTo(MintState.CONFIRMED);
+	}
+
+	@Test
+	void aRefusedResendAfterAnOutageStaysPending() {
+		UUID adc = adc();
+		String key = key();
+		scenario.failNext(1);
+		assertThatThrownBy(() -> mint(adc, key)).isInstanceOf(BlockchainUnavailableException.class);
+		BlockchainService service = serviceOn(refusingAfter(() -> {
+		}));
+		assertThatThrownBy(() -> service.submitMint(adc, WALLET, HASH, HASH, key))
+				.as("an outage does not prove the first send never arrived")
+				.isInstanceOf(BlockchainUnavailableException.class);
+		assertThat(stored(adc, "mint_state")).isEqualTo("SUBMITTED");
+	}
+
+	@Test
+	void aRefusalWhileAnotherSendOfTheKeyGoesThroughIsNotFinal() {
+		UUID adc = adc();
+		String key = key();
+		BlockchainService service = serviceOn(refusingAfter(() -> mint(adc, key)));
+		assertThatThrownBy(() -> service.submitMint(adc, WALLET, HASH, HASH, key))
+				.isInstanceOf(BlockchainUnavailableException.class);
+		assertThat(stored(adc, "mint_state")).isEqualTo("SUBMITTED");
+		sandbox().mine(3);
+		assertThat(port.findMint(adc).orElseThrow().state()).isEqualTo(MintState.CONFIRMED);
+	}
+
+	@Test
+	void aRefusalWhileTheReconcilerResendsTheKeyIsNotFinal() {
+		UUID adc = adc();
+		String key = key();
+		BlockchainService service = serviceOn(refusingAfter(() -> {
+			jdbc.update("UPDATE blockchain_token SET updated_at = CURRENT_TIMESTAMP - interval '1 hour', "
+					+ "created_at = CURRENT_TIMESTAMP - interval '2 hours' WHERE adc_id = ?", adc);
+			reconciler.run("resend-" + key, 500, Duration.ofMinutes(1), Duration.ofDays(1));
+			assertThat(chain.findMint(key, adc)).as("the reconciler sent it").isPresent();
+		}));
+		try {
+			assertThatThrownBy(() -> service.submitMint(adc, WALLET, HASH, HASH, key))
+					.isInstanceOf(BlockchainUnavailableException.class);
+			assertThat(stored(adc, "mint_state")).isNotEqualTo("FAILED");
+			sandbox().mine(3);
+			assertThat(port.findMint(adc).orElseThrow().state()).isEqualTo(MintState.CONFIRMED);
+		}
+		finally {
+			jdbc.update("DELETE FROM blockchain_cursor WHERE consumer = ?", "resend-" + key);
+		}
+	}
+
+	@Test
+	void aRefusedReconcilerResendLeavesTheMintPending() {
+		UUID adc = adc();
+		String key = key();
+		scenario.failNext(1);
+		assertThatThrownBy(() -> mint(adc, key)).isInstanceOf(BlockchainUnavailableException.class);
+		jdbc.update("UPDATE blockchain_token SET updated_at = CURRENT_TIMESTAMP - interval '1 hour', "
+				+ "created_at = CURRENT_TIMESTAMP - interval '2 hours' WHERE adc_id = ?", adc);
+		ChainProvider refusing = refusingAfter(() -> {
+		});
+		try {
+			new BlockchainReconciler(JdbcClient.create(dataSource), new TransactionTemplate(txManager), refusing,
+					serviceOn(refusing)).run("resend-" + key, 500, Duration.ofMinutes(1), Duration.ofDays(1));
+			assertThat(jdbc.queryForObject("SELECT send_count FROM blockchain_mint_request WHERE request_key = ?",
+					Integer.class, key)).as("the reconciler's re-send is counted").isEqualTo(2);
+			assertThat(stored(adc, "mint_state")).isEqualTo("SUBMITTED");
+			BlockchainService service = serviceOn(refusing);
+			assertThatThrownBy(() -> service.submitMint(adc, WALLET, HASH, HASH, key))
+					.isInstanceOf(BlockchainUnavailableException.class);
+			assertThat(stored(adc, "mint_state")).isEqualTo("SUBMITTED");
+		}
+		finally {
+			jdbc.update("DELETE FROM blockchain_cursor WHERE consumer = ?", "resend-" + key);
+		}
 	}
 
 	@Test
