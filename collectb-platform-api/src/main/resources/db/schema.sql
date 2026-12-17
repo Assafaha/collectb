@@ -71,6 +71,11 @@ CREATE TABLE identity_credential (
     expires_at          TIMESTAMPTZ,
     revoked_at          TIMESTAMPTZ,
     revoked_reason      TEXT,
+    secret_ciphertext   TEXT,
+    secret_key_id       VARCHAR(30),
+    last_used_step      BIGINT,
+    failed_attempts     INT NOT NULL DEFAULT 0,
+    locked_until        TIMESTAMPTZ,
     version             BIGINT NOT NULL DEFAULT 0,
     CONSTRAINT ck_identity_credential_provider CHECK (provider IN
         ('LOCAL', 'GOOGLE', 'APPLE', 'BRAND_SSO', 'SERVICE_CREDENTIAL', 'PASSKEY')),
@@ -92,6 +97,16 @@ CREATE UNIQUE INDEX uq_identity_credential_identity ON identity_credential (
     user_id, provider, credential_type,
     COALESCE(provider_subject, ''), COALESCE(credential_ref, ''), COALESCE(mfa_factor_type, '')
 );
+
+-- mfa_recovery_code: single-use codes for a user who lost the authenticator (D-09); only a hash is kept.
+CREATE TABLE mfa_recovery_code (
+    code_id    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id    UUID NOT NULL REFERENCES platform_user (user_id) ON DELETE CASCADE,
+    code_hash  VARCHAR(255) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    used_at    TIMESTAMPTZ
+);
+CREATE INDEX ix_mfa_recovery_code_user ON mfa_recovery_code (user_id);
 
 -- role: reusable access roles (COLLECTOR, BRAND_VIEWER, BRAND_EDITOR,
 -- BRAND_ADMIN, PLATFORM_ADMIN, SUPPORT_AGENT, COMPLIANCE_OFFICER, SERVICE_ACCOUNT).

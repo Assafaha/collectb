@@ -133,6 +133,16 @@
 			<column name="expires_at" type="TIMESTAMPTZ"/>
 			<column name="revoked_at" type="TIMESTAMPTZ"/>
 			<column name="revoked_reason" type="TEXT"/>
+			<!-- MFA_FACTOR rows only (D-09, M-01): the TOTP secret sealed with AES-GCM (never plaintext; the id of the
+			     key that sealed it is kept for rotation), the last accepted 30-second step (a code is accepted once),
+			     and the guess counter and lock. -->
+			<column name="secret_ciphertext" type="TEXT"/>
+			<column name="secret_key_id" type="VARCHAR(30)"/>
+			<column name="last_used_step" type="BIGINT"/>
+			<column name="failed_attempts" type="INT" defaultValueNumeric="0">
+				<constraints nullable="false"/>
+			</column>
+			<column name="locked_until" type="TIMESTAMPTZ"/>
 			<!-- version supports optimistic locking on concurrent credential updates. -->
 			<column name="version" type="BIGINT" defaultValueNumeric="0">
 				<constraints nullable="false"/>
@@ -187,6 +197,23 @@
 		</sql>
 		<rollback>
 			<sql>DROP INDEX IF EXISTS uq_identity_credential_identity;</sql>
+		</rollback>
+	</changeSet>
+
+	<changeSet id="001-03d-mfa-recovery-code" author="claude">
+		<!-- Single-use codes for a user who lost the authenticator (D-09). Only a hash is kept. -->
+		<sql>
+			CREATE TABLE mfa_recovery_code (
+				code_id UUID NOT NULL DEFAULT gen_random_uuid() CONSTRAINT pk_mfa_recovery_code PRIMARY KEY,
+				user_id UUID NOT NULL CONSTRAINT fk_mfa_recovery_code_user REFERENCES platform_user (user_id) ON DELETE CASCADE,
+				code_hash VARCHAR(255) NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				used_at TIMESTAMPTZ
+			);
+			CREATE INDEX ix_mfa_recovery_code_user ON mfa_recovery_code (user_id);
+		</sql>
+		<rollback>
+			<sql>DROP TABLE IF EXISTS mfa_recovery_code;</sql>
 		</rollback>
 	</changeSet>
 

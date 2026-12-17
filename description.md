@@ -1145,3 +1145,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Recommended option taken at the owner's instruction: passkeys primary, authenticator app (TOTP) as the supported fallback, email OTP only in an admin-approved recovery flow, no SMS. TOTP is built first (M-01, M-02) and passkeys follow as their own card.
 - A step-up is valid for 10 minutes, configurable, counted from when the second factor was verified. The list of operations that require it is in the design doc; each is switched on by its own card.
 - Docs only, no code change.
+
+## 2026-12-17 - Authenticator app enrollment and verification (M-01)
+
+- A user can enroll a TOTP authenticator: secret sealed with AES-256-GCM (key from configuration, startup guard in production), 10 hashed single-use recovery codes, each code accepted once, five wrong codes lock the factor for 15 minutes.
+- Self-service endpoints under `/api/v1/me/mfa`; disabling and replacing recovery codes need a token issued after a second factor, which M-02 issues. Changeset 001 edited in place (pre-release).
+- Verified with `TotpGeneratorTest` (RFC 6238 vectors, cipher, key guard) and `MfaEnrollmentIT` (12 cases incl. concurrent same code, lockout, no secret in database, response log or status).
