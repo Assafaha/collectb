@@ -4,6 +4,10 @@ package com.example.collectb.adc.service;
 public class PackNotTransferableException extends RuntimeException {
 
 	public PackNotTransferableException() {
-		super("This pack cannot be transferred. Contact support.");
+		this("This pack cannot be transferred. Contact support.");
+	}
+
+	protected PackNotTransferableException(String message) {
+		super(message);
 	}
 }

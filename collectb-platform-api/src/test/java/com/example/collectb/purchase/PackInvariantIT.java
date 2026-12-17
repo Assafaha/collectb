@@ -144,6 +144,13 @@ class PackInvariantIT {
 		seen.add(body(bob, get(ORDERS + "/" + orderId), 404));
 		seen.add(body(alice, post(PACKS + "/" + packId + "/transfer").header("Idempotency-Key", "move-1")
 				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"recipientCollectorId\":\"" + bob.collectorId() + "\"}"), 409));
+		jdbc.update("""
+				UPDATE adc SET mint_status = 'CONFIRMED', issuance_status = 'ISSUED', issued_at = now()
+				WHERE adc_id IN (SELECT adc_id FROM pack_adc WHERE pack_id = ?)
+				""", packId);
+		seen.add(body(alice, post(PACKS + "/" + packId + "/transfer").header("Idempotency-Key", "move-1")
+				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"recipientCollectorId\":\"" + bob.collectorId() + "\"}"), 200));
 		String received = body(bob, get(PACKS), 200);
 		assertThat(received).contains(packId.toString());

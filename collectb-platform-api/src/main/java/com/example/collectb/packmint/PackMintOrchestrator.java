@@ -45,9 +45,9 @@ import com.example.collectb.custody.service.CustodyPort;
  * its key, which is safe to repeat) and SUBMITTED (read the batch and settle every card from it). Whatever cannot be
  * done now (the wallet is not ACTIVE yet, the chain or custody is unavailable) is left as it is and tried again on the
  * next run, so a crash or an outage loses nothing. The tokens go to the wallet of the collector the cards were issued
- * to, even if the sealed pack moved meanwhile, and only while that collector is eligible: nothing is created or sent
- * for a suspended, closed or ineligible one. A transfer of a sealed pack is sent to the chain after this mint
- * confirms (a later card).
+ * to, and only while that collector is eligible: nothing is created or sent for a suspended, closed or ineligible one.
+ * A sealed pack cannot be transferred until this mint confirms (PK-34f); its transfers are sent to the chain after it
+ * (a later card).
  */
 @Component
 @ConditionalOnProperty(name = "collectb.pack-mint.enabled", havingValue = "true")

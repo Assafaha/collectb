@@ -1121,3 +1121,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The pack mint checks the buyer's eligibility before it creates a custody wallet or sends the batch, and reconciliation checks it again before re-sending a stored batch (`MintResendPolicy`). The pack waits, and can be refunded or released for refund unless its batch is already stored.
 - The re-send path was found by the security and code reviews; it has a regression test.
 - Verified with 6 new tests in `PackRefundIT` plus the pack, blockchain and custody suites. Whether a sealed pack may be transferred while its mint is in flight is left as an open product question.
+
+## 2026-12-17 - No sealed-pack transfer before the mint is confirmed (PK-34f)
+- Owner decision: a sealed pack can be transferred only once every card in it is ISSUED. Otherwise the buyer and the holder could differ while the mint is stuck, the buyer is suspended or a refund is due.
+- `PackTransferService` refuses with 409 "This pack is still being confirmed" under the pack lock, before the recipient is checked. The collector portal has no transfer action yet.
+- Verified with 2 new tests in `PackTransferIT` (both failed before the change) plus the pack, vault and purchase suites.
