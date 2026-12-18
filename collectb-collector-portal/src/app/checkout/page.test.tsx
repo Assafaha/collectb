@@ -8,9 +8,10 @@ const session = { accessToken: "test-token", me: { displayName: "Omri" } };
 
 // one object, as Next's router is
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const query = vi.hoisted(() => ({ value: "order=o1" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
-  useSearchParams: () => new URLSearchParams("order=o1"),
+  useSearchParams: () => new URLSearchParams(query.value),
 }));
 vi.mock("@/lib/useSession", () => ({ useSession: () => session }));
 vi.mock("@/lib/auth", () => ({ logout: vi.fn() }));
@@ -29,7 +30,10 @@ const held: Order = {
 };
 
 describe("Checkout", () => {
-  beforeEach(() => vi.mocked(getOrder).mockResolvedValue(held));
+  beforeEach(() => {
+    query.value = "order=o1";
+    vi.mocked(getOrder).mockResolvedValue(held);
+  });
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
@@ -79,6 +83,16 @@ describe("Checkout", () => {
 
     expect(await screen.findByRole("button", { name: "Try payment again" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  });
+
+  it("leads back to the page of packs that was bought from", async () => {
+    query.value = "order=o1&page=3";
+    vi.mocked(getOrder).mockResolvedValue({ ...held, status: "CANCELLED" });
+    render(<CheckoutPage />);
+
+    expect(await screen.findByRole("link", { name: "Back to packs" })).toHaveAttribute("href", "/packs?page=3");
+    expect(screen.getByRole("link", { name: "Packs on sale" })).toHaveAttribute("href", "/packs?page=3");
+    expect(screen.getByRole("link", { name: "My packs" })).toHaveAttribute("href", "/my-packs");
   });
 
   it("says when the order is not there", async () => {

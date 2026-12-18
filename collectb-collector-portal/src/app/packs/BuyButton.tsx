@@ -22,7 +22,7 @@ async function holdOrResume(accessToken: string, packDefinitionId: string): Prom
 }
 
 /** Holds a pack and goes to its checkout. A visitor who is not signed in is sent to sign in first. */
-export function BuyButton({ packDefinitionId, name }: { packDefinitionId: string; name: string }) {
+export function BuyButton({ packDefinitionId, name, page = 1 }: { packDefinitionId: string; name: string; page?: number }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -37,7 +37,8 @@ export function BuyButton({ packDefinitionId, name }: { packDefinitionId: string
         return;
       }
       const order = await holdOrResume(user.access_token, packDefinitionId);
-      router.push(`/checkout?order=${encodeURIComponent(order.orderId)}`);
+      // checkout leads back to the page of the list that was bought from
+      router.push(`/checkout?order=${encodeURIComponent(order.orderId)}${page > 1 ? `&page=${page}` : ""}`);
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "Could not reach the shop. Try again.");
       setBusy(false);

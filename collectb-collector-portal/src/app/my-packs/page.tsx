@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { CollectibleCard, CollectibleGrid } from "@/components/CollectibleCard";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError, artworkUrl } from "@/lib/api";
@@ -129,6 +130,7 @@ function Reveal({ name, cards, fresh, onClose }: { name: string; cards: OpenedCa
 
   return (
     <>
+      <Breadcrumbs trail={[{ label: "My packs", onClick: onClose }]} current={name} />
       <h2 ref={heading} tabIndex={-1}>
         {name}
       </h2>

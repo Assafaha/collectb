@@ -30,3 +30,13 @@ export function formatPrice(priceMinor: number, currency: string): string {
 export function formatOdds(weightBp: number): string {
   return `${weightBp / 100}%`;
 }
+
+/** The page of the packs list that an address asks for; anything else is the first. */
+export function pageNumber(value: string | null): number {
+  const page = Number(value);
+  return Number.isInteger(page) && page > 1 ? page : 1;
+}
+
+export function packsHref(page: number): string {
+  return page > 1 ? `/packs?page=${page}` : "/packs";
+}
