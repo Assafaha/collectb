@@ -63,7 +63,7 @@ Frontend (run inside `collectb-admin-portal/`):
 
 ```bash
 npm install
-npm start          # ng serve on http://127.0.0.1:3000 (port fixed in angular.json; must match the OAuth redirect URIs in Oauth2ClientSeeder), proxies /api /oauth2 /login /logout /.well-known to :8080 (proxy.conf.json)
+npm start          # ng serve on http://127.0.0.1:3000 (port fixed in angular.json; must match the OAuth redirect URIs in Oauth2ClientSeeder), proxies /api /oauth2 /login /mfa /logout /.well-known to :8080 (proxy.conf.json)
 npx ng test --watch=false
 npm run build      # production build — run it to verify frontend changes
 npm run e2e        # Playwright browser tests against the running stack (scripts/dev.ps1); see e2e/README.md; needs E2E_PASSWORD in the gitignored e2e/.env.local
