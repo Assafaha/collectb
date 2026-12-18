@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, getMyCollectorProfile, saveMyDetails } from "@/lib/api";
+import { rememberPacksPage } from "@/lib/returnTo";
 import Profile from "./page";
 
 const session = { accessToken: "test-token", me: { email: "ada@example.com" } };
@@ -59,6 +60,18 @@ describe("Profile", () => {
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
     expect(saveMyDetails).toHaveBeenCalledWith("test-token", { birthDate: "1990-04-12", country: "US", region: "NY" });
     expect(screen.getByLabelText("Birth date")).toBeDisabled();
+  });
+
+  it("leads a buyer back to the packs once the details are saved", async () => {
+    rememberPacksPage(2);
+    vi.mocked(getMyCollectorProfile).mockResolvedValue({ ...profile, birthDate: "1990-04-12", country: "CA" });
+    vi.mocked(saveMyDetails).mockResolvedValue({ ...profile, birthDate: "1990-04-12", country: "CA" });
+    render(<Profile />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("link", { name: "Back to the packs on sale" })).toHaveAttribute("href", "/packs?page=2");
+    sessionStorage.clear();
   });
 
   it("does not send a confirmed birth date again and shows the API's refusal", async () => {

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { BRAND_PORTAL_URL } from "@/lib/config";
+import { takePacksReturn } from "@/lib/returnTo";
 import { LAST_PORTAL_KEY, type Portal } from "@/lib/portal";
 
 /** For users with both collector and brand roles: pick a portal; the choice is remembered. */
@@ -13,7 +14,7 @@ export default function ChoosePortal() {
     if (portal === "brand") {
       window.location.assign(BRAND_PORTAL_URL);
     } else {
-      router.push("/profile");
+      router.push(takePacksReturn() ?? "/profile");
     }
   }
 

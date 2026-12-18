@@ -366,11 +366,11 @@ class CollectorPurchaseApiIT {
 		jdbc.update("UPDATE collector SET birth_date = NULL, age_confirmed_at = NULL WHERE collector_id = ?",
 				alice.collectorId());
 		assertThat(checkout(alice, "key-1", definition).andExpect(status().isForbidden()).andReturn().getResponse()
-				.getContentAsString()).isEqualTo("Confirm your birth date in your profile to buy packs");
+				.getContentAsString()).isEqualTo("Confirm your birth date in Account to buy packs");
 
 		jdbc.update("UPDATE collector SET country = NULL, region = NULL WHERE collector_id = ?", bob.collectorId());
 		assertThat(checkout(bob, "key-1", definition).andExpect(status().isForbidden()).andReturn().getResponse()
-				.getContentAsString()).isEqualTo("Add your country in your profile to buy packs");
+				.getContentAsString()).isEqualTo("Add your country in Account to buy packs");
 
 		assertThat(orderCount()).isZero();
 		assertThat(refusals(alice)).containsExactly("AGE_UNCONFIRMED");

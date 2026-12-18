@@ -6,6 +6,7 @@ import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { CollectibleCard, CollectibleGrid } from "@/components/CollectibleCard";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError, artworkUrl } from "@/lib/api";
+import { cardsLabel } from "@/lib/packs";
 import { getOpenedPacks, getSealedPacks, openPack, type OpenedCard, type OpenedPack, type SealedPack } from "@/lib/shop";
 import { useSession } from "@/lib/useSession";
 import styles from "./page.module.css";
@@ -108,7 +109,7 @@ function Content() {
             {packs.sealed.map((pack) => (
               <li key={pack.packId} className="card">
                 <h3>{pack.name}</h3>
-                <p className="muted">{pack.cardCount} cards, sealed</p>
+                <p className="muted">{cardsLabel(pack.cardCount)}, sealed</p>
                 {!pack.openable && <p className="muted">Being confirmed. You can open it once that is done.</p>}
                 <button
                   className="button button--primary"
@@ -179,7 +180,9 @@ function Reveal({ name, cards, fresh, onClose }: { name: string; cards: OpenedCa
         </button>
       </div>
       <p role="status">
-        {hidden.length === 0 ? `All ${cards.length} cards revealed.` : `${hidden.length} cards to reveal.`}
+        {hidden.length === 0
+          ? `${cards.length === 1 ? "The card is" : `All ${cards.length} cards are`} revealed.`
+          : `${cardsLabel(hidden.length)} to reveal.`}
       </p>
       <CollectibleGrid>
         {cards.map((card) =>

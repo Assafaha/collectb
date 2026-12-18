@@ -38,7 +38,7 @@ OAuth client `collectb-collector` (seeded by `Oauth2ClientSeeder`):
 | Scopes | `openid collectb.read collectb.write` |
 
 A new environment needs its own URIs added in the seeder. After sign-in, `/api/v1/me` roles decide
-the portal: brand-only users go to the brand portal (`NEXT_PUBLIC_BRAND_PORTAL_URL`), users with
+the portal: brand-only users are told so on `/brand-account`, with a link to the brand portal (`NEXT_PUBLIC_BRAND_PORTAL_URL`), users with
 both kinds of role choose once and the choice is remembered.
 
 Environment (all optional in development): `NEXT_PUBLIC_ISSUER` (default `http://localhost:8080`),

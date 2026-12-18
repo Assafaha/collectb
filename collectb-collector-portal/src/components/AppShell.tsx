@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { getCurrentUser, logout } from "@/lib/auth";
+import { takePacksReturn } from "@/lib/returnTo";
 import { ThemeToggle } from "./ThemeToggle";
 import styles from "./AppShell.module.css";
 
@@ -50,6 +51,8 @@ export function AppShell({
 
   async function signOut() {
     await logout();
+    // the next person at this tab starts afresh
+    takePacksReturn();
     setSignedIn(false);
     router.replace("/");
   }

@@ -14,7 +14,8 @@ export interface Session {
 
 /**
  * Guard for signed-in collector pages: returns null while loading, sends anonymous visitors to
- * sign-in and brand-only users (who opened a collector URL directly) to the brand portal.
+ * sign-in, and tells brand-only users why there is nothing for them here (/brand-account). A user with both roles who
+ * last chose the brand portal is sent back to it.
  */
 export function useSession(): Session | null {
   const router = useRouter();
@@ -29,7 +30,8 @@ export function useSession(): Session | null {
       }
       const me = await getMe(user.access_token);
       if (decidePortal(me.roles, localStorage.getItem(LAST_PORTAL_KEY)).kind === "brand") {
-        window.location.replace(BRAND_PORTAL_URL);
+        if (me.roles.includes("COLLECTOR")) window.location.replace(BRAND_PORTAL_URL);
+        else router.replace("/brand-account");
         return;
       }
       setSession({ me, accessToken: user.access_token });
