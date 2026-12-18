@@ -15,8 +15,15 @@ import com.example.collectb.catalog.security.CatalogStepUpAuthorizationService;
 
 class CatalogStepUpAuthorizationServiceTest {
 	private JwtAuthenticationToken token(String strength) {
-		return new JwtAuthenticationToken(Jwt.withTokenValue("test").header("alg", "RS256")
-				.subject("test").claim("auth_strength", strength).build(), List.of());
+		return token(strength, java.time.Instant.now().getEpochSecond());
+	}
+
+	private JwtAuthenticationToken token(String strength, Long mfaAt) {
+		var jwt = Jwt.withTokenValue("test").header("alg", "RS256").subject("test").claim("auth_strength", strength);
+		if (mfaAt != null) {
+			jwt.claim("mfa_at", mfaAt);
+		}
+		return new JwtAuthenticationToken(jwt.build(), List.of());
 	}
 
 	@Test
@@ -31,6 +38,19 @@ class CatalogStepUpAuthorizationServiceTest {
 		assertFalse(development.isMfaRequired());
 		assertTrue(development.hasRecentStepUp(token("pwd")));
 		assertFalse(development.hasRecentStepUp(null));
+	}
+
+	@Test
+	void theSecondFactorMustBeRecentNotTheTokenNew() {
+		var strict = new CatalogStepUpAuthorizationService(new MockEnvironment());
+		long now = java.time.Instant.now().getEpochSecond();
+		assertTrue(strict.hasRecentStepUp(token("mfa_pwd", now - 590)));
+		assertFalse(strict.hasRecentStepUp(token("mfa_pwd", now - 700)));
+		assertFalse(strict.hasRecentStepUp(token("mfa_pwd", null)));
+		assertFalse(strict.hasRecentStepUp(token("mfa_pwd", now + 3600)));
+		assertFalse(strict.hasRecentStepUp(token("pwd", now)));
+		var shorter = new CatalogStepUpAuthorizationService(new MockEnvironment().withProperty("collectb.security.step-up-window", "PT1M"));
+		assertFalse(shorter.hasRecentStepUp(token("mfa", now - 120)));
 	}
 
 	@Test

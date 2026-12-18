@@ -1147,6 +1147,25 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Verified with the pack ITs (`PackTransferIT`, `PackTransferChainIT`, `PackRefundIT`, the rest of `Pack*IT`); the chain tests now confirm each transfer before the next is made.
 
 
+## 2026-12-17 - MFA factor and step-up rules decided (D-09)
+
+- Recommended option taken at the owner's instruction: passkeys primary, authenticator app (TOTP) as the supported fallback, email OTP only in an admin-approved recovery flow, no SMS. TOTP is built first (M-01, M-02) and passkeys follow as their own card.
+- A step-up is valid for 10 minutes, configurable, counted from when the second factor was verified. The list of operations that require it is in the design doc; each is switched on by its own card.
+- Docs only, no code change.
+
+## 2026-12-17 - Authenticator app enrollment and verification (M-01)
+
+- A user can enroll a TOTP authenticator: secret sealed with AES-256-GCM (key from configuration, startup guard in production), 10 hashed single-use recovery codes, each code accepted once, five wrong codes lock the factor for 15 minutes.
+- Self-service endpoints under `/api/v1/me/mfa`; disabling and replacing recovery codes need a token issued after a second factor, which M-02 issues. Changeset 001 edited in place (pre-release).
+- Verified with `TotpGeneratorTest` (RFC 6238 vectors, cipher, key guard) and `MfaEnrollmentIT` (12 cases incl. concurrent same code, lockout, no secret in database, response log or status).
+
+## 2026-12-17 - Step-up challenge issues an MFA-strength token (M-02)
+
+- `acr_values=mfa` on the authorization request sends the user to a `/mfa` page; a correct authenticator or recovery code returns to the request and the token carries `auth_strength=mfa_pwd`, `amr=[pwd,otp]` and `mfa_at`, with `exp` clamped to the step-up window (`collectb.security.step-up-window`, default 10 minutes). `mfa_at` is never renewed by a later request.
+- Catalog approve/publish/retire (and the other callers of `CatalogStepUpAuthorizationService`) now need a fresh `mfa_at`, not only the strength claim; fixtures in the catalog and pack tests mint it. The development bypass is untouched.
+- Verified with `StepUpFlowIT` (no acr is pwd; acr is mfa through the page; wrong code stays; `prompt=none` is a 400; silent renewal keeps the original time), `CatalogStepUpAuthorizationServiceTest` (window, missing and future `mfa_at`) and the existing Catalog/Pack MFA ITs.
+- Security review (subagent): no path to an mfa token without a verified factor. Its medium finding (strength was a property of the browser session, so any client in the window got it) is fixed: the claims are issued only when the authorization request carried `acr_values=mfa`; the window is validated at startup (above zero, at most 15 minutes) and never lengthens a token. Not built, left for cards: lockout escalation and a per-session throttle on `/mfa`, audit events and notification for lock and recovery-code use, ending the remaining window when the factor is disabled.
+
 ## 2026-12-18 - Stop PackPersistenceIT from wiping the development sample packs
 - `PackPersistenceIT` deleted every row of `pack_definition` after each test, including the development seed's sample packs, so `DevSeedPackIT` failed whenever it ran after it. CI's file order hit this from PK-34b on (Backend check red on `release`, PRs 92, 97 and 98); local runs happened to use the other order.
 - The test now removes only the packs it made. Verified by running both with `-Dsurefire.runOrder=reversealphabetical`. Not a board task (test hygiene).

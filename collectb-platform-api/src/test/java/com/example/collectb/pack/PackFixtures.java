@@ -58,6 +58,7 @@ public final class PackFixtures {
 			claims.put("scopes", List.of(Map.of("role", role, "scope_type", "BRAND", "scope_id", brandId.toString())));
 			if (authStrength != null) {
 				claims.put("auth_strength", authStrength);
+				claims.put("mfa_at", java.time.Instant.now().getEpochSecond());
 			}
 			return claims;
 		}

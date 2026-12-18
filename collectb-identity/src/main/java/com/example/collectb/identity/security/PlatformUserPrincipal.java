@@ -48,10 +48,20 @@ public class PlatformUserPrincipal implements UserDetails {
 	 *  only (surfaced as an "mfa_required" JWT claim) - actual TOTP/SMS challenge verification
 	 *  is not yet implemented; see the TODO on JwtClaimsCustomizerConfig. */
 	private final boolean mfaEnabled;
+	/** Epoch second at which the second factor was verified in this sign-in session (D-09), or null. Never renewed. */
+	private final Long mfaVerifiedAt;
 
 	public PlatformUserPrincipal(UUID userId, String email, String passwordHash, ActorType actorType,
 			AccountStatus accountStatus, Set<String> roleNames, Set<String> permissionKeys,
 			List<ScopeGrant> scopeGrants, boolean mfaEnabled) {
+		this(userId, email, passwordHash, actorType, accountStatus, roleNames, permissionKeys, scopeGrants, mfaEnabled,
+				null);
+	}
+
+	public PlatformUserPrincipal(UUID userId, String email, String passwordHash, ActorType actorType,
+			AccountStatus accountStatus, Set<String> roleNames, Set<String> permissionKeys,
+			List<ScopeGrant> scopeGrants, boolean mfaEnabled, Long mfaVerifiedAt) {
+		this.mfaVerifiedAt = mfaVerifiedAt;
 		this.userId = userId;
 		this.email = email;
 		this.passwordHash = passwordHash;
@@ -89,6 +99,22 @@ public class PlatformUserPrincipal implements UserDetails {
 
 	public boolean isMfaEnabled() {
 		return mfaEnabled;
+	}
+
+	public Long getMfaVerifiedAt() {
+		return mfaVerifiedAt;
+	}
+
+	/** This sign-in, after the second factor was verified at the given epoch second. */
+	public PlatformUserPrincipal withMfaVerifiedAt(long epochSecond) {
+		return new PlatformUserPrincipal(userId, email, passwordHash, actorType, accountStatus, roleNames, permissionKeys,
+				scopeGrants, mfaEnabled, epochSecond);
+	}
+
+	/** Whether the second factor was verified within {@code window} before {@code now}. */
+	public boolean hasFreshSecondFactor(java.time.Instant now, java.time.Duration window) {
+		return mfaVerifiedAt != null && mfaVerifiedAt <= now.getEpochSecond() + 5
+				&& now.getEpochSecond() - mfaVerifiedAt <= window.toSeconds();
 	}
 
 	@Override

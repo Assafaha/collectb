@@ -193,7 +193,7 @@ class CatalogMfaEnforcementIT {
 			jwt.subject(user.email()).claim("user_id", user.userId())
 					.claim("scopes", List.of(Map.of("role", "BRAND_ADMIN", "scope_type", "BRAND", "scope_id", brandId)));
 			if (authStrength != null) {
-				jwt.claim("auth_strength", authStrength);
+				jwt.claim("auth_strength", authStrength).claim("mfa_at", java.time.Instant.now().getEpochSecond());
 			}
 		}).authorities(authorities);
 	}
