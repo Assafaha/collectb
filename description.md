@@ -1183,3 +1183,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-18 - Forward /mfa through the portal dev proxies (M-03)
 - Trying the step-up in a browser showed the redirect to `/mfa` was served by the admin portal router ("Cannot match any routes") because only `/api /oauth2 /login /logout /.well-known` were proxied. Added `/mfa` to `collectb-admin-portal/proxy.conf.json` and the collector portal rewrites in `next.config.ts`; CLAUDE.md and the collector README list it.
 - Verified in the browser against a reset local database with the catalog MFA bypass off: reviewer enrolled an authenticator, "Confirm with authenticator" led to the code page, the portal returned to the catalog with the prompt gone, the token carried `auth_strength=mfa_pwd`, `amr=[pwd,otp]` and a 10-minute lifetime, and retiring a published template then returned 200. The sample template CHARIZARD-004 is now retired in that local database.
+
+## 2026-12-18 - Step-up for platform administration (M-04)
+- Account, role-assignment, role/permission and brand licence-status changes now need a fresh second factor (`adminStepUpPolicy`, same rule and development bypass as Catalog). Every role assignment counts, including a Brand Admin's own team changes.
+- The portal shows the step-up prompt on the users, team access, admin brand, roles, permissions and role-permissions pages.
+- Verified: new `AdminStepUpIT` (each operation refused without a fresh factor, accepted with it), full backend suite (the only failures were four catalog IT fixtures, updated with a stepped-up admin token and rerun green), portal tests and build. Security review found no bypass; first-time enrollment with only a password is noted on M-07.

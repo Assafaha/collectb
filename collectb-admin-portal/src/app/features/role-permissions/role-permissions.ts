@@ -10,6 +10,7 @@ import { defaultColDef } from '../../core/grid-defaults';
 import { registerAgGridTheme } from '../../core/ag-grid-theme';
 import { DescriptionCellRenderer } from '../../core/description-cell-renderer';
 import { GrantCheckboxCellRenderer } from './grant-checkbox-cell-renderer';
+import { AdminStepUpNotice } from '../../core/admin-step-up-notice';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 registerAgGridTheme();
@@ -21,7 +22,7 @@ type PermissionRow = Permission & { granted: boolean };
  *  same AG Grid table UX as the Roles and Permissions screens. */
 @Component({
   selector: 'app-role-permissions',
-  imports: [AgGridAngular, FormsModule, MessageModule, SelectModule],
+  imports: [AdminStepUpNotice, AgGridAngular, FormsModule, MessageModule, SelectModule],
   templateUrl: './role-permissions.html',
 })
 export class RolePermissions implements OnInit {

@@ -89,7 +89,7 @@ public class BrandService {
 	 * TERMINATED}), per design doc section on {@code brand.license_status}. A privileged,
 	 * platform-level operation - same permission as creating a brand in the first place.
 	 */
-	@PreAuthorize("hasAuthority('PLATFORM_BRAND:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_BRAND:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public Brand updateLicenseStatus(UUID brandId, BrandLicenseStatus newStatus) {
 		Brand brand = getBrand(brandId);

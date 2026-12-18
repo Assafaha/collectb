@@ -13,6 +13,7 @@ import { BrandUserRow, groupBrandUsers } from '../../../core/brand-user-rows';
 import { BrandRoleActionsCellRenderer } from '../../brand-detail/brand-role-actions-cell-renderer';
 import { defaultColDef } from '../../../core/grid-defaults';
 import { registerAgGridTheme } from '../../../core/ag-grid-theme';
+import { AdminStepUpNotice } from '../../../core/admin-step-up-notice';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 registerAgGridTheme();
@@ -26,6 +27,7 @@ const LICENSE_STATUSES = ['DRAFT', 'ACTIVE', 'SUSPENDED', 'REVOKED'];
 @Component({
   selector: 'app-admin-brand-detail',
   imports: [
+    AdminStepUpNotice,
     AgGridAngular,
     FormsModule,
     RouterLink,

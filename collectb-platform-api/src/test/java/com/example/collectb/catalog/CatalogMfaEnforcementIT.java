@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.example.collectb.PostgresTestcontainerConfiguration;
+import com.example.collectb.SteppedUpAdmin;
 import com.example.collectb.catalog.security.CatalogStepUpAuthorizationService;
 
 /**
@@ -213,7 +214,7 @@ class CatalogMfaEnforcementIT {
 				.andReturn().getResponse().getContentAsString();
 		String brandId = jsonId(response, "brandId");
 		mockMvc.perform(patch("/api/v1/admin/brands/" + brandId + "/license-status")
-						.header("Authorization", "Bearer " + adminToken)
+						.with(SteppedUpAdmin.of(adminToken))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"licenseStatus\":\"ACTIVE\"}"))
 				.andExpect(status().isOk());
@@ -229,7 +230,7 @@ class CatalogMfaEnforcementIT {
 								""".formatted(email, PASSWORD)))
 				.andExpect(status().isCreated());
 		mockMvc.perform(post("/api/v1/admin/brands/" + brandId + "/users")
-						.header("Authorization", "Bearer " + adminToken)
+						.with(SteppedUpAdmin.of(adminToken))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"email":"%s","roleName":"%s"}

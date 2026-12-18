@@ -12,6 +12,7 @@ import { RolesApiService } from '../../core/roles-api.service';
 import { Role } from '../../core/models';
 import { defaultColDef } from '../../core/grid-defaults';
 import { registerAgGridTheme } from '../../core/ag-grid-theme';
+import { AdminStepUpNotice } from '../../core/admin-step-up-notice';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 registerAgGridTheme();
@@ -21,7 +22,7 @@ registerAgGridTheme();
  *  Role permissions screen. */
 @Component({
   selector: 'app-roles',
-  imports: [AgGridAngular, FormsModule, ButtonModule, CheckboxModule, DialogModule, InputTextModule, MessageModule],
+  imports: [AdminStepUpNotice, AgGridAngular, FormsModule, ButtonModule, CheckboxModule, DialogModule, InputTextModule, MessageModule],
   templateUrl: './roles.html',
 })
 export class Roles implements OnInit {
