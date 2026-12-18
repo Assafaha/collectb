@@ -21,8 +21,8 @@ The whole stack starts with `powershell -File scripts/dev.ps1` (collector portal
 
 Authorization Code + PKCE against the shared authorization server, as a public client with no
 secret. Every auth endpoint is a path on this app's own origin, proxied to the API by the
-rewrites in `next.config.ts` (`/api`, `/oauth2`, `/login`, `/logout`, `/.well-known`), so no CORS
-setup is needed. Because of that proxy this app must not define routes named `/login` or `/logout`;
+rewrites in `next.config.ts` (`/api`, `/oauth2`, `/login`, `/mfa`, `/logout`, `/.well-known`), so no CORS
+setup is needed. Because of that proxy this app must not define routes named `/login`, `/mfa` or `/logout`;
 it uses `/sign-in`.
 
 OAuth client `collectb-collector` (seeded by `Oauth2ClientSeeder`):

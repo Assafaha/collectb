@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
       { source: "/api/:path*", destination: `${API}/api/:path*` },
       { source: "/oauth2/:path*", destination: `${API}/oauth2/:path*` },
       { source: "/login", destination: `${API}/login` },
+      { source: "/mfa", destination: `${API}/mfa` },
       { source: "/logout", destination: `${API}/logout` },
       { source: "/.well-known/:path*", destination: `${API}/.well-known/:path*` },
     ];
