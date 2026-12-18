@@ -1201,3 +1201,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Added `/help` with short task guides for brands. A guide is a Markdown file in `collectb-admin-portal/public/guides/` plus an entry in `features/help/guides.ts`; brand guides show to brand users, platform guides only to platform admins.
 - The guides are public static files, so the role filter is for relevance, not secrecy. A small renderer covers headings, lists, bold, code and links instead of adding a Markdown dependency; raw HTML shows as text.
 - Verified with `npx ng test --watch=false` and `npm run build`. Not yet viewed in the running portal. The first real guides are DOC-02.
+
+
+## 2026-12-18 - Issuance authority (A-07)
+- Seeded `BRAND_ISSUER` and `ADC:ISSUE/READ/CANCEL`, refused self-granting it, and added `IssuanceAuthorityPolicy` (permission, role on the brand, second factor, ACTIVE brand to issue) with its adapter. Nothing calls it until A-12.
+- A suspended brand can still cancel. The issuer role has no catalog read permission; give `BRAND_VIEWER` as well where browsing is needed.
+- Security review found no bypass. Two low residuals: a second account can be granted the role, and a revoked grant lasts until the token expires.
