@@ -1,0 +1,33 @@
+<div class="cb-page-header">
+  <h1>Help</h1>
+  <p>Short guides for the tasks you can do here.</p>
+</div>
+
+<div class="cb-card">
+  @if (loading()) {
+    <p class="cb-empty-state">Loading&hellip;</p>
+  } @else if (profileFailed()) {
+    <p class="cb-empty-state">Help could not be loaded. Try again.</p>
+  } @else if (selected()) {
+    <a routerLink="/help">&larr; All guides</a>
+    @if (content() === '') {
+      <p class="cb-empty-state">This guide could not be loaded. Try again.</p>
+    } @else {
+      <article class="guide" [innerHTML]="content()"></article>
+    }
+  } @else {
+    @if (unknown()) {
+      <p class="cb-empty-state">There is no such guide for your role.</p>
+    }
+    <ul class="guide-list">
+      @for (guide of guides(); track guide.id) {
+        <li>
+          <a [routerLink]="['/help', guide.id]">{{ guide.title }}</a>
+          <p>{{ guide.summary }}</p>
+        </li>
+      } @empty {
+        <li class="cb-empty-state">There are no guides yet.</li>
+      }
+    </ul>
+  }
+</div>

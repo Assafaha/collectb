@@ -1180,6 +1180,19 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - `GET /api/v1/me` gained `stepUpValidUntil` (`mfa_at` plus `collectb.security.step-up-window`), so the portal counts the second factor only inside its window and shows the prompt again when it lapses, instead of trusting the strength claim alone.
 - Needs M-02 (PR 98) for the sign-in side; until it is in `release` the button leads to a normal sign-in. Verified with Vitest (window logic, button, return path) and `BrandPortalControllerIT`; admin build passes. Not tried in a browser against a running stack.
 
+## 2026-12-18 - Step-up hardening (M-07)
+- Lock time doubles per further lock (15 min up to 24 h), `POST /mfa` is throttled per user and address, locks and recovery-code use become outbox events (no consumer yet), tokens carry `acr`, and disabling the factor stops later renewals being stepped up. New column `identity_credential.lock_count` (changeset edited in place: recreate local databases).
+- Not done: controlled first enrollment for privileged accounts, which needs a decision.
+
+## 2026-12-18 - Issuance authority (A-07)
+- Seeded `BRAND_ISSUER` and `ADC:ISSUE/READ/CANCEL`, refused self-granting it, and added `IssuanceAuthorityPolicy` (permission, role on the brand, second factor, ACTIVE brand to issue) with its adapter. Nothing calls it until A-12.
+- A suspended brand can still cancel. The issuer role has no catalog read permission; give `BRAND_VIEWER` as well where browsing is needed.
+- Security review found no bypass. Two low residuals: a second account can be granted the role, and a revoked grant lasts until the token expires.
+
+## 2026-12-18 - Main design doc brought up to date and kept that way (DOC-06)
+- Added pack sales, the decisions D-01 to D-09 and PK, the modules as built and the issuer and step-up rules to `platform-design-and-tech-stack.md`; it had not moved since 2026-12-08.
+- CLAUDE.md workflow step 5 now requires updating it in the same commit when a change alters what it describes, and the code-reviewer agent reports a missed update. The Word copy is not maintained.
+
 ## 2026-12-18 - Forward /mfa through the portal dev proxies (M-03)
 - Trying the step-up in a browser showed the redirect to `/mfa` was served by the admin portal router ("Cannot match any routes") because only `/api /oauth2 /login /logout /.well-known` were proxied. Added `/mfa` to `collectb-admin-portal/proxy.conf.json` and the collector portal rewrites in `next.config.ts`; CLAUDE.md and the collector README list it.
 - Verified in the browser against a reset local database with the catalog MFA bypass off: reviewer enrolled an authenticator, "Confirm with authenticator" led to the code page, the portal returned to the catalog with the prompt gone, the token carried `auth_strength=mfa_pwd`, `amr=[pwd,otp]` and a 10-minute lifetime, and retiring a published template then returned 200. The sample template CHARIZARD-004 is now retired in that local database.
@@ -1197,11 +1210,13 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Lock time doubles per further lock (15 min up to 24 h), `POST /mfa` is throttled per user and address, locks and recovery-code use become outbox events (no consumer yet), tokens carry `acr`, and disabling the factor stops later renewals being stepped up. New column `identity_credential.lock_count` (changeset edited in place: recreate local databases).
 - Not done: controlled first enrollment for privileged accounts, which needs a decision.
 
+## 2026-12-18 - Help section in the admin portal (DOC-01)
+- Added `/help` with short task guides for brands. A guide is a Markdown file in `collectb-admin-portal/public/guides/` plus an entry in `features/help/guides.ts`; brand guides show to brand users, platform guides only to platform admins.
+- The guides are public static files, so the role filter is for relevance, not secrecy. A small renderer covers headings, lists, bold, code and links instead of adding a Markdown dependency; raw HTML shows as text.
+- Verified with `npx ng test --watch=false` and `npm run build`. Not yet viewed in the running portal. The first real guides are DOC-02.
+
+
 ## 2026-12-18 - Issuance authority (A-07)
 - Seeded `BRAND_ISSUER` and `ADC:ISSUE/READ/CANCEL`, refused self-granting it, and added `IssuanceAuthorityPolicy` (permission, role on the brand, second factor, ACTIVE brand to issue) with its adapter. Nothing calls it until A-12.
 - A suspended brand can still cancel. The issuer role has no catalog read permission; give `BRAND_VIEWER` as well where browsing is needed.
 - Security review found no bypass. Two low residuals: a second account can be granted the role, and a revoked grant lasts until the token expires.
-
-## 2026-12-18 - Main design doc brought up to date and kept that way (DOC-06)
-- Added pack sales, the decisions D-01 to D-09 and PK, the modules as built and the issuer and step-up rules to `platform-design-and-tech-stack.md`; it had not moved since 2026-12-08.
-- CLAUDE.md workflow step 5 now requires updating it in the same commit when a change alters what it describes, and the code-reviewer agent reports a missed update. The Word copy is not maintained.

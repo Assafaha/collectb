@@ -20,6 +20,16 @@ export const routes: Routes = [
     loadComponent: () => import('./features/my-brands/my-brands').then((m) => m.MyBrands),
   },
   {
+    path: 'help',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/help/help').then((m) => m.Help),
+  },
+  {
+    path: 'help/:guideId',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/help/help').then((m) => m.Help),
+  },
+  {
     path: 'users',
     canActivate: [authGuard, usersGuard],
     loadComponent: () => import('./features/users/users').then((m) => m.Users),
