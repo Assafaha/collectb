@@ -1139,3 +1139,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The blockchain module stores each request before sending it and remembers every transaction hash it was seen in, so reconciliation can tell a reorg of our own transfer from a transfer we never asked for (both reviews found the first version got this wrong).
 - Open, on the board: a suspended or closed intermediate recipient blocks the chain transfers to every later holder of the pack.
 - Verified with `PackTransferChainIT` on the sandbox chain and the full backend suite. Changeset 020 is appended, no local database reset needed.
+
+## 2026-12-18 - Stop PackPersistenceIT from wiping the development sample packs
+- `PackPersistenceIT` deleted every row of `pack_definition` after each test, including the development seed's sample packs, so `DevSeedPackIT` failed whenever it ran after it. CI's file order hit this from PK-34b on (Backend check red on `release`, PRs 92, 97 and 98); local runs happened to use the other order.
+- The test now removes only the packs it made. Verified by running both with `-Dsurefire.runOrder=reversealphabetical`. Not a board task (test hygiene).
