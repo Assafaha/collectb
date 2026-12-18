@@ -23,6 +23,10 @@
             <span>Roles</span>
           </a>
         }
+        <a routerLink="/help" routerLinkActive="active" class="nav-link">
+          <i class="pi pi-question-circle"></i>
+          <span>Help</span>
+        </a>
         @if (currentUser.isPlatformAdmin()) {
           <div class="nav-section-label">Platform Admin</div>
           <a routerLink="/admin/brands" routerLinkActive="active" class="nav-link">

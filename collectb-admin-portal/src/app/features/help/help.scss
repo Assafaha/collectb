@@ -1,0 +1,20 @@
+.guide-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.guide-list li {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--cb-border-soft);
+}
+
+.guide-list p {
+  margin: 0.25rem 0 0;
+  color: var(--cb-text-muted);
+}
+
+.guide {
+  max-width: 44rem;
+  line-height: 1.6;
+}
