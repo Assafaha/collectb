@@ -54,6 +54,7 @@ public class RoleAssignmentAdminService {
 
 	private static final SecureRandom TEMP_PASSWORD_RANDOM = new SecureRandom();
 	private static final String COLLECTOR_ROLE = "COLLECTOR";
+	private static final String ISSUER_ROLE = "BRAND_ISSUER";
 
 	private final PlatformUserRepository platformUserRepository;
 	private final RoleRepository roleRepository;
@@ -478,6 +479,10 @@ public class RoleAssignmentAdminService {
 		}
 
 		UUID assignedBy = resolveActingUserId(authentication);
+		// D-06: every grant path ends here, so nobody can make themselves an issuer
+		if (ISSUER_ROLE.equals(role.getRoleName()) && user.getUserId().equals(assignedBy)) {
+			throw new AccessDeniedException("Nobody may grant " + ISSUER_ROLE + " to themselves");
+		}
 		RoleAssignment assignment = new RoleAssignment(user.getUserId(), role.getRoleId(), scopeType, scopeId,
 				ACTIVE_STATUS, assignedBy);
 		RoleAssignment saved = roleAssignmentRepository.save(assignment);
