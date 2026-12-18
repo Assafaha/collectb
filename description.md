@@ -1190,5 +1190,5 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Verified: new `AdminStepUpIT` (each operation refused without a fresh factor, accepted with it), full backend suite (the only failures were four catalog IT fixtures, updated with a stepped-up admin token and rerun green), portal tests and build. Security review found no bypass; first-time enrollment with only a password is noted on M-07.
 
 ## 2026-12-18 - Decision D-06: who may issue ADCs
-- Owner decided: brand-scoped `BRAND_ISSUER` with `ADC:ISSUE`, `ADC:READ`, `ADC:CANCEL`; `BRAND_ADMIN` reads and cancels only; step-up for issue, cancel and retry; no second approver and no platform operator for now.
+- Owner decided: brand-scoped `BRAND_ISSUER` with `ADC:ISSUE`, `ADC:READ`, `ADC:CANCEL`; `BRAND_ADMIN` reads and cancels only; step-up for issue, cancel and retry; no second approver and no platform operator for now; nobody may grant `BRAND_ISSUER` to themselves.
 - Documentation only; the role and keys are seeded by A-07.

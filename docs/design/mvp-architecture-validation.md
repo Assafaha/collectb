@@ -189,7 +189,7 @@ Backstops and proof: `unique(template_id, serial)` and the issuance idempotency 
 | Second approver | None for now. A rule by batch size or per brand may be added later. |
 | Platform operator | Not added yet, so only the brand cancels or retries. This narrows the "platform operator" in D-01 until such a role exists. |
 
-Every check is the permission plus the brand scope of the template being issued. A Brand Admin can give themselves `BRAND_ISSUER`, so the separation is a deliberate, recorded grant, not a two-person control. Seeding the role and keys, and which catalog read permissions the issuer needs to pick a template, belong to A-07.
+Every check is the permission plus the brand scope of the template being issued. Nobody may grant `BRAND_ISSUER` to themselves (owner, 2026-12-18): the grant is refused when the grantee is the acting user, on every assignment path, so a Brand Admin who should also issue needs another Brand Admin or a platform admin to grant it. A-07 enforces this. Seeding the role and keys, and which catalog read permissions the issuer needs to pick a template, belong to A-07.
 
 #### ADC schema (A-02, changelog `008-adc.xml`)
 
