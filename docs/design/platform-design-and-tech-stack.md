@@ -3,6 +3,8 @@
 > **Main design document.** This restructured edition replaces the earlier flat version, which is kept unchanged as [platform-design-and-tech-stack-old.md](platform-design-and-tech-stack-old.md) and `Collectable Platform Design & Tech Stack (old).docx`. All technical content is preserved; it is regrouped so a reader can go from *what and why* → *domain* → *services* → *flows* → *access control* → *technology* → *continuity* → *delivery*. Conversational leftovers were removed, the field-level domain tables that the earlier Markdown conversion dropped were restored, and inconsistencies found while reorganizing are listed in [Appendix C](#appendix-c-editorial-notes-and-open-inconsistencies) rather than silently resolved.
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
+>
+> **Last brought up to date: 2026-12-18.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -32,13 +34,15 @@ The primary domain concept is the ADC or Authenticated Digital Collectible. A Co
 
 For the MVP, collectors will not hold private keys directly. The platform will provide custodial ownership through a custody provider such as Fireblocks, while maintaining an internal ownership ledger and reconciling that state against blockchain events. The system should support a future self-custody option without requiring it in the first release.
 
-The first MVP focuses on the core flow: a brand creates a collection, defines collectible templates, issues ADCs, assigns them to collector custodial accounts, registers blockchain proof, and enables collectors to verify authenticity, ownership, and provenance. Marketplace, auctions, advanced trading, AI recommendations, multi-chain support, and advanced fraud detection are intentionally deferred until the core issuance and verification model is proven.
+The first MVP focuses on the core flow: a brand creates a collection, defines collectible templates, issues ADCs, assigns them to collector custodial accounts, registers blockchain proof, and enables collectors to verify authenticity, ownership, and provenance. Marketplace, auctions, advanced trading, AI recommendations, multi-chain support, and advanced fraud detection are intentionally deferred until the core issuance and verification model is proven. Since 2026-12-05 the scope also includes **primary pack sales** (§1.5, §4.3).
 
 ### 1.2 MVP scope and non-goals
 
 MVP means Minimum Viable Product. For this platform, the MVP should be the smallest version that proves the core product idea: a licensed brand can create a digital collectible collection, issue blockchain-backed Authenticated Digital Collectibles (ADCs), assign them to custodial collector accounts, and allow collectors to verify authenticity, ownership, and provenance without needing to understand blockchain technology.
 
 The first MVP will not include a full marketplace, auctions, complex trading, AI recommendations, multi-chain support, or advanced fraud detection. These capabilities are intentionally deferred until the core ADC issuance, custody, ownership, verification, and registry flows are proven.
+
+**Exception (decided 2026-12-05):** primary pack sales are in the MVP. A collector buys a sealed pack from a brand; the cards are created and minted only after the payment is confirmed, and a sealed pack can be transferred. Resale, listings and trading stay deferred.
 
 ### 1.3 Architecture style and core decisions
 
@@ -70,6 +74,20 @@ These principles recur throughout the source and are collected here so they can 
 | 8 | **Custodial first, self-custody later.** Collectors do not hold keys in the MVP; the design must not preclude self-custody. | §1.1, §7 |
 | 9 | **Scope is separate from permission.** Brand users act only inside assigned brand scope; privileged actions need step-up authentication and audit. | §5 |
 | 10 | **The platform must survive its operator.** Ownership, verification, and exports remain available if the company fails. | §7 |
+
+### 1.5 Decisions since this design
+
+| Decision | What was decided |
+|---|---|
+| Pack sales (PK-01 to PK-06, PK-24) | A pack draws all its cards from one collection set, with a fixed card count and published rarity odds per slot. USD, United States first, platform is seller of record. Refunds only for a sealed pack still held by its buyer. Production payments wait for legal sign-off. |
+| Edition serials (D-01) | A limited-edition serial is reserved, then confirmed; a confirmed serial is never reused. |
+| ADC states (D-02) | `issuance_status`, `mint_status` and `asset_status` are separate fields. |
+| Providers (D-03) | Sandbox custody and chain adapters only; they are refused in production. Final means at least N confirmations. A real chain adapter on Polygon Amoy comes before any public launch; the custody provider is not chosen (Fireblocks below is a candidate). |
+| On-chain anchoring (D-04) | Issuance hash and initial passport hash at mint; later passport versions by periodic Merkle checkpoints. SHA-256 over canonical JSON. No personal data. |
+| Wallets and transfers (D-05) | One platform-managed wallet per collector for now; transfers only between platform wallets. For a sealed pack the ledger moves first and the chain follows. |
+| Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
+| Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
+| Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
 
 ## 2. Domain model
 
@@ -129,6 +147,11 @@ The most important design decision is to separate the product concept from the t
 - Marketplace Listing: a commercial listing that exposes an eligible ADC for sale or trade. It defines seller, asking price, currency, listing state, expiration policy, reservation state, and eligibility validation without becoming the ownership source of truth.
 - Transaction: the business record for a purchase, sale, trade, primary issuance, transfer, or reservation workflow. It coordinates buyer, seller, ADC, listing reference, payment state, ownership transition, and settlement state.
 - Settlement Record: the financial or operational settlement result for a sale, trade, transfer, or primary issuance. It captures provider references, gross amount, fee amount, net amount, currency, payment status, and final settlement timestamp.
+- Rarity: a brand's own ordered list of rarities. A template picks one; a template without one is never drawn into a pack.
+- Pack Definition: what a brand sells: name, price, sale window, one collection set, a card count and slots with rarity odds. Its templates are frozen at publish.
+- Purchase Order: the hold that reserves exact serials while a collector pays (10 minutes by default).
+- Pack: the sealed or opened pack a collector holds. Its contents are drawn at the hold, sealed with a keyed hash and hidden from everyone while sealed.
+- Brand Commercial Terms: versioned per brand: hold duration, platform fee and payout schedule. Only a platform administrator edits them.
 - Vault Item: the collector-facing read model that describes how an owned ADC appears inside the collector’s Vault. It includes display status, favorite flag, sort order, visibility, acquired-at timestamp, and links back to the authoritative ownership record.
 - History Event: a normalized business event describing something that happened to an ADC or collector, such as issuance, assignment, sale, transfer, freeze, recovery, passport update, display event, or registry update.
 - ADC Timeline: a read-optimized chronological view assembled from ownership records, transactions, blockchain events, passport versions, registry updates, marketplace activity, and audit events. It supports collector, brand, support, and compliance history views.
@@ -205,6 +228,9 @@ The recommended model is to keep the current Digital Passport as the collector-f
 | MarketplaceListing | may produce | Transaction | 1 → 0..1 | A listing may expire or be cancelled without producing a transaction. |
 | Transaction | may have | SettlementRecord | 1 → 0..1 | Settlement is optional because not every transaction requires payment or external financial settlement. |
 | Collector | may have | VaultItem | 1 → 0..* | Vault items are presentation/read-model records and should not replace the ownership ledger. |
+| Brand | owns | PackDefinition | 1 → 0..* | A pack draws all its cards from one collection set of the brand. |
+| PackDefinition | is bought as | Pack | 1 → 0..* | Each purchase holds and fills one pack instance. |
+| Pack | contains | ADC | 1 → 1..* | The ADCs exist from payment; the pack gates their visibility until it is opened. |
 
 ### 2.8 Lifecycle state reference
 
@@ -216,6 +242,9 @@ The source proposes these state progressions. They are a starting vocabulary, no
 | ADC | Three separate fields. `issuance_status`: `PENDING_ISSUANCE` → `ISSUED`, `ISSUANCE_FAILED` or `CANCELLED`. `mint_status`: `NOT_SUBMITTED` → `SUBMITTED` → `CONFIRMED` or `FAILED`. `asset_status`: `ACTIVE` ↔ `FROZEN` → `REVOKED` / `BURNED` |
 | Blockchain Token | `PENDING` → `MINTED` → `TRANSFER_PENDING` → `TRANSFERRED` → `FROZEN` → `RECOVERED` |
 | Marketplace Listing (deferred) | `DRAFT` → `ACTIVE` → `RESERVED` → `SOLD` / `CANCELLED` / `EXPIRED` |
+| Pack Definition | `DRAFT` → `READY_FOR_REVIEW` → `APPROVED` → `PUBLISHED` → `RETIRED` (or `CHANGES_REQUESTED`) |
+| Purchase Order | `HELD` → `PAYMENT_PENDING` → `PAID` → `FULFILLED`; or `EXPIRED`, `FAILED`, `CANCELLED`; then `REFUND_PENDING` → `REFUNDED` |
+| Pack | `HELD` → `SEALED` → `OPENED`; or `RELEASED`, `VOIDED` |
 | Ownership Record | `ACTIVE` → `TRANSFER_PENDING` → `TRANSFERRED` → `REVOKED` / `RECOVERED` |
 | Custodial Wallet | `CREATED` → `ACTIVE` → `SUSPENDED` → `RECOVERY_PENDING` → `CLOSED` |
 | Brand Application / Brand | `DRAFT` → `SUBMITTED` → `UNDER_REVIEW` → `APPROVED` → `BRAND_CREATED` → `ACTIVE`; `UNDER_REVIEW` → `REJECTED`; `ACTIVE` → `SUSPENDED` → `REVOKED` |
@@ -508,6 +537,15 @@ Design note: marketplace listings should never become the ownership source of tr
 
 Design rule: the Digital Passport is mutable only through append-only version creation. The current passport row may point to the latest version, but previous versions must never be overwritten or deleted because they are part of the ADC provenance trail.
 
+#### Packs and primary purchase
+
+| Object | Main fields | Purpose |
+|---|---|---|
+| PackDefinition | brandId, collectionId, price, currency, saleWindow, cardCount, slots with rarity odds, status | What is offered for sale; reviewed and published like a template. |
+| PurchaseOrder | buyerId, packDefinitionId, idempotencyKey, expiresAt, price snapshot, status | Ties the reserved serials to one payment. |
+| Pack | packId, orderId, status, seal (keyed hash) | The instance a collector holds, sealed or opened. |
+| BrandCommercialTerms | brandId, effectiveFrom, holdDuration, platformFee, payoutSchedule | The terms a sale keeps, whatever changes later. |
+
 #### Supporting objects
 
 | Object | Recommended Fields | Purpose |
@@ -520,6 +558,8 @@ Design rule: the Digital Passport is mutable only through append-only version cr
 ## 3. Services and module boundaries
 
 The service catalog below is the logical decomposition. In the MVP these are modules inside one Platform API (see §1.3); only integration-heavy or operationally distinct capabilities (Blockchain/Custody, Notification/Audit processing) are candidates for separate deployment.
+
+The catalog below is the logical view. In the code, one modular monolith holds these modules: identity, brand, catalog, collector, adc (ADC, ownership, packs as instances), custody, blockchain, pack (definitions), commerce (holds, payments, payouts), outbox, and platform-api, which composes them. The admin portal (Angular) and the collector web portal (Next.js) are built; the mobile app is not started.
 
 ### 3.1 Service catalog
 
@@ -536,6 +576,8 @@ The platform should define clear service ownership boundaries so that each servi
 | Custody / Wallet Service | Owns the platform-managed custody model for collectors. | Creates or resolves custodial wallets, integrates with Fireblocks or another custody provider, maps collectors to custody accounts, manages wallet status, supports future withdrawal to self-custody, and coordinates custody-related recovery workflows. |
 | Blockchain Service | Owns blockchain integration and on-chain proof operations. | Registers ADC blockchain proof, submits ERC-721 transactions, monitors blockchain events, reconciles token state, stores contract and token references, handles idempotent transaction submission, and coordinates freeze, transfer, and recovery operations where supported. |
 | Marketplace Service | Owns listing and discovery for collectible trading. | Manages marketplace listings, pricing, listing status, expiration, searchable marketplace views, seller validation, availability checks, and marketplace read models. |
+| Pack Service | Owns what is sold as a pack. | Pack definitions, slots and rarity odds, frozen template lists, the review lifecycle and whether a pack can still be offered. Owns no pack instances or serials. |
+| Commerce Service | Owns money for primary pack sales. | Checkout holds, payments, transactions, settlement, the brand payout ledger and purchase orchestration, behind a payment provider port. |
 | Trading Service | Owns trade execution and settlement flow. | Coordinates purchase, sale, trade, reservation, payment, settlement, ownership transfer, and transaction status updates. |
 | Notification Service | Owns user and brand communication. | Sends transactional notifications for issuance, assignment, sale, transfer, recovery, freeze, failed operations, and security-sensitive events across email, push, and in-app channels. |
 | Audit Service | Owns immutable operational and security audit history. | Records business-critical and security-sensitive events, including actor, action type, object reference, timestamp, source service, correlation ID, and investigation metadata for compliance and recovery use cases. |
@@ -570,7 +612,7 @@ Collector Web App     Brand / Admin Portals     Mobile App
 
 ## 4. Core flows
 
-The source document specifies the issuance and history flows in detail. The create-collection, verify, and transfer flows are *named* as deliverables (§8.2) and are drafted in [mvp-architecture-validation.md](mvp-architecture-validation.md).
+The source document specifies the issuance and history flows in detail. The create-collection, verify, and transfer flows are *named* as deliverables (§8.2) and are drafted in [mvp-architecture-validation.md](mvp-architecture-validation.md). The pack purchase flow, added later, is in §4.3.
 
 ### 4.1 Issue an ADC and register blockchain proof
 
@@ -676,6 +718,34 @@ The platform must support a complete history view for each ADC and each collecto
 
 The History / Timeline Service should not become the system of record for ownership, trading, custody, or blockchain state. Instead, it should build read-optimized timeline views from authoritative domain events and source records. This keeps history query performance high while preserving strong ownership boundaries across the platform.
 
+### 4.3 Buy, open and transfer a sealed pack
+
+Unlike the issuance flow in §4.1, which a brand starts and nobody pays for, here a collector pays and the cards are created by the system.
+
+```mermaid
+sequenceDiagram
+    actor Collector
+    participant API as Platform API
+    participant Pay as Payment provider (mock)
+    participant ADC as ADC and serials
+    participant Chain as Custody and blockchain
+    Collector->>API: Checkout with idempotency key
+    API->>ADC: Reserve serials and draw hidden contents (hold)
+    API->>Pay: Authorize, then capture
+    Pay-->>API: Confirmed
+    API->>ADC: Create ADCs, record ownership, seal the pack
+    API->>Chain: Resolve wallet, mint the pack as one batch
+    Chain-->>API: Confirmed: cards become ISSUED
+    Collector->>API: Open the pack, or transfer it sealed
+```
+
+- A payment that fails or a hold that expires releases the serials; no cards are created.
+- Money is taken before the pack is filled.
+- A pack can be transferred only once every card is `ISSUED`, and passed on again only after its previous transfer is confirmed on the chain.
+- A buyer who is suspended, closed or ineligible gets no wallet and nothing is minted for them until reinstated.
+- A mint that cannot progress is flagged as stuck for a platform operator to retry or release.
+- Designed and not yet built: the one-time reveal of metadata and salt on the chain at opening, burning the tokens of a refunded pack, and a real payment provider.
+
 ## 5. Identity and access control
 
 The identity milestone is the first implementation step: it must exist before Brand, Catalog, issuance, custody, or blockchain work depends on it.
@@ -702,7 +772,7 @@ The Identity Service should store authenticated users, credentials, roles, permi
 |---|---|---|
 | PLATFORM_USER | Stores the authenticated platform identity for human and non-human actors. | user_id, email, display_name, actor_type, account_status, email_verified_at, created_at, updated_at, last_login_at, created_by, disabled_reason, version |
 | IDENTITY_CREDENTIAL | Stores authentication method metadata and secrets separately from the user identity. | credential_id, user_id, provider, credential_type, credential_ref, status, created_at, last_used_at |
-| ROLE | Defines reusable roles such as COLLECTOR, BRAND_VIEWER, BRAND_EDITOR, BRAND_ADMIN, PLATFORM_ADMIN, SUPPORT_AGENT, COMPLIANCE_OFFICER, and SERVICE_ACCOUNT. | role_id, role_name, description, role_type, is_privileged |
+| ROLE | Defines reusable roles such as COLLECTOR, BRAND_VIEWER, BRAND_EDITOR, BRAND_ADMIN, BRAND_ISSUER, PLATFORM_ADMIN, SUPPORT_AGENT, COMPLIANCE_OFFICER, and SERVICE_ACCOUNT. | role_id, role_name, description, role_type, is_privileged |
 | PERMISSION | Defines fine-grained actions that can be granted through roles. | permission_id, permission_key, resource_type, action, description |
 | ROLE_PERMISSION | Maps roles to permissions. | role_permission_id, role_id, permission_id |
 | ROLE_ASSIGNMENT | Connects users to roles within explicit platform, brand, collector, support, compliance, or service scopes. | role_assignment_id, user_id, role_id, scope_type, scope_id, status, assigned_at, assigned_by |
@@ -758,11 +828,13 @@ IDENTITY_CREDENTIAL should store credential metadata, safe references, and hashe
 - Include stable claims for user_id, actor_type, role names, permission keys, scope_type, scope_id, authentication strength, and correlation ID.
 - Do not expose credential details, password hashes, MFA secrets, custody references, or private operational data in tokens.
 - Require step-up authentication for privileged operations such as template approval, ADC issuance, freeze, recovery, custody changes, and role administration.
+- Second factor (D-09): an authenticator app is the built factor and passkeys follow. SMS is not offered and email codes are not a factor. A step-up is good for 10 minutes. It covers template and pack review and publishing, refunds, issuing and cancelling ADCs, custody changes, account, role and permission administration and brand status changes; each operation is switched on by its own task, so this is the rule and not a statement that all are built. A development-only bypass exists and startup fails if it is on in production.
 
 ### 5.4 Authorization Rules
 
 - Collectors may access only their own collector account, vault, ownership records, and eligible public ADC information.
 - Brand users may access only collections, templates, issuance workflows, and reports inside their assigned brand scope.
+- Issuing ADCs (D-06) needs the privileged brand-scoped role `BRAND_ISSUER`, granted per brand by a Brand Admin, with `ADC:ISSUE`, `ADC:READ` and `ADC:CANCEL`. `BRAND_ADMIN` holds `ADC:READ` and `ADC:CANCEL` only; Platform Admin, Brand Editor and Brand Viewer hold none. Nobody may grant the role to themselves, and no second approver is needed for now. Cards from a pack sale are created by the system and need no issuer.
 - Platform admins require privileged permissions for cross-brand configuration and platform-level administration.
 - Support and compliance users require purpose-specific permissions and should receive limited, auditable access.
 - Service accounts must be explicitly scoped and must not be treated as collector or brand human users.
@@ -1219,6 +1291,7 @@ The platform maintains a continuity framework consisting of independent custody 
 - Custody Service assigns the asset to a collector account using Fireblocks.
 - Collector views the collectible in the portal or mobile application.
 - Collector verifies authenticity, ownership, and provenance.
+- Brand builds a pack; a collector buys it sealed, then opens it or transfers it.
 
 ### 8.2 Design deliverables and next implementation artifacts
 
@@ -1334,5 +1407,5 @@ Recommended wording: The platform will maintain a legally enforceable continuity
 | 8 | Issuance step order | §4.1 creates the ADC before validating the collector; the MVP review validates the collector first. | Resolved: eligibility is validated first and re-checked inside the issuance transaction; §4.1 now says so. |
 | 9 | Service naming | "Wallet Service" in the original technology section vs. "Custody / Wallet Service" in §3.1. | Resolved: Custody names the context, wallet names the object. |
 | 10 | Permission key style | Brand Editor keys are lower-case (`collection:read`); Platform Admin keys are upper-case (`BRAND:READ`). | Resolved: upper-case RESOURCE:ACTION, with TEMPLATE for collectible templates, as in the code. |
-| 11 | Who may issue | Brand Editor and Platform Admin both exclude ADC issuance; no BRAND_ADMIN or issuer permission specification exists. | Deferred to decision D-06, which must be taken before issuance is exposed. |
+| 11 | Who may issue | Brand Editor and Platform Admin both exclude ADC issuance; no BRAND_ADMIN or issuer permission specification exists. | Resolved (D-06, 2026-12-18): the brand-scoped `BRAND_ISSUER` role; see §5.3 and §5.4. |
 | 12 | Deferred stores | PostgreSQL/Redis/OpenSearch descriptions already list marketplace, trading, and leaderboards. | Resolved: marketplace, trading and leaderboard uses are marked post-MVP. |
