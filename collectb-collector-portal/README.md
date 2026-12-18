@@ -15,7 +15,11 @@ The whole stack starts with `powershell -File scripts/dev.ps1` (collector portal
 
 ## Pages
 
-`/` landing, `/register` public sign-up, `/home` and `/profile` (signed in; the profile is read only).
+Every page shares one menu: Packs on sale, Collections, Profile (Sign in for a visitor).
+
+- Public: `/` landing, `/register` sign-up, `/packs` the shop, `/collections` and `/collections/{id}`.
+- Signed in: `/checkout`, and everything that is the collector's own under Profile: `/profile` (My collection),
+  `/profile/packs` (My packs), `/profile/account` (details for the age and place checks).
 
 ## Sign-in
 

@@ -7,7 +7,7 @@ const session = { accessToken: "test-token", me: { displayName: "Omri" } };
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("@/lib/useSession", () => ({ useSession: () => session }));
-vi.mock("@/lib/auth", () => ({ logout: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => ({ access_token: "test-token" }), logout: vi.fn() }));
 vi.mock("@/lib/shop", () => ({ getSealedPacks: vi.fn(), getOpenedPacks: vi.fn(), openPack: vi.fn() }));
 
 const sealed = {
@@ -74,6 +74,7 @@ describe("My packs", () => {
     // the trail names the pack and leads back to the list
     const trail = screen.getByRole("navigation", { name: "Breadcrumb" });
     expect(trail).toHaveTextContent("Old booster");
+    expect(within(trail).getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/profile");
     fireEvent.click(within(trail).getByRole("button", { name: "My packs" }));
     expect(screen.getByRole("button", { name: "View cards of Old booster" })).toBeInTheDocument();
   });
