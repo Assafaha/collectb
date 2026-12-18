@@ -1196,3 +1196,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-18 - Step-up hardening (M-07)
 - Lock time doubles per further lock (15 min up to 24 h), `POST /mfa` is throttled per user and address, locks and recovery-code use become outbox events (no consumer yet), tokens carry `acr`, and disabling the factor stops later renewals being stepped up. New column `identity_credential.lock_count` (changeset edited in place: recreate local databases).
 - Not done: controlled first enrollment for privileged accounts, which needs a decision.
+
+## 2026-12-18 - Issuance authority (A-07)
+- Seeded `BRAND_ISSUER` and `ADC:ISSUE/READ/CANCEL`, refused self-granting it, and added `IssuanceAuthorityPolicy` (permission, role on the brand, second factor, ACTIVE brand to issue) with its adapter. Nothing calls it until A-12.
+- A suspended brand can still cancel. The issuer role has no catalog read permission; give `BRAND_VIEWER` as well where browsing is needed.
+- Security review found no bypass. Two low residuals: a second account can be granted the role, and a revoked grant lasts until the token expires.
