@@ -37,7 +37,10 @@ public class MfaChallengeController {
 	private final HttpSessionSecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 	private final SavedRequestAwareAuthenticationSuccessHandler afterStepUp = new SavedRequestAwareAuthenticationSuccessHandler();
 
-	public MfaChallengeController(MfaFactorService mfa) {
+	private final MfaAttemptThrottle throttle;
+
+	public MfaChallengeController(MfaFactorService mfa, MfaAttemptThrottle throttle) {
+		this.throttle = throttle;
 		this.mfa = mfa;
 		afterStepUp.setDefaultTargetUrl("/");
 		afterStepUp.setRedirectStrategy(new SameOriginRedirectStrategy());
@@ -53,6 +56,13 @@ public class MfaChallengeController {
 	public String verify(Authentication authentication, @RequestParam("code") String code, HttpServletRequest request,
 			HttpServletResponse response, Model model) throws IOException, ServletException {
 		PlatformUserPrincipal user = signedIn(authentication);
+		if (user != null && !throttle.allow(user.getUserId(), request.getRemoteAddr())) {
+			// the same answer as a wrong code; the code is not looked at
+			response.setStatus(429);
+			model.addAttribute("enrolled", true);
+			model.addAttribute("error", true);
+			return "mfa";
+		}
 		Verification result = user == null ? Verification.NOT_ENROLLED : mfa.verify(user.getUserId(), code);
 		if (result != Verification.OK) {
 			model.addAttribute("enrolled", result != Verification.NOT_ENROLLED);

@@ -140,6 +140,9 @@ class MfaEnrollmentIT {
 		assertThat(mfa.verify(userId, recovery)).isEqualTo(Verification.OK);
 		assertThat(mfa.verify(userId, recovery)).isEqualTo(Verification.INVALID);
 		as(get(ME)).andExpect(jsonPath("$.recoveryCodesRemaining").value(9));
+		assertThat(jdbc.queryForList("SELECT payload::text FROM outbox_event WHERE event_type = "
+				+ "'identity.mfa-recovery-code-used' AND aggregate_id = ?", String.class, userId)).singleElement()
+				.satisfies(payload -> assertThat(fields(payload)).containsExactlyInAnyOrder("userId", "codesRemaining"));
 	}
 
 	@Test
@@ -155,6 +158,37 @@ class MfaEnrollmentIT {
 		jdbc.update("UPDATE identity_credential SET locked_until = now() - interval '1 second' WHERE user_id = ? "
 				+ "AND credential_type = 'MFA_FACTOR'", userId);
 		assertThat(mfa.verify(userId, good)).isEqualTo(Verification.OK);
+	}
+
+	@Test
+	void eachFurtherLockLastsTwiceAsLongUntilACodeIsAccepted() throws Exception {
+		byte[] secret = enrollAndConfirm();
+		for (int lock = 1; lock <= 3; lock++) {
+			for (int i = 0; i < 5; i++) {
+				assertThat(mfa.verify(userId, "000000")).isEqualTo(Verification.INVALID);
+			}
+			assertThat(minutesLocked()).isEqualTo(15L << (lock - 1));
+			jdbc.update("UPDATE identity_credential SET locked_until = now() - interval '1 second' WHERE user_id = ? "
+					+ "AND credential_type = 'MFA_FACTOR'", userId);
+		}
+		assertThat(jdbc.queryForList("SELECT payload::text FROM outbox_event WHERE event_type = "
+				+ "'identity.mfa-factor-locked' AND aggregate_id = ?", String.class, userId)).hasSize(3)
+				.allSatisfy(payload -> assertThat(fields(payload)).containsExactlyInAnyOrder("userId", "lockCount",
+						"lockMinutes"));
+
+		assertThat(mfa.verify(userId, TotpGenerator.code(secret, TotpGenerator.stepAt(Instant.now()) + 1)))
+				.isEqualTo(Verification.OK);
+		assertThat(jdbc.queryForObject("SELECT lock_count FROM identity_credential WHERE user_id = ? "
+				+ "AND credential_type = 'MFA_FACTOR'", Integer.class, userId)).isZero();
+	}
+
+	private long minutesLocked() {
+		return jdbc.queryForObject("SELECT round(extract(epoch FROM locked_until - now()) / 60) FROM identity_credential "
+				+ "WHERE user_id = ? AND credential_type = 'MFA_FACTOR'", Long.class, userId);
+	}
+
+	private static List<String> fields(String payload) {
+		return java.util.regex.Pattern.compile("\"(\\w+)\"\\s*:").matcher(payload).results().map(m -> m.group(1)).toList();
 	}
 
 	@Test

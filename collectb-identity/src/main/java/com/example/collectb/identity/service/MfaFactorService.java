@@ -7,24 +7,31 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import com.example.collectb.outbox.service.OutboxWriter;
 
 /**
  * Authenticator-app (TOTP) factor of a user, M-01 of D-09: enrollment, verification, recovery codes and disabling, on
  * the user's {@code identity_credential} row of type MFA_FACTOR and the {@code mfa_recovery_code} table. The secret is
  * sealed at rest, shown once at enrollment and never logged. A user's calls are serialised on the user row.
  *
- * <p>A wrong code is counted and answers INVALID; the fifth in a row locks the factor for 15 minutes, during which a
- * correct code also answers LOCKED. A code, and each recovery code, is accepted once. Callers answer INVALID and LOCKED
+ * <p>A wrong code is counted and answers INVALID; the fifth in a row locks the factor, during which a correct code also
+ * answers LOCKED. The first lock lasts 15 minutes and each further one, until a code is accepted, twice as long, up to
+ * 24 hours. A lock and the use of a recovery code are recorded as outbox events (M-07). A code, and each recovery code, is accepted once. Callers answer INVALID and LOCKED
  * the same way, so the answer does not say which.
  *
  * <p>Verification returns a result instead of throwing so that the count of failures is committed with the answer.
  */
 @Service
 public class MfaFactorService {
+
+	private static final Logger log = LoggerFactory.getLogger(MfaFactorService.class);
 
 	public enum Verification { OK, INVALID, LOCKED, NOT_ENROLLED }
 
@@ -39,11 +46,12 @@ public class MfaFactorService {
 	}
 
 	private record Factor(UUID credentialId, String status, String sealedSecret, Long lastUsedStep, int failedAttempts,
-			boolean locked) {
+			int lockCount, boolean locked) {
 	}
 
 	static final int MAX_FAILURES = 5;
 	static final int LOCK_MINUTES = 15;
+	static final int MAX_LOCK_MINUTES = 24 * 60;
 	static final int RECOVERY_CODES = 10;
 	private static final String ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 	private static final String ISSUER = "Collectb";
@@ -53,7 +61,11 @@ public class MfaFactorService {
 	private final PasswordEncoder passwordEncoder;
 	private final SecureRandom random = new SecureRandom();
 
-	public MfaFactorService(JdbcClient jdbc, MfaSecretCipher cipher, PasswordEncoder passwordEncoder) {
+	private final OutboxWriter outbox;
+
+	public MfaFactorService(JdbcClient jdbc, MfaSecretCipher cipher, PasswordEncoder passwordEncoder,
+			OutboxWriter outbox) {
+		this.outbox = outbox;
 		this.jdbc = jdbc;
 		this.cipher = cipher;
 		this.passwordEncoder = passwordEncoder;
@@ -174,19 +186,34 @@ public class MfaFactorService {
 			return Verification.LOCKED;
 		}
 		String submitted = code == null ? "" : code.trim();
-		if (submitted.matches("[0-9]{6}") && acceptTotp(factor, userId, submitted)
-				|| allowRecovery && acceptRecoveryCode(userId, submitted)) {
-			jdbc.sql("UPDATE identity_credential SET failed_attempts = 0, locked_until = NULL, last_used_at = now() "
-					+ "WHERE credential_id = :id").param("id", factor.credentialId()).update();
+		boolean totp = submitted.matches("[0-9]{6}") && acceptTotp(factor, userId, submitted);
+		boolean recovery = !totp && allowRecovery && acceptRecoveryCode(userId, submitted);
+		if (totp || recovery) {
+			jdbc.sql("UPDATE identity_credential SET failed_attempts = 0, lock_count = 0, locked_until = NULL, "
+					+ "last_used_at = now() WHERE credential_id = :id").param("id", factor.credentialId()).update();
+			if (recovery) {
+				int left = jdbc.sql("SELECT count(*) FROM mfa_recovery_code WHERE user_id = :u AND used_at IS NULL")
+						.param("u", userId).query(Integer.class).single();
+				log.warn("Recovery code used userId={} remaining={}", userId, left);
+				outbox.append(MfaEvents.RECOVERY_CODE_USED, userId, new MfaEvents.RecoveryCodeUsed(userId, left));
+			}
 			return Verification.OK;
 		}
 		boolean lock = factor.failedAttempts() + 1 >= MAX_FAILURES;
+		int minutes = (int) Math.min(MAX_LOCK_MINUTES, (long) LOCK_MINUTES << Math.min(factor.lockCount(), 20));
 		jdbc.sql("""
 				UPDATE identity_credential SET failed_attempts = :n,
+				       lock_count = lock_count + CASE WHEN :lock THEN 1 ELSE 0 END,
 				       locked_until = CASE WHEN :lock THEN now() + (:minutes * interval '1 minute') ELSE locked_until END
 				WHERE credential_id = :id
-				""").param("n", lock ? 0 : factor.failedAttempts() + 1).param("lock", lock).param("minutes", LOCK_MINUTES)
+				""").param("n", lock ? 0 : factor.failedAttempts() + 1).param("lock", lock).param("minutes", minutes)
 				.param("id", factor.credentialId()).update();
+		// a pending enrollment can be restarted at will, so only the lock of an active factor is an event
+		if (lock && factor.status().equals("ACTIVE")) {
+			log.warn("Second factor locked userId={} lockCount={} minutes={}", userId, factor.lockCount() + 1, minutes);
+			outbox.append(MfaEvents.FACTOR_LOCKED, userId,
+					new MfaEvents.FactorLocked(userId, factor.lockCount() + 1, minutes));
+		}
 		return Verification.INVALID;
 	}
 
@@ -238,11 +265,11 @@ public class MfaFactorService {
 	private Optional<Factor> factor(UUID userId) {
 		return jdbc.sql("""
 				SELECT credential_id, status, secret_ciphertext, last_used_step, failed_attempts,
-				       coalesce(locked_until > now(), false)
+				       lock_count, coalesce(locked_until > now(), false)
 				FROM identity_credential
 				WHERE user_id = :u AND credential_type = 'MFA_FACTOR' AND mfa_factor_type = 'TOTP' FOR UPDATE
 				""").param("u", userId).query((rs, n) -> new Factor(rs.getObject(1, UUID.class), rs.getString(2),
-				rs.getString(3), (Long) rs.getObject(4), rs.getInt(5), rs.getBoolean(6))).optional();
+				rs.getString(3), (Long) rs.getObject(4), rs.getInt(5), rs.getInt(6), rs.getBoolean(7))).optional();
 	}
 
 	/** Serialises one user's calls; returns the email. */

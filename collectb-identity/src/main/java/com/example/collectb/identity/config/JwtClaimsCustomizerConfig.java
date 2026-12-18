@@ -86,17 +86,19 @@ public class JwtClaimsCustomizerConfig {
 					.claim("correlation_id", UUID.randomUUID().toString());
 			// D-09: the second factor counts for the window after it was verified, and is never renewed by a refresh.
 			java.time.Instant now = java.time.Instant.now();
-			if (askedForSecondFactor(context) && signedIn.hasFreshSecondFactor(now, stepUpWindow)) {
+			// M-07: a factor that has been turned off no longer counts, however recently it was verified.
+			if (askedForSecondFactor(context) && user.isMfaEnabled()
+					&& signedIn.hasFreshSecondFactor(now, stepUpWindow)) {
 				long verifiedAt = signedIn.getMfaVerifiedAt();
 				context.getClaims().claim("auth_strength", "mfa_pwd").claim("amr", List.of("pwd", "otp"))
-						.claim("mfa_at", verifiedAt);
+						.claim("mfa_at", verifiedAt).claim("acr", "mfa");
 				java.time.Instant ends = java.time.Instant.ofEpochSecond(verifiedAt).plus(stepUpWindow);
 				java.time.Instant current = context.getClaims().build().getExpiresAt();
 				java.time.Instant clamped = ends.isBefore(now.plusSeconds(1)) ? now.plusSeconds(1) : ends;
 				context.getClaims().expiresAt(current != null && current.isBefore(clamped) ? current : clamped);
 			}
 			else {
-				context.getClaims().claim("auth_strength", "pwd").claim("amr", List.of("pwd"));
+				context.getClaims().claim("auth_strength", "pwd").claim("amr", List.of("pwd")).claim("acr", "pwd");
 			}
 		};
 	}
