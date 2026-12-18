@@ -80,6 +80,18 @@ class BrandPortalControllerIT {
 	}
 
 	@Test
+	void meTellsUntilWhenTheSecondFactorCounts() throws Exception {
+		long at = java.time.Instant.now().getEpochSecond() - 60;
+		String reviewer = userId(login("reviewer@example.com", "abc123"));
+		mockMvc.perform(get("/api/v1/me").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt()
+				.jwt(j -> j.subject("x").claim("user_id", reviewer).claim("auth_strength", "mfa_pwd")
+						.claim("mfa_at", at))))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.stepUpValidUntil").value(at + 600));
+		mockMvc.perform(get("/api/v1/me").header("Authorization", "Bearer " + login("reviewer@example.com", "abc123")))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.stepUpValidUntil").doesNotExist());
+	}
+
+	@Test
 	void theSeededSecondBrandAdminCanSignInAsASeparateUser() throws Exception {
 		String reviewerToken = login("reviewer@example.com", "abc123");
 		String satoshiToken = login("Satoshi@example.com", "abc123");

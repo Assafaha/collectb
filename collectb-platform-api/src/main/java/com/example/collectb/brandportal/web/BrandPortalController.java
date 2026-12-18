@@ -47,9 +47,12 @@ public class BrandPortalController {
 	private final RoleAssignmentAdminService roleAssignmentAdminService;
 	private final PlatformUserRepository platformUserRepository;
 	private final CatalogStepUpAuthorizationService catalogStepUpAuthorizationService;
+	private final java.time.Duration stepUpWindow;
 
 	public BrandPortalController(BrandService brandService, RoleAssignmentAdminService roleAssignmentAdminService,
-			PlatformUserRepository platformUserRepository, CatalogStepUpAuthorizationService catalogStepUpAuthorizationService) {
+			PlatformUserRepository platformUserRepository, CatalogStepUpAuthorizationService catalogStepUpAuthorizationService,
+			@org.springframework.beans.factory.annotation.Value("${collectb.security.step-up-window:PT10M}") java.time.Duration stepUpWindow) {
+		this.stepUpWindow = stepUpWindow;
 		this.brandService = brandService;
 		this.roleAssignmentAdminService = roleAssignmentAdminService;
 		this.platformUserRepository = platformUserRepository;
@@ -85,7 +88,18 @@ public class BrandPortalController {
 				? jwt.getToken().getClaimAsString("auth_strength") : "pwd";
 		return new MeResponse(user.getUserId(), user.getEmail(), user.getDisplayName(),
 				user.getActorType().name(), roles, permissions, authStrength,
-				catalogStepUpAuthorizationService.isMfaRequired());
+				catalogStepUpAuthorizationService.isMfaRequired(), stepUpValidUntil(authentication));
+	}
+
+	/** When the second factor in this token stops counting (mfa_at plus the step-up window), or null. */
+	private Long stepUpValidUntil(Authentication authentication) {
+		if (!(authentication instanceof JwtAuthenticationToken jwt)) {
+			return null;
+		}
+		Object mfaAt = jwt.getToken().getClaims().get("mfa_at");
+		long at = mfaAt instanceof Number number ? number.longValue()
+				: mfaAt instanceof java.time.Instant instant ? instant.getEpochSecond() : -1;
+		return at < 0 ? null : at + stepUpWindow.toSeconds();
 	}
 
 	@GetMapping("/api/v1/me/brands")

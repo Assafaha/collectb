@@ -56,8 +56,13 @@ export class CurrentUserService {
   }
 
   hasRecentStepUp(): boolean {
-    const strength = this.me()?.authStrength;
-    return strength === 'mfa' || strength === 'mfa_pwd';
+    const me = this.me();
+    const strength = me?.authStrength;
+    if (strength !== 'mfa' && strength !== 'mfa_pwd') {
+      return false;
+    }
+    // the second factor counts for a window after it was verified, not for as long as the token lives
+    return me?.stepUpValidUntil != null && Date.now() / 1000 < me.stepUpValidUntil;
   }
 
   /** Clears the cached profile, e.g. after logout so a subsequent login re-fetches fresh data. */

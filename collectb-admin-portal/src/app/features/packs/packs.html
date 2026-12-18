@@ -21,7 +21,7 @@
     Production.
   </p-message>
 } @else if (store.can('PACK:APPROVE') && !store.hasStepUp()) {
-  <p-message severity="warn">Review, publish and retire actions require recent MFA step-up authentication.</p-message>
+  <app-step-up-prompt>Review, publish and retire actions need a recent check with your authenticator app.</app-step-up-prompt>
 }
 
 <section class="cb-card">

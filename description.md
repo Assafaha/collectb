@@ -1143,3 +1143,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-18 - Stop PackPersistenceIT from wiping the development sample packs
 - `PackPersistenceIT` deleted every row of `pack_definition` after each test, including the development seed's sample packs, so `DevSeedPackIT` failed whenever it ran after it. CI's file order hit this from PK-34b on (Backend check red on `release`, PRs 92, 97 and 98); local runs happened to use the other order.
 - The test now removes only the packs it made. Verified by running both with `-Dsurefire.runOrder=reversealphabetical`. Not a board task (test hygiene).
+
+## 2026-12-18 - Portal step-up prompt (M-03)
+- Where review, publish and retire are hidden for want of a recent second factor (catalog and packs), the admin portal now shows a "Confirm with authenticator" button. It restarts the sign-in with `acr_values=mfa`, the user enters the authenticator code on `/mfa`, and the portal returns to the page it was on (return path kept in session storage, only a path of this app is accepted).
+- `GET /api/v1/me` gained `stepUpValidUntil` (`mfa_at` plus `collectb.security.step-up-window`), so the portal counts the second factor only inside its window and shows the prompt again when it lapses, instead of trusting the strength claim alone.
+- Needs M-02 (PR 98) for the sign-in side; until it is in `release` the button leads to a normal sign-in. Verified with Vitest (window logic, button, return path) and `BrandPortalControllerIT`; admin build passes. Not tried in a browser against a running stack.

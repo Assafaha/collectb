@@ -3,6 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { MessageModule } from 'primeng/message';
+import { StepUpPrompt } from '../../core/step-up-prompt';
 import { TabsModule } from 'primeng/tabs';
 import { collectionActions, queueActions, templateActions } from './catalog-actions';
 import { CatalogStore } from './catalog-store';
@@ -26,6 +27,7 @@ type CatalogTab = 'catalog' | 'media' | 'review';
   selector: 'app-catalog',
   imports: [
     MessageModule,
+    StepUpPrompt,
     TabsModule,
     ConfirmDialogModule,
     CollectionsPanel,

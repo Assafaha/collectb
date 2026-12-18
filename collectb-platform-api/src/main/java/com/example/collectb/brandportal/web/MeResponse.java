@@ -14,5 +14,7 @@ public record MeResponse(
 		List<String> roles,
 		List<String> permissions,
 		String authStrength,
-		boolean catalogMfaRequired) {
+		boolean catalogMfaRequired,
+		/** Epoch second until which the token's second factor counts, or null if it has none (D-09). */
+		Long stepUpValidUntil) {
 }
