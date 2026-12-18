@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError, getMyCollectorProfile, saveMyDetails, type CollectorProfile } from "@/lib/api";
 import { COUNTRIES, US_REGIONS, countryName } from "@/lib/places";
+import { packsReturn } from "@/lib/returnTo";
 import { useSession } from "@/lib/useSession";
 
 type State =
@@ -29,6 +31,8 @@ function DetailsForm({ profile, accessToken, onSaved }: { profile: CollectorProf
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const locked = Boolean(profile.birthDate);
+  // saved only happens in the browser, so the stored page can be read while rendering
+  const back = saved ? packsReturn() : null;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -79,6 +83,7 @@ function DetailsForm({ profile, accessToken, onSaved }: { profile: CollectorProf
       )}
       {error && <p role="alert">{error}</p>}
       {saved && <p role="status">Saved.</p>}
+      {back && <Link href={back}>Back to the packs on sale</Link>}
       <button className="button button--primary" type="submit" disabled={busy}>
         {busy ? "Saving…" : "Save"}
       </button>

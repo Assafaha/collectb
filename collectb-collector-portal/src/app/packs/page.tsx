@@ -5,7 +5,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Pager } from "@/components/Pager";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
-import { formatOdds, formatPrice, getPacks, packsHref, pageNumber, type PublicPack } from "@/lib/packs";
+import { cardsLabel, formatOdds, formatPrice, getPacks, packsHref, pageNumber, type PublicPack } from "@/lib/packs";
 import { BuyButton } from "./BuyButton";
 import styles from "./page.module.css";
 
@@ -18,7 +18,7 @@ export default function Packs() {
       <h1>Packs on sale</h1>
       <p className="muted">
         Payments are simulated: no money moves. Within a rarity, every card still in stock is equally likely, and no card appears
-        twice in one pack.
+        twice in one pack. Before your first pack we ask for your birth date and country, under Profile, Account.
       </p>
 
       {/* useSearchParams needs a boundary for the page to be prerendered */}
@@ -74,8 +74,7 @@ function PackList() {
               {pack.brandName} · {pack.collectionName}
             </p>
             <p>
-              <strong>{formatPrice(pack.priceMinor, pack.currency)}</strong> · {pack.cardCount}{" "}
-              {pack.cardCount === 1 ? "card" : "cards"}
+              <strong>{formatPrice(pack.priceMinor, pack.currency)}</strong> · {cardsLabel(pack.cardCount)}
             </p>
             {pack.saleEndsAt && (
               <p className="muted">On sale until {new Date(pack.saleEndsAt).toLocaleDateString("en-US")}</p>

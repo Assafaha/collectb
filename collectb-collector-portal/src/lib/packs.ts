@@ -40,3 +40,8 @@ export function pageNumber(value: string | null): number {
 export function packsHref(page: number): string {
   return page > 1 ? `/packs?page=${page}` : "/packs";
 }
+
+/** "1 card", "3 cards". */
+export function cardsLabel(count: number): string {
+  return `${count} ${count === 1 ? "card" : "cards"}`;
+}

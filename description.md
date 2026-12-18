@@ -1231,3 +1231,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Everything personal sits under Profile: `/profile` (My collection), `/profile/packs`, `/profile/account`. `/home` and `/my-packs` are gone (pre-release, no redirects). Notifications join as a fourth section when built.
 - Added public `/collections` and `/collections/{id}` over the existing public catalog API; no backend change.
 - Verified with `npm test`, `npm run lint`, `npm run build` and in a browser (signed-in screens with a faked session).
+
+## 2026-12-18 - Buying and brand-account fixes from the UX review
+- A signed-out Buy now offers sign in or create an account and returns to the same page of the pack list; only a page number is remembered, never an address.
+- The birth date and country requirement is named on the packs page; the refusal says "Account", links there, and Account links back after saving. When to collect them is still an open owner question.
+- A brand-only account gets `/brand-account` with a link to the brand portal instead of a silent redirect. Single-card packs read "1 card".
