@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
   useSearchParams: () => new URLSearchParams(query.value),
 }));
-vi.mock("@/lib/auth", () => ({ getCurrentUser: user }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: user, logout: vi.fn() }));
 vi.mock("@/lib/shop", () => ({ checkout }));
 
 const pack = {
@@ -99,7 +99,7 @@ describe("Packs", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Buy Origins booster" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Confirm your birth date in your profile");
-    expect(screen.getByRole("link", { name: "Open your profile" })).toHaveAttribute("href", "/profile");
+    expect(screen.getByRole("link", { name: "Open your profile" })).toHaveAttribute("href", "/profile/account");
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -177,18 +177,6 @@ describe("Packs", () => {
 
     expect(await screen.findByText("9 packs")).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Pages" })).not.toBeInTheDocument();
-  });
-
-  it("shows where the page sits, for a visitor and for a collector", async () => {
-    answer({ items: [] });
-    render(<Packs />);
-    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
-
-    cleanup();
-    answer({ items: [] });
-    user.mockResolvedValue({ access_token: "t" });
-    render(<Packs />);
-    expect(await screen.findByRole("link", { name: "My packs" })).toHaveAttribute("href", "/my-packs");
   });
 
   it("says when nothing is on sale", async () => {

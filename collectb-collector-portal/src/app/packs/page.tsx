@@ -1,12 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { AppShell } from "@/components/AppShell";
+import { Pager } from "@/components/Pager";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { getCurrentUser } from "@/lib/auth";
 import { formatOdds, formatPrice, getPacks, packsHref, pageNumber, type PublicPack } from "@/lib/packs";
 import { BuyButton } from "./BuyButton";
 import styles from "./page.module.css";
@@ -15,26 +13,8 @@ const PAGE_SIZE = 9;
 
 /** The packs on sale, readable signed out. Buying needs a collector account. `?page=` picks the page. */
 export default function Packs() {
-  const [signedIn, setSignedIn] = useState(false);
-
-  useEffect(() => {
-    getCurrentUser().then(
-      (user) => setSignedIn(!!user),
-      // the trail stays the visitor's
-      () => {},
-    );
-  }, []);
-
   return (
-    <main className="container page">
-      <header className={styles.header}>
-        <Link href="/">Collectb</Link>
-        <ThemeToggle />
-      </header>
-      <Breadcrumbs
-        trail={[signedIn ? { label: "My packs", href: "/my-packs" } : { label: "Home", href: "/" }]}
-        current="Packs on sale"
-      />
+    <AppShell current="packs">
       <h1>Packs on sale</h1>
       <p className="muted">
         Payments are simulated: no money moves. Within a rarity, every card still in stock is equally likely, and no card appears
@@ -45,7 +25,7 @@ export default function Packs() {
       <Suspense fallback={<Loading />}>
         <PackList />
       </Suspense>
-    </main>
+    </AppShell>
   );
 }
 
@@ -113,35 +93,7 @@ function PackList() {
         ))}
       </ul>
 
-      {pages > 1 && <Pager page={page} pages={pages} />}
+      {pages > 1 && <Pager page={page} pages={pages} href={packsHref} />}
     </>
-  );
-}
-
-function Pager({ page, pages }: { page: number; pages: number }) {
-  return (
-    <nav className={styles.pager} aria-label="Pages">
-      {page > 1 && (
-        <Link className="button" href={packsHref(page - 1)}>
-          Previous
-        </Link>
-      )}
-      {Array.from({ length: pages }, (_, index) => index + 1).map((number) => (
-        <Link
-          key={number}
-          className={`button ${styles.number}`}
-          href={packsHref(number)}
-          aria-label={`Page ${number}`}
-          aria-current={number === page ? "page" : undefined}
-        >
-          {number}
-        </Link>
-      ))}
-      {page < pages && (
-        <Link className="button" href={packsHref(page + 1)}>
-          Next
-        </Link>
-      )}
-    </nav>
   );
 }

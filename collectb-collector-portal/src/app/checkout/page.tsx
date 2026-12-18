@@ -37,7 +37,6 @@ function Trail({ page }: { page: number }) {
   return (
     <Breadcrumbs
       trail={[
-        { label: "My packs", href: "/my-packs" },
         { label: "Packs on sale", href: packsHref(page) },
       ]}
       current="Checkout"
@@ -140,7 +139,7 @@ function Checkout() {
       )}
       {order.status === "FULFILLED" && (
         <p role="status">
-          Your sealed pack is ready. <a href="/my-packs">Go to my packs</a>
+          Your sealed pack is ready. <a href="/profile/packs">Go to my packs</a>
         </p>
       )}
       {["EXPIRED", "FAILED", "CANCELLED"].includes(order.status) && (

@@ -18,11 +18,7 @@ interface Packs {
 /** The collector's packs: sealed ones to open, opened ones to look at again. */
 export default function MyPacks() {
   return (
-    <AppShell current="packs">
-      <h1>My packs</h1>
-      <p>
-        <a href="/packs">Packs on sale</a>
-      </p>
+    <AppShell current="profile" section="packs">
       <Content />
     </AppShell>
   );
@@ -62,11 +58,47 @@ function Content() {
     }
   }
 
-  if (!packs) return failed ? <ErrorState message="Could not load your packs." retryHref="/my-packs" /> : <Loading />;
-  if (reveal) return <Reveal key={reveal.packId} {...reveal} onClose={() => setReveal(undefined)} />;
+  const close = () => setReveal(undefined);
+  const header = (
+    <>
+      {reveal ? (
+        <Breadcrumbs
+          trail={[
+            { label: "Profile", href: "/profile" },
+            { label: "My packs", onClick: close },
+          ]}
+          current={reveal.name}
+        />
+      ) : (
+        <Breadcrumbs trail={[{ label: "Profile", href: "/profile" }]} current="My packs" />
+      )}
+      <h1>My packs</h1>
+    </>
+  );
+
+  if (!packs) {
+    return (
+      <>
+        {header}
+        {failed ? <ErrorState message="Could not load your packs." retryHref="/profile/packs" /> : <Loading />}
+      </>
+    );
+  }
+  if (reveal) {
+    return (
+      <>
+        {header}
+        <Reveal key={reveal.packId} {...reveal} onClose={close} />
+      </>
+    );
+  }
 
   return (
     <>
+      {header}
+      <p>
+        <a href="/packs">Browse packs on sale</a>
+      </p>
       {error && <p role="alert">{error}</p>}
       {packs.sealed.length === 0 && packs.opened.length === 0 && <EmptyState title="No packs yet" />}
       {packs.sealed.length > 0 && (
@@ -130,7 +162,6 @@ function Reveal({ name, cards, fresh, onClose }: { name: string; cards: OpenedCa
 
   return (
     <>
-      <Breadcrumbs trail={[{ label: "My packs", onClick: onClose }]} current={name} />
       <h2 ref={heading} tabIndex={-1}>
         {name}
       </h2>

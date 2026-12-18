@@ -33,7 +33,7 @@ export default function Callback() {
       } else if (decision.kind === "choose") {
         router.replace("/choose-portal");
       } else {
-        router.replace("/home");
+        router.replace("/profile");
       }
     })().catch(() => setError("Sign-in failed. Please try again."));
   }, [router]);

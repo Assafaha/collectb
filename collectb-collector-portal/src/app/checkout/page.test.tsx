@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api";
 import { cancelOrder, getOrder, payOrder, type Order } from "@/lib/shop";
@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(query.value),
 }));
 vi.mock("@/lib/useSession", () => ({ useSession: () => session }));
-vi.mock("@/lib/auth", () => ({ logout: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => ({ access_token: "test-token" }), logout: vi.fn() }));
 vi.mock("@/lib/shop", () => ({ getOrder: vi.fn(), payOrder: vi.fn(), cancelOrder: vi.fn() }));
 
 const held: Order = {
@@ -91,8 +91,7 @@ describe("Checkout", () => {
     render(<CheckoutPage />);
 
     expect(await screen.findByRole("link", { name: "Back to packs" })).toHaveAttribute("href", "/packs?page=3");
-    expect(screen.getByRole("link", { name: "Packs on sale" })).toHaveAttribute("href", "/packs?page=3");
-    expect(screen.getByRole("link", { name: "My packs" })).toHaveAttribute("href", "/my-packs");
+    expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Packs on sale" })).toHaveAttribute("href", "/packs?page=3");
   });
 
   it("says when the order is not there", async () => {
