@@ -1190,5 +1190,5 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Verified: new `AdminStepUpIT` (each operation refused without a fresh factor, accepted with it), full backend suite (the only failures were four catalog IT fixtures, updated with a stepped-up admin token and rerun green), portal tests and build. Security review found no bypass; first-time enrollment with only a password is noted on M-07.
 
 ## 2026-12-18 - Step-up hardening (M-07)
-- Lock time doubles per further lock (15 min up to 24 h), `POST /mfa` is throttled per session and address, locks and recovery-code use become outbox events (no consumer yet), tokens carry `acr`, and disabling the factor stops later renewals being stepped up. New column `identity_credential.lock_count` (changeset edited in place: recreate local databases).
+- Lock time doubles per further lock (15 min up to 24 h), `POST /mfa` is throttled per user and address, locks and recovery-code use become outbox events (no consumer yet), tokens carry `acr`, and disabling the factor stops later renewals being stepped up. New column `identity_credential.lock_count` (changeset edited in place: recreate local databases).
 - Not done: controlled first enrollment for privileged accounts, which needs a decision.

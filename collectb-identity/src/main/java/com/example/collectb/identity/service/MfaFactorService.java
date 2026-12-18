@@ -208,7 +208,8 @@ public class MfaFactorService {
 				WHERE credential_id = :id
 				""").param("n", lock ? 0 : factor.failedAttempts() + 1).param("lock", lock).param("minutes", minutes)
 				.param("id", factor.credentialId()).update();
-		if (lock) {
+		// a pending enrollment can be restarted at will, so only the lock of an active factor is an event
+		if (lock && factor.status().equals("ACTIVE")) {
 			log.warn("Second factor locked userId={} lockCount={} minutes={}", userId, factor.lockCount() + 1, minutes);
 			outbox.append(MfaEvents.FACTOR_LOCKED, userId,
 					new MfaEvents.FactorLocked(userId, factor.lockCount() + 1, minutes));

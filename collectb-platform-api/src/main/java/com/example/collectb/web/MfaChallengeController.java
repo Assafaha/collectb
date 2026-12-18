@@ -56,7 +56,7 @@ public class MfaChallengeController {
 	public String verify(Authentication authentication, @RequestParam("code") String code, HttpServletRequest request,
 			HttpServletResponse response, Model model) throws IOException, ServletException {
 		PlatformUserPrincipal user = signedIn(authentication);
-		if (!throttle.allow(request.getSession().getId(), request.getRemoteAddr())) {
+		if (user != null && !throttle.allow(user.getUserId(), request.getRemoteAddr())) {
 			// the same answer as a wrong code; the code is not looked at
 			response.setStatus(429);
 			model.addAttribute("enrolled", true);

@@ -4,21 +4,23 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Limits how often codes can be submitted to {@code /mfa} from one session and from one address (M-07), on top of the
- * per-user lock. Counts are per application instance and in memory; behind a proxy the address is the proxy's unless
- * forwarded headers are configured.
+ * Limits how often one user can submit codes to {@code /mfa}, and how often one address can (M-07), on top of the
+ * per-user factor lock. Counts are per application instance and in memory. Behind the portal proxies every user has
+ * the proxy's address until forwarded headers from a trusted proxy are configured, so the address limit is only a high
+ * backstop, and a user who is over their own limit does not use it up.
  */
 @Component
 public class MfaAttemptThrottle {
 
-	static final int PER_SESSION = 10;
-	static final int PER_ADDRESS = 50;
+	static final int PER_USER = 10;
+	static final int PER_ADDRESS = 1000;
 	static final Duration WINDOW = Duration.ofMinutes(5);
 	private static final int PURGE_ABOVE = 10_000;
 
@@ -38,15 +40,12 @@ public class MfaAttemptThrottle {
 	}
 
 	/** Counts one attempt; false when either limit is used up for the current window. */
-	public boolean allow(String sessionId, String address) {
+	public boolean allow(UUID userId, String address) {
 		Instant now = clock.instant();
 		if (counts.size() > PURGE_ABOVE) {
 			counts.values().removeIf(count -> expired(count, now));
 		}
-		// both are counted, so a refused session still uses up the address
-		boolean session = count("s:" + sessionId, now) <= PER_SESSION;
-		boolean from = count("a:" + address, now) <= PER_ADDRESS;
-		return session && from;
+		return count("u:" + userId, now) <= PER_USER && count("a:" + address, now) <= PER_ADDRESS;
 	}
 
 	private int count(String key, Instant now) {
