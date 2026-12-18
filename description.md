@@ -1229,3 +1229,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-18 - UI/UX review agent
 - Added `.claude/agents/ux.md`: reviews screens at phone and desktop widths and suggests improvements ranked by impact; it never edits.
 - `CLAUDE.md` workflow step 4 now runs it after any screen change. Not yet run on a screen.
+
+## 2026-12-18 - Collector portal sitemap: public side and Profile
+- The owner found it unclear which pages were their own. Every page now has one menu: Packs on sale, Collections, Profile (Sign in for a visitor).
+- Everything personal sits under Profile: `/profile` (My collection), `/profile/packs`, `/profile/account`. `/home` and `/my-packs` are gone (pre-release, no redirects). Notifications join as a fourth section when built.
+- Added public `/collections` and `/collections/{id}` over the existing public catalog API; no backend change.
+- Verified with `npm test`, `npm run lint`, `npm run build` and in a browser (signed-in screens with a faked session).

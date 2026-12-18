@@ -13,7 +13,7 @@ export default function ChoosePortal() {
     if (portal === "brand") {
       window.location.assign(BRAND_PORTAL_URL);
     } else {
-      router.push("/home");
+      router.push("/profile");
     }
   }
 
