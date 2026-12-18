@@ -143,6 +143,10 @@
 				<constraints nullable="false"/>
 			</column>
 			<column name="locked_until" type="TIMESTAMPTZ"/>
+			<!-- locks since the last accepted code; each one doubles the next lock (M-07) -->
+			<column name="lock_count" type="INT" defaultValueNumeric="0">
+				<constraints nullable="false"/>
+			</column>
 			<!-- version supports optimistic locking on concurrent credential updates. -->
 			<column name="version" type="BIGINT" defaultValueNumeric="0">
 				<constraints nullable="false"/>

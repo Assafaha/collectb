@@ -89,6 +89,7 @@ class StepUpFlowIT {
 
 		assertThat(jwt.getClaimAsString("auth_strength")).isEqualTo("mfa_pwd");
 		assertThat(jwt.getClaimAsStringList("amr")).containsExactly("pwd", "otp");
+		assertThat(jwt.getClaimAsString("acr")).isEqualTo("mfa");
 		long mfaAt = ((Number) jwt.getClaims().get("mfa_at")).longValue();
 		assertThat(mfaAt).isBetween(before.getEpochSecond(), Instant.now().getEpochSecond() + 1);
 		assertThat(jwt.getExpiresAt()).isBeforeOrEqualTo(Instant.ofEpochSecond(mfaAt).plusSeconds(600).plusSeconds(1));
@@ -123,6 +124,25 @@ class StepUpFlowIT {
 	}
 
 	@Test
+	void turningTheFactorOffEndsTheWindowAtTheNextRenewal() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		String verifier = "v".repeat(43);
+		login(session, authorizeUri("mfa", "s", challenge(verifier)));
+		mockMvc.perform(get(authorizeUri("mfa", "s", challenge(verifier))).session(session));
+		mockMvc.perform(post("/mfa").session(session).with(SecurityMockMvcRequestPostProcessors.csrf())
+				.param("code", TotpGenerator.code(secret, TotpGenerator.stepAt(Instant.now()) + 1)))
+				.andExpect(status().is3xxRedirection());
+
+		mfa.disable(userId);
+
+		String again = authorizeUri("mfa", "t", challenge(verifier)) + "&prompt=none";
+		Jwt renewed = exchange(session, again, verifier);
+		assertThat(renewed.getClaimAsString("auth_strength")).isEqualTo("pwd");
+		assertThat(renewed.getClaimAsString("acr")).isEqualTo("pwd");
+		assertThat(renewed.getClaims()).doesNotContainKey("mfa_at");
+	}
+
+	@Test
 	void aSilentRenewalKeepsTheOriginalSecondFactorTimeAndNeverRenewsIt() throws Exception {
 		MockHttpSession session = new MockHttpSession();
 		String verifier = "w".repeat(43);
@@ -151,12 +171,16 @@ class StepUpFlowIT {
 	}
 
 	private long mfaAtOf(MockHttpSession session, String uri, String verifier) throws Exception {
+		return ((Number) exchange(session, uri, verifier).getClaims().get("mfa_at")).longValue();
+	}
+
+	private Jwt exchange(MockHttpSession session, String uri, String verifier) throws Exception {
 		String redirect = mockMvc.perform(get(uri).session(session)).andReturn().getResponse().getRedirectedUrl();
 		String body = mockMvc.perform(post("/oauth2/token").contentType(MediaType.APPLICATION_FORM_URLENCODED)
 				.param("grant_type", "authorization_code").param("client_id", CLIENT_ID).param("code", param(redirect, "code"))
 				.param("redirect_uri", REDIRECT_URI).param("code_verifier", verifier)).andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
-		return ((Number) jwtDecoder.decode(JsonPath.<String>read(body, "$.access_token")).getClaims().get("mfa_at")).longValue();
+		return jwtDecoder.decode(JsonPath.<String>read(body, "$.access_token"));
 	}
 
 	// ---- helpers ----

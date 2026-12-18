@@ -76,6 +76,7 @@ CREATE TABLE identity_credential (
     last_used_step      BIGINT,
     failed_attempts     INT NOT NULL DEFAULT 0,
     locked_until        TIMESTAMPTZ,
+    lock_count          INT NOT NULL DEFAULT 0,
     version             BIGINT NOT NULL DEFAULT 0,
     CONSTRAINT ck_identity_credential_provider CHECK (provider IN
         ('LOCAL', 'GOOGLE', 'APPLE', 'BRAND_SSO', 'SERVICE_CREDENTIAL', 'PASSKEY')),

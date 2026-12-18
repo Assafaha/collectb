@@ -1183,3 +1183,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-18 - Forward /mfa through the portal dev proxies (M-03)
 - Trying the step-up in a browser showed the redirect to `/mfa` was served by the admin portal router ("Cannot match any routes") because only `/api /oauth2 /login /logout /.well-known` were proxied. Added `/mfa` to `collectb-admin-portal/proxy.conf.json` and the collector portal rewrites in `next.config.ts`; CLAUDE.md and the collector README list it.
 - Verified in the browser against a reset local database with the catalog MFA bypass off: reviewer enrolled an authenticator, "Confirm with authenticator" led to the code page, the portal returned to the catalog with the prompt gone, the token carried `auth_strength=mfa_pwd`, `amr=[pwd,otp]` and a 10-minute lifetime, and retiring a published template then returned 200. The sample template CHARIZARD-004 is now retired in that local database.
+
+## 2026-12-18 - Step-up hardening (M-07)
+- Lock time doubles per further lock (15 min up to 24 h), `POST /mfa` is throttled per session and address, locks and recovery-code use become outbox events (no consumer yet), tokens carry `acr`, and disabling the factor stops later renewals being stepped up. New column `identity_credential.lock_count` (changeset edited in place: recreate local databases).
+- Not done: controlled first enrollment for privileged accounts, which needs a decision.
