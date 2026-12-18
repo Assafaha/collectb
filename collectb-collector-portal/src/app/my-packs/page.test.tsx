@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getOpenedPacks, getSealedPacks, openPack } from "@/lib/shop";
 import MyPacks from "./page";
@@ -71,5 +71,10 @@ describe("My packs", () => {
     fireEvent.click(await screen.findByRole("button", { name: "View cards of Old booster" }));
 
     expect(await screen.findByText("Pikachu")).toBeInTheDocument();
+    // the trail names the pack and leads back to the list
+    const trail = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(trail).toHaveTextContent("Old booster");
+    fireEvent.click(within(trail).getByRole("button", { name: "My packs" }));
+    expect(screen.getByRole("button", { name: "View cards of Old booster" })).toBeInTheDocument();
   });
 });

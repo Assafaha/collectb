@@ -3,10 +3,11 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth";
-import { formatPrice } from "@/lib/packs";
+import { formatPrice, packsHref, pageNumber } from "@/lib/packs";
 import { cancelOrder, getOrder, payOrder, type Order } from "@/lib/shop";
 import { useSession } from "@/lib/useSession";
 
@@ -17,6 +18,9 @@ const STUCK_MS = 8000;
 export default function CheckoutPage() {
   return (
     <AppShell current="packs">
+      <Suspense fallback={<Trail page={1} />}>
+        <CurrentTrail />
+      </Suspense>
       <h1>Checkout</h1>
       <Suspense fallback={<Loading />}>
         <Checkout />
@@ -25,9 +29,27 @@ export default function CheckoutPage() {
   );
 }
 
+function CurrentTrail() {
+  return <Trail page={pageNumber(useSearchParams().get("page"))} />;
+}
+
+function Trail({ page }: { page: number }) {
+  return (
+    <Breadcrumbs
+      trail={[
+        { label: "My packs", href: "/my-packs" },
+        { label: "Packs on sale", href: packsHref(page) },
+      ]}
+      current="Checkout"
+    />
+  );
+}
+
 function Checkout() {
   const session = useSession();
-  const orderId = useSearchParams().get("order");
+  const params = useSearchParams();
+  const orderId = params.get("order");
+  const listHref = packsHref(pageNumber(params.get("page")));
   const [order, setOrder] = useState<Order>();
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState("");
@@ -128,7 +150,7 @@ function Checkout() {
             : order.status === "FAILED"
               ? "The payment did not go through."
               : "You cancelled this order."}{" "}
-          <a href="/packs">Back to packs</a>
+          <a href={listHref}>Back to packs</a>
         </p>
       )}
       {order.status === "REFUND_PENDING" && <p role="status">Your money is being returned.</p>}
