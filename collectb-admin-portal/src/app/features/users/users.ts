@@ -23,6 +23,7 @@ import {
 import { ViewDetailsCellRenderer } from './view-details-cell-renderer';
 import { defaultColDef } from '../../core/grid-defaults';
 import { registerAgGridTheme } from '../../core/ag-grid-theme';
+import { AdminStepUpNotice } from '../../core/admin-step-up-notice';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 registerAgGridTheme();
@@ -37,6 +38,7 @@ registerAgGridTheme();
 @Component({
   selector: 'app-users',
   imports: [
+    AdminStepUpNotice,
     AgGridAngular,
     FormsModule,
     ButtonModule,

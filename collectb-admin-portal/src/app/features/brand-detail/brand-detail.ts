@@ -12,6 +12,7 @@ import { BrandUserRow, groupBrandUsers } from '../../core/brand-user-rows';
 import { BrandRoleActionsCellRenderer } from './brand-role-actions-cell-renderer';
 import { defaultColDef } from '../../core/grid-defaults';
 import { registerAgGridTheme } from '../../core/ag-grid-theme';
+import { AdminStepUpNotice } from '../../core/admin-step-up-notice';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 registerAgGridTheme();
@@ -22,6 +23,7 @@ registerAgGridTheme();
 @Component({
   selector: 'app-brand-detail',
   imports: [
+    AdminStepUpNotice,
     AgGridAngular,
     FormsModule,
     ButtonModule,
