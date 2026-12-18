@@ -1,0 +1,6 @@
+.page { max-width: 960px; margin: 0 auto; padding: 48px 20px; }
+.page h1 { font-size: 26px; margin: 0 0 8px; }
+.page h2 { font-size: 19px; margin: 32px 0 8px; }
+.sub { opacity: 0.75; }
+.page table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.page th, .page td { text-align: left; padding: 10px 8px; border-bottom: 1px solid rgb(128 128 128 / 0.3); vertical-align: top; }

@@ -1139,3 +1139,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The blockchain module stores each request before sending it and remembers every transaction hash it was seen in, so reconciliation can tell a reorg of our own transfer from a transfer we never asked for (both reviews found the first version got this wrong).
 - Open, on the board: a suspended or closed intermediate recipient blocks the chain transfers to every later holder of the pack.
 - Verified with `PackTransferChainIT` on the sandbox chain and the full backend suite. Changeset 020 is appended, no local database reset needed.
+
+## 2026-12-18 - Dev-only implementation status page
+- Added `/dev/status` to the collector web portal: a table of what is built for the vault, the wallet, the collector web portal screens, the admin portal screens and the (not started) mobile app. Each cell is worked out from the source of the checkout on every request (controller mappings, API calls in the portals, provider classes), so it follows the code without upkeep. A new feature needs a row in `src/lib/devStatus.ts`.
+- Development only: the page returns 404 unless `NODE_ENV` is `development`, is not linked from the navigation and is marked noindex. It reads the local repository, which a production build never has.
+- Verified with `devStatus.test.ts` (detection, sandbox versus real provider, specs ignored, mobile project), `npm test`, `npm run lint`, `npm run build`, a look at the page in development and a 404 from a production build. Board card: dev-only status page.
