@@ -46,6 +46,8 @@ export interface Me {
   permissions: string[];
   authStrength: string;
   catalogMfaRequired: boolean;
+  /** Epoch second until which the token's second factor counts, or null if it has none. */
+  stepUpValidUntil: number | null;
 }
 
 export interface CatalogCollection {

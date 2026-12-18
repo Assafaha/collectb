@@ -21,10 +21,7 @@
     MFA is mandatory for Production. Enable MFA enforcement before deploying to Production.
   </p-message>
 } @else if ((store.can('COLLECTION:APPROVE') || store.can('TEMPLATE:APPROVE')) && !store.hasStepUp()) {
-  <p-message severity="warn">
-    Review, publish, and retire actions require recent MFA step-up authentication. This account's
-    current authentication strength is {{ store.currentUser.me()?.authStrength }}.
-  </p-message>
+  <app-step-up-prompt>Review, publish, and retire actions need a recent check with your authenticator app.</app-step-up-prompt>
 }
 
 <p-tabs [value]="tab()" (valueChange)="onTabChange($event)" [lazy]="true">
