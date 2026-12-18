@@ -1,26 +1,7 @@
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
 .list {
   display: grid;
   gap: var(--space-4);
   grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
   padding: 0;
   list-style: none;
-}
-
-.pager {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
-  margin-top: var(--space-8);
-}
-
-.number[aria-current="page"] {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
 }

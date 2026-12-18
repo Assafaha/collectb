@@ -1225,3 +1225,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Added a `Breadcrumbs` component to packs on sale, checkout and the opened-pack view. A signed-in collector sees the trail start at My packs, a visitor at Home.
 - The packs list had no paging; it now shows 9 per page with `?page=` in the address, a "Page x of y" line, and carries the page to checkout and back. Paging is in the browser because the API sends every pack on sale (at most 50).
 - Verified with `npm test`, `npm run lint`, `npm run build`, and in a browser with faked packs and session.
+
+## 2026-12-18 - Collector portal sitemap: public side and Profile
+- The owner found it unclear which pages were their own. Every page now has one menu: Packs on sale, Collections, Profile (Sign in for a visitor).
+- Everything personal sits under Profile: `/profile` (My collection), `/profile/packs`, `/profile/account`. `/home` and `/my-packs` are gone (pre-release, no redirects). Notifications join as a fourth section when built.
+- Added public `/collections` and `/collections/{id}` over the existing public catalog API; no backend change.
+- Verified with `npm test`, `npm run lint`, `npm run build` and in a browser (signed-in screens with a faked session).

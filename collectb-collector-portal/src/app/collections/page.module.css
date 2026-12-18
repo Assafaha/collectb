@@ -1,0 +1,21 @@
+.list {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  padding: 0;
+  list-style: none;
+}
+
+.art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  object-fit: contain;
+}
+
+/* a figure brings its own margin, and two columns on a phone leave no room for the usual card padding */
+.item {
+  margin: 0;
+  padding: var(--space-3);
+  overflow-wrap: anywhere;
+}

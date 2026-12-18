@@ -1,138 +1,141 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { CollectibleCard, CollectibleGrid } from "@/components/CollectibleCard";
+import { ItemDetail } from "@/components/ItemDetail";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
-import { ApiError, getMyCollectorProfile, saveMyDetails, type CollectorProfile } from "@/lib/api";
-import { COUNTRIES, US_REGIONS, countryName } from "@/lib/places";
+import { ApiError, artworkUrl, getMyVault, type VaultItem } from "@/lib/api";
 import { useSession } from "@/lib/useSession";
+import { itemState, rarities } from "@/lib/vault";
+import styles from "./page.module.css";
 
 type State =
   | { kind: "loading" }
-  | { kind: "ready"; profile: CollectorProfile }
+  | { kind: "ready"; items: VaultItem[] }
   | { kind: "none" }
   | { kind: "error" };
 
-/** "UNDER_REVIEW" -> "Under review". */
-function label(value: string): string {
-  const words = value.toLowerCase().replaceAll("_", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-/** Birth date (once) and place: what the age and location checks at checkout read. */
-function DetailsForm({ profile, accessToken, onSaved }: { profile: CollectorProfile; accessToken: string; onSaved: (p: CollectorProfile) => void }) {
-  const [country, setCountry] = useState(profile.country ?? "US");
-  const [region, setRegion] = useState(profile.region ?? "");
-  const [birthDate, setBirthDate] = useState(profile.birthDate ?? "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const locked = Boolean(profile.birthDate);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    setSaved(false);
-    try {
-      const updated = await saveMyDetails(accessToken, {
-        ...(locked ? {} : { birthDate }),
-        country,
-        ...(country === "US" ? { region } : {}),
-      });
-      onSaved(updated);
-      setSaved(true);
-    } catch (e) {
-      setError(e instanceof ApiError && (e.status === 400 || e.status === 409) ? e.message : "Could not save your details. Please try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
+/** Authenticated home: the collector's own collection. `?item=` opens one item. */
+export default function MyCollection() {
   return (
-    <form className="card form" onSubmit={submit} aria-label="Your details">
-      <h2>Your details</h2>
-      <p className="muted">Packs are sold only to adults, in places where they can be sold. Your birth date is confirmed once and cannot be changed afterwards.</p>
-      <label>
-        Birth date
-        <input type="date" name="birthDate" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} disabled={locked} min="1900-01-01" max={new Date().toLocaleDateString("en-CA")} required />
-      </label>
-      <label>
-        Country
-        <select name="country" value={country} onChange={(e) => setCountry(e.target.value)} required>
-          {(COUNTRIES.includes(country as never) ? COUNTRIES : [...COUNTRIES, country]).map((code) => (
-            <option key={code} value={code}>{countryName(code)}</option>
-          ))}
-        </select>
-      </label>
-      {country === "US" && (
-        <label>
-          State
-          <select name="region" value={region} onChange={(e) => setRegion(e.target.value)} required>
-            <option value="">Choose a state</option>
-            {US_REGIONS.map(([code, name]) => (
-              <option key={code} value={code}>{name}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {saved && <p role="status">Saved.</p>}
-      <button className="button button--primary" type="submit" disabled={busy}>
-        {busy ? "Saving…" : "Save"}
-      </button>
-    </form>
+    <AppShell current="profile" section="collection">
+      <Breadcrumbs trail={[{ label: "Profile", href: "/profile" }]} current="My collection" />
+      <h1>My collection</h1>
+      {/* useSearchParams needs a boundary for the page to be prerendered */}
+      <Suspense fallback={<Loading />}>
+        <Collection />
+      </Suspense>
+    </AppShell>
   );
 }
 
-/** The signed-in collector's own profile, and the details the age and place checks read. */
-export default function Profile() {
+function Collection() {
   const session = useSession();
+  const router = useRouter();
+  const selectedId = useSearchParams().get("item");
   const [state, setState] = useState<State>({ kind: "loading" });
+  const [rarity, setRarity] = useState<string | null>(null);
+  // whether the open item was reached from this gallery, so closing can simply go back
+  const openedHere = useRef(false);
+  const lastSelected = useRef<string | null>(null);
 
   useEffect(() => {
     if (!session) return;
-    getMyCollectorProfile(session.accessToken).then(
-      (profile) => setState({ kind: "ready", profile }),
+    getMyVault(session.accessToken).then(
+      (items) => setState({ kind: "ready", items }),
       (error) => {
         // 403: no collector permission; 404: the permission but no profile row. Both mean "not a collector".
         const none = error instanceof ApiError && (error.status === 403 || error.status === 404);
-        setState({ kind: none ? "none" : "error" });
+        // a failed refresh after a token renewal keeps what is already on screen
+        setState((current) => (current.kind === "ready" ? current : { kind: none ? "none" : "error" }));
       },
     );
   }, [session]);
 
+  // back on the gallery, focus returns to the card that was open
+  useEffect(() => {
+    if (!selectedId && lastSelected.current) {
+      document.querySelector<HTMLElement>(`[data-item="${lastSelected.current}"]`)?.focus({ preventScroll: true });
+      openedHere.current = false;
+    }
+    lastSelected.current = selectedId;
+  }, [selectedId]);
+
+  const close = useCallback(() => {
+    if (openedHere.current) router.back();
+    else router.replace("/profile", { scroll: false });
+  }, [router]);
+
+  if (state.kind === "loading") return <Loading />;
+  if (state.kind === "none") return <EmptyState title="This account has no collector profile." />;
+  if (state.kind === "error") return <ErrorState message="Could not load your collection." retryHref="/profile" />;
+
+  const { items } = state;
+  if (items.length === 0) {
+    return (
+      <EmptyState title="No collectibles yet">
+        <p className="muted">Your collection will appear here.</p>
+      </EmptyState>
+    );
+  }
+
+  const names = rarities(items);
+  const shown = rarity === null ? items : items.filter((item) => item.rarity?.trim() === rarity);
+  const selected = items.find((item) => item.adcId === selectedId);
+  const confirming = items.filter((item) => itemState(item).badge === "Confirming").length;
+
+  function open(event: MouseEvent) {
+    // a modified click opens another tab and leaves this history alone
+    if (!selectedId && !event.ctrlKey && !event.metaKey && !event.shiftKey) openedHere.current = true;
+  }
+
   return (
-    <AppShell current="profile">
-      <h1>My profile</h1>
-      {state.kind === "loading" && <Loading />}
-      {state.kind === "none" && <EmptyState title="This account has no collector profile." />}
-      {state.kind === "error" && <ErrorState message="Could not load your profile." retryHref="/profile" />}
-      {state.kind === "ready" && session && (
-        <dl className="card details">
-          <dt>Name</dt>
-          <dd>{state.profile.displayName}</dd>
-          <dt>Email</dt>
-          <dd>{session.me.email}</dd>
-          <dt>Account status</dt>
-          <dd>{label(state.profile.accountStatus)}</dd>
-          <dt>Eligibility</dt>
-          <dd>{label(state.profile.eligibilityStatus)}</dd>
-          <dt>Identity check</dt>
-          <dd>{label(state.profile.kycStatus)}</dd>
-          <dt>Onboarding</dt>
-          <dd>{label(state.profile.onboardingStatus)}</dd>
-          <dt>Member since</dt>
-          <dd>{new Date(state.profile.createdAt).toLocaleDateString()}</dd>
-        </dl>
-      )}
-      {state.kind === "ready" && session && (
-        <DetailsForm
-          profile={state.profile}
-          accessToken={session.accessToken}
-          onSaved={(profile) => setState({ kind: "ready", profile })}
-        />
-      )}
-    </AppShell>
+    <div className={selected ? styles.withDetail : undefined}>
+      <div className={styles.list}>
+        <p className={styles.summary}>
+          {items.length} {items.length === 1 ? "item" : "items"}
+          {confirming > 0 && ` · ${confirming} confirming`}
+        </p>
+        {selectedId && !selected && <p role="status">That item is not in your collection.</p>}
+        {names.length > 1 && (
+          <div className={styles.filters} role="group" aria-label="Rarity">
+            {[null, ...names].map((name) => (
+              <button key={name ?? ""} type="button" aria-pressed={rarity === name} onClick={() => setRarity(name)}>
+                {name ?? "All"}
+              </button>
+            ))}
+          </div>
+        )}
+        <CollectibleGrid>
+          {shown.map((item) => (
+            <Link
+              key={item.adcId}
+              className={styles.item}
+              href={`/profile?item=${encodeURIComponent(item.adcId)}`}
+              // switching between items does not pile up history entries
+              replace={!!selectedId}
+              scroll={false}
+              data-item={item.adcId}
+              aria-current={item.adcId === selectedId ? "true" : undefined}
+              onClick={open}
+            >
+              <CollectibleCard
+                name={item.templateName ?? "Unnamed item"}
+                rarity={item.rarity}
+                serial={item.serial}
+                editionSize={item.editionSize}
+                imageUrl={artworkUrl(item.templateId)}
+                notice={itemState(item).badge}
+              />
+            </Link>
+          ))}
+        </CollectibleGrid>
+      </div>
+      {selected && <ItemDetail item={selected} onClose={close} />}
+    </div>
   );
 }
