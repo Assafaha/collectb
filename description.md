@@ -1137,10 +1137,45 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 - After a sealed pack changes hands, a job sends its tokens to the new holder's custody wallet: one transaction per ledger transfer, strictly in sequence order, retried under a new key only after a recorded failure.
 - The blockchain module stores each request before sending it and remembers every transaction hash it was seen in, so reconciliation can tell a reorg of our own transfer from a transfer we never asked for (both reviews found the first version got this wrong).
-- Open, on the board: a suspended or closed intermediate recipient blocks the chain transfers to every later holder of the pack.
+- Open, on the board: a suspended or closed intermediate recipient blocks the chain transfers to every later holder of the pack (settled next entry, PK-34g).
 - Verified with `PackTransferChainIT` on the sandbox chain and the full backend suite. Changeset 020 is appended, no local database reset needed.
 
 ## 2026-12-18 - Dev-only implementation status page
 - Added `/dev/status` to the collector web portal: a table of what is built for the vault, the wallet, the collector web portal screens, the admin portal screens and the (not started) mobile app. Each cell is worked out from the source of the checkout on every request (controller mappings, API calls in the portals, provider classes), so it follows the code without upkeep. A new feature needs a row in `src/lib/devStatus.ts`.
 - Development only: the page returns 404 unless `NODE_ENV` is `development`, is not linked from the navigation and is marked noindex. It reads the local repository, which a production build never has.
 - Verified with `devStatus.test.ts` (detection, sandbox versus real provider, specs ignored, mobile project), `npm test`, `npm run lint`, `npm run build`, a look at the page in development and a 404 from a production build. Board card: dev-only status page.
+
+## 2026-12-17 - A pack is passed on only after its last transfer is confirmed (PK-34g)
+
+- Owner decision: a sealed pack cannot be given on until its previous chain transfer is CONFIRMED (409 "still moving to you"). This removes the case where a suspended or closed middle holder blocks the chain transfers of everyone after them.
+- A failed or stuck transfer now also blocks re-gifting, so the holder waits for the retry; the orchestrator's head-of-pack rule stays as a second guard.
+- Verified with the pack ITs (`PackTransferIT`, `PackTransferChainIT`, `PackRefundIT`, the rest of `Pack*IT`); the chain tests now confirm each transfer before the next is made.
+
+
+## 2026-12-17 - MFA factor and step-up rules decided (D-09)
+
+- Recommended option taken at the owner's instruction: passkeys primary, authenticator app (TOTP) as the supported fallback, email OTP only in an admin-approved recovery flow, no SMS. TOTP is built first (M-01, M-02) and passkeys follow as their own card.
+- A step-up is valid for 10 minutes, configurable, counted from when the second factor was verified. The list of operations that require it is in the design doc; each is switched on by its own card.
+- Docs only, no code change.
+
+## 2026-12-17 - Authenticator app enrollment and verification (M-01)
+
+- A user can enroll a TOTP authenticator: secret sealed with AES-256-GCM (key from configuration, startup guard in production), 10 hashed single-use recovery codes, each code accepted once, five wrong codes lock the factor for 15 minutes.
+- Self-service endpoints under `/api/v1/me/mfa`; disabling and replacing recovery codes need a token issued after a second factor, which M-02 issues. Changeset 001 edited in place (pre-release).
+- Verified with `TotpGeneratorTest` (RFC 6238 vectors, cipher, key guard) and `MfaEnrollmentIT` (12 cases incl. concurrent same code, lockout, no secret in database, response log or status).
+
+## 2026-12-17 - Step-up challenge issues an MFA-strength token (M-02)
+
+- `acr_values=mfa` on the authorization request sends the user to a `/mfa` page; a correct authenticator or recovery code returns to the request and the token carries `auth_strength=mfa_pwd`, `amr=[pwd,otp]` and `mfa_at`, with `exp` clamped to the step-up window (`collectb.security.step-up-window`, default 10 minutes). `mfa_at` is never renewed by a later request.
+- Catalog approve/publish/retire (and the other callers of `CatalogStepUpAuthorizationService`) now need a fresh `mfa_at`, not only the strength claim; fixtures in the catalog and pack tests mint it. The development bypass is untouched.
+- Verified with `StepUpFlowIT` (no acr is pwd; acr is mfa through the page; wrong code stays; `prompt=none` is a 400; silent renewal keeps the original time), `CatalogStepUpAuthorizationServiceTest` (window, missing and future `mfa_at`) and the existing Catalog/Pack MFA ITs.
+- Security review (subagent): no path to an mfa token without a verified factor. Its medium finding (strength was a property of the browser session, so any client in the window got it) is fixed: the claims are issued only when the authorization request carried `acr_values=mfa`; the window is validated at startup (above zero, at most 15 minutes) and never lengthens a token. Not built, left for cards: lockout escalation and a per-session throttle on `/mfa`, audit events and notification for lock and recovery-code use, ending the remaining window when the factor is disabled.
+
+## 2026-12-18 - Stop PackPersistenceIT from wiping the development sample packs
+- `PackPersistenceIT` deleted every row of `pack_definition` after each test, including the development seed's sample packs, so `DevSeedPackIT` failed whenever it ran after it. CI's file order hit this from PK-34b on (Backend check red on `release`, PRs 92, 97 and 98); local runs happened to use the other order.
+- The test now removes only the packs it made. Verified by running both with `-Dsurefire.runOrder=reversealphabetical`. Not a board task (test hygiene).
+
+## 2026-12-18 - Portal step-up prompt (M-03)
+- Where review, publish and retire are hidden for want of a recent second factor (catalog and packs), the admin portal now shows a "Confirm with authenticator" button. It restarts the sign-in with `acr_values=mfa`, the user enters the authenticator code on `/mfa`, and the portal returns to the page it was on (return path kept in session storage, only a path of this app is accepted).
+- `GET /api/v1/me` gained `stepUpValidUntil` (`mfa_at` plus `collectb.security.step-up-window`), so the portal counts the second factor only inside its window and shows the prompt again when it lapses, instead of trusting the strength claim alone.
+- Needs M-02 (PR 98) for the sign-in side; until it is in `release` the button leads to a normal sign-in. Verified with Vitest (window logic, button, return path) and `BrandPortalControllerIT`; admin build passes. Not tried in a browser against a running stack.

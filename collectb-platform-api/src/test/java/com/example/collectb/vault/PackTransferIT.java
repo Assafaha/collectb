@@ -200,6 +200,8 @@ class PackTransferIT {
 	void aPackMovesOnAndItsTransfersKeepTheirOrder() throws Exception {
 		confirmMint();
 		transfer(alice, bob, "key-1").andExpect(status().isOk());
+		transfer(bob, carol, "key-1").andExpect(status().isConflict());
+		jdbc.update("UPDATE pack_transfer SET chain_status = 'CONFIRMED' WHERE pack_id = ?", order.packId());
 		transfer(bob, carol, "key-1").andExpect(status().isOk());
 
 		assertThat(holderCounts(carol)).isEqualTo(CARDS);

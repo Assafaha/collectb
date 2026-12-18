@@ -35,6 +35,6 @@ abstract class PlatformUserPrincipalMixin {
 			@JsonProperty("accountStatus") AccountStatus accountStatus,
 			@JsonProperty("roleNames") Set<String> roleNames, @JsonProperty("permissionKeys") Set<String> permissionKeys,
 			@JsonProperty("scopeGrants") List<PlatformUserPrincipal.ScopeGrant> scopeGrants,
-			@JsonProperty("mfaEnabled") boolean mfaEnabled) {
+			@JsonProperty("mfaEnabled") boolean mfaEnabled, @JsonProperty("mfaVerifiedAt") Long mfaVerifiedAt) {
 	}
 }

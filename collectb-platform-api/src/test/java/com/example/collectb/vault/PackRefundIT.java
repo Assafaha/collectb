@@ -292,6 +292,7 @@ class PackRefundIT {
 		transfer(alice, bob).andExpect(status().isOk());
 		refund(admin).andExpect(status().isConflict());
 
+		jdbc.update("UPDATE pack_transfer SET chain_status = 'CONFIRMED' WHERE pack_id = ?", order.packId());
 		transfer(bob, alice).andExpect(status().isOk());
 		refund(admin).andExpect(status().isConflict());
 
