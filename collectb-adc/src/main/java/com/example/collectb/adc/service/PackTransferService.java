@@ -62,6 +62,7 @@ public class PackTransferService {
 	 * @throws PackNotFoundException        the sender does not hold the sealed pack
 	 * @throws PackNotTransferableException a card is frozen, revoked, cancelled or already being moved
 	 * @throws PackNotMintedYetException    a card is not issued yet (PK-34f)
+	 * @throws PackStillMovingException      the pack's last transfer is not confirmed on the chain (PK-34g)
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public List<UUID> requireTransferable(UUID packId, UUID fromCollectorId) {
@@ -88,6 +89,11 @@ public class PackTransferService {
 		}
 		if (!cards.stream().allMatch(card -> Boolean.TRUE.equals(card[3]))) {
 			throw new PackNotMintedYetException();
+		}
+		// not waiting for the chain would let a holder be skipped or blocked (PK-34g)
+		if (!em.createNativeQuery("SELECT 1 FROM pack_transfer WHERE pack_id = :p AND chain_status <> 'CONFIRMED'")
+				.setParameter("p", packId).setMaxResults(1).getResultList().isEmpty()) {
+			throw new PackStillMovingException();
 		}
 		return cards.stream().map(card -> (UUID) card[0]).toList();
 	}
