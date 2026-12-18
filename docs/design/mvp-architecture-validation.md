@@ -170,11 +170,26 @@ Implementation notes (for A-02, A-03): each field is a VARCHAR with a CHECK cons
 | Allocation | **Limited editions:** a pre-allocated serial pool. When a template is approved, one `edition_serial` row per edition is inserted as `FREE`; issuance claims one with `SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1` (`RESERVED`), and finalisation marks it `CONFIRMED`. **Open or unlimited editions:** an atomic per-template counter (`UPDATE ... SET next = next + 1 ... RETURNING`); these may leave gaps and never reuse a number. |
 | Reserve point | At `PENDING_ISSUANCE`, in the same transaction that creates the ADC. A serial is never assigned from the request thread's memory or after the fact. |
 | Gap and reuse | A `CANCELLED` issuance releases its serial back to `FREE`, so limited editions stay gapless and the serial is reused. A `CONFIRMED` serial is never released or reused. An `ISSUANCE_FAILED` issuance keeps its reservation so a retry gets the same serial; it is released only when the issuance is cancelled. |
-| Who may cancel | The issuer, a brand admin, or a platform operator, only while no token is in flight (`mint_status` `NOT_SUBMITTED` or `FAILED`), from `PENDING_ISSUANCE` or `ISSUANCE_FAILED` (per D-02). Never the collector. The exact permission keys belong to D-06. |
+| Who may cancel | The issuer, a brand admin, or a platform operator, only while no token is in flight (`mint_status` `NOT_SUBMITTED` or `FAILED`), from `PENDING_ISSUANCE` or `ISSUANCE_FAILED` (per D-02). Never the collector. Permission keys and roles: D-06. |
 | Retry | An `ISSUANCE_FAILED` issuance may be retried by an issuer or operator, only if no confirmed token exists for it; the retry keeps the idempotency key and serial. |
 | Edition size after approval | Immutable for everyone. A different size needs a new template. Before approval (`DRAFT`) it stays editable. |
 
 Backstops and proof: `unique(template_id, serial)` and the issuance idempotency key (A-05); A-04 proves exactly-once allocation with a Testcontainers concurrency IT. Capacity is exact: the pool size equals the edition size. Left to implementation (A-02): the edition-size threshold above which a limited edition uses the counter instead of the pool, so approval does not insert millions of rows.
+
+### Decision D-06 (2026-12-18): who may issue ADCs
+
+**Decided by the owner in chat.** This covers direct issuance by a brand (A-07, A-13); ADCs from a pack sale are created by the system after confirmed payment and are not affected.
+
+| Question | Decision |
+|---|---|
+| Who issues | A new brand-scoped role `BRAND_ISSUER`, granted per brand with the existing scoped role assignments. It is a privileged role. Brand Admins grant and revoke it. |
+| Permission keys | `ADC:ISSUE`, `ADC:READ`, `ADC:CANCEL`. Keys are `RESOURCE:ACTION` in upper case, like the existing ones; `adc:*` in older text means these. |
+| Role grants | `BRAND_ISSUER`: `ADC:ISSUE`, `ADC:READ`, `ADC:CANCEL`. `BRAND_ADMIN`: `ADC:READ`, `ADC:CANCEL`, not `ADC:ISSUE`. `PLATFORM_ADMIN`, `BRAND_EDITOR` and `BRAND_VIEWER`: none of the three. |
+| Step-up | Issue, cancel and retry need a fresh second factor (D-09). |
+| Second approver | None for now. A rule by batch size or per brand may be added later. |
+| Platform operator | Not added yet, so only the brand cancels or retries. This narrows the "platform operator" in D-01 until such a role exists. |
+
+Every check is the permission plus the brand scope of the template being issued. A Brand Admin can give themselves `BRAND_ISSUER`, so the separation is a deliberate, recorded grant, not a two-person control. Seeding the role and keys, and which catalog read permissions the issuer needs to pick a template, belong to A-07.
 
 #### ADC schema (A-02, changelog `008-adc.xml`)
 
@@ -475,7 +490,7 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 - Step-up (recent/MFA) authentication is required for template approval, ADC issuance, freeze, recovery, custody changes, and role administration; Brand activation/suspension/revocation, privileged role assignment, service-account creation, and configuration changes also require MFA and recent authentication. Today only Catalog review/publish/retire enforce MFA.
 - `BRAND_EDITOR` prepares content and may submit for review but must never approve its own work, issue/mint/assign ADCs, administer users, or perform lifecycle actions; destructive operations are blocked once content is approved, published, referenced by an ADC, or needed for provenance.
 - `PLATFORM_ADMIN` is not a superuser: no catalog authoring, ADC issuance, custody operations, blockchain submission, or asset-lifecycle actions. The source adds separation-of-duties roles — `PLATFORM_SECURITY_ADMIN`, `PLATFORM_COMPLIANCE_ADMIN`, `PLATFORM_OPERATIONS_ADMIN`, `PLATFORM_ASSET_OPERATOR` (freeze/recovery/burn under case-based dual approval), and a time-limited break-glass `PLATFORM_SUPER_ADMIN` — none of which exist yet. The permission catalog is version-controlled and deployed with the application, not created at runtime.
-- Neither specified role includes ADC issuance and the source gives no `BRAND_ADMIN` specification; who may issue is open (decision 9).
+- Neither specified role includes ADC issuance and the source gives no `BRAND_ADMIN` specification; who may issue was decided in D-06 (a brand-scoped `BRAND_ISSUER`).
 - Identity milestone acceptance includes "unauthorized cross-brand access is denied **and written to the audit trail**" and traceable sensitive identity events (actor, actor type, source, timestamp, object, correlation ID). There is no Audit module yet, so those events (login, failed login, token issuance, role/permission changes, privileged access, access denial) are not persisted.
 
 ## Platform continuity requirements
@@ -759,7 +774,7 @@ Source design (platform-design-and-tech-stack.md) mismatches to record in Append
 6. Define role/permission checks for collection/template create, review, publish, and ADC issuance; preserve the rule that scope is separate from permission resource/action.
 7. Define event/outbox retention, audit/history visibility, and notification delivery guarantees. *Decided 2026-12-12 (D-07): see the decision tables above.*
 8. Define the module approach for Collector and future contexts, keeping module ownership explicit while sharing the MVP database.
-9. Define who may issue ADCs: the source's `BRAND_EDITOR` and `PLATFORM_ADMIN` both exclude issuance and no `BRAND_ADMIN`/issuer permission set is specified. Decide the role, its `adc:*` permissions, step-up requirement, and whether issuance needs a second approver.
+9. Define who may issue ADCs: the source's `BRAND_EDITOR` and `PLATFORM_ADMIN` both exclude issuance and no `BRAND_ADMIN`/issuer permission set is specified. Decide the role, its `adc:*` permissions, step-up requirement, and whether issuance needs a second approver. **Answered: see Decision D-06.**
 10. Decide whether the Brand Application workflow (`BrandApplication` entity, review states, evidence, decision history) is in the MVP or whether Platform Admins keep creating Brands directly, and how `licenseStatus` ties to Brand lifecycle states.
 11. Settle one ADC state machine (source lifecycle vs. issuance-flow states) and align collection review/pause states with the template lifecycle. *Decided 2026-12-04 (D-02): three orthogonal fields with the `PENDING_ISSUANCE` / `ISSUANCE_FAILED` vocabulary; Collection keeps the implemented set without `PAUSED` (working default).*
 12. Decide which continuity commitments become MVP engineering work (export formats, read-only verification mode) versus contractual/operational items (escrow, step-in rights, successor operator), and resolve TBD-CP-01..06.
