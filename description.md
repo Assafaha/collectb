@@ -1225,3 +1225,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Added a `Breadcrumbs` component to packs on sale, checkout and the opened-pack view. A signed-in collector sees the trail start at My packs, a visitor at Home.
 - The packs list had no paging; it now shows 9 per page with `?page=` in the address, a "Page x of y" line, and carries the page to checkout and back. Paging is in the browser because the API sends every pack on sale (at most 50).
 - Verified with `npm test`, `npm run lint`, `npm run build`, and in a browser with faked packs and session.
+
+## 2026-12-18 - First brand guides (DOC-02)
+- Added two Help guides for brands: create a collection, and get a template approved, including the order they depend on (collection approved before its templates, published last).
+- Followed in the running portal with two Brand Admins. The authenticator check was not exercised (development bypass).
+- Seen on the way: the review queue offers Review on a template whose collection is not yet approved, and the server then refuses.
