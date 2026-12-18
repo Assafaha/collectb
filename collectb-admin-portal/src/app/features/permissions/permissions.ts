@@ -12,6 +12,7 @@ import { defaultColDef } from '../../core/grid-defaults';
 import { registerAgGridTheme } from '../../core/ag-grid-theme';
 import { DescriptionCellRenderer } from '../../core/description-cell-renderer';
 import { PermissionActionsCellRenderer } from './permission-actions-cell-renderer';
+import { AdminStepUpNotice } from '../../core/admin-step-up-notice';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 registerAgGridTheme();
@@ -22,7 +23,7 @@ registerAgGridTheme();
  *  AG Grid table UX as the Roles screen. */
 @Component({
   selector: 'app-permissions',
-  imports: [AgGridAngular, FormsModule, ButtonModule, InputTextModule, MessageModule, DialogModule],
+  imports: [AdminStepUpNotice, AgGridAngular, FormsModule, ButtonModule, InputTextModule, MessageModule, DialogModule],
   templateUrl: './permissions.html',
 })
 export class Permissions implements OnInit {

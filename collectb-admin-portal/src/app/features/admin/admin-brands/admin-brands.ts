@@ -10,6 +10,7 @@ import { AdminApiService } from '../../../core/admin-api.service';
 import { Brand } from '../../../core/models';
 import { defaultColDef, licenseStatusCellRenderer } from '../../../core/grid-defaults';
 import { registerAgGridTheme } from '../../../core/ag-grid-theme';
+import { AdminStepUpNotice } from '../../../core/admin-step-up-notice';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 registerAgGridTheme();
@@ -20,7 +21,7 @@ registerAgGridTheme();
  *  regardless of what this UI shows. */
 @Component({
   selector: 'app-admin-brands',
-  imports: [AgGridAngular, FormsModule, ButtonModule, InputTextModule, MessageModule],
+  imports: [AdminStepUpNotice, AgGridAngular, FormsModule, ButtonModule, InputTextModule, MessageModule],
   templateUrl: './admin-brands.html',
   styleUrl: './admin-brands.scss',
 })

@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.example.collectb.PostgresTestcontainerConfiguration;
+import com.example.collectb.SteppedUpAdmin;
 import com.example.collectb.catalog.security.CatalogStepUpAuthorizationService;
 import com.example.collectb.catalog.service.MediaStoragePort;
 import com.example.collectb.catalog.service.StoredObject;
@@ -193,7 +194,7 @@ class CatalogWorkflowIT {
 				.andReturn().getResponse().getContentAsString();
 		String brandId = jsonId(response, "brandId");
 		mockMvc.perform(patch("/api/v1/admin/brands/" + brandId + "/license-status")
-						.header("Authorization", "Bearer " + adminToken)
+						.with(SteppedUpAdmin.of(adminToken))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"licenseStatus\":\"ACTIVE\"}"))
 				.andExpect(status().isOk());
@@ -211,7 +212,7 @@ class CatalogWorkflowIT {
 
 	private void grantRole(String adminToken, String brandId, String email, String roleName) throws Exception {
 		mockMvc.perform(post("/api/v1/admin/brands/" + brandId + "/users")
-						.header("Authorization", "Bearer " + adminToken)
+						.with(SteppedUpAdmin.of(adminToken))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"email":"%s","roleName":"%s"}

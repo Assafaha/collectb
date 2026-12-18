@@ -58,7 +58,7 @@ public class RolePermissionAdminService {
 	/** Creates a new role in the catalog - platform admin only. The role starts with no permissions
 	 *  (grant them via {@link #grantPermission}); {@code roleType} is the scope_type its
 	 *  assignments will carry, so it must be an upper-case identifier. */
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public Role createRole(String roleName, String roleType, String description, boolean privileged) {
 		String name = requireNonBlank(roleName, "roleName");
@@ -79,7 +79,7 @@ public class RolePermissionAdminService {
 	}
 
 	/** Creates a brand-new permission in the catalog - platform admin only. */
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public Permission createPermission(String permissionKey, String resourceType, String action, String description) {
 		String key = requireNonBlank(permissionKey, "permissionKey");
@@ -98,7 +98,7 @@ public class RolePermissionAdminService {
 	 *  {@code PLATFORM_IDENTITY:MANAGE} itself is refused, since every {@code @PreAuthorize}
 	 *  check gating this very CRUD (and all of role/role_assignment administration) is hardcoded
 	 *  against that literal key - renaming it here would silently lock every platform admin out. */
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public Permission updatePermission(UUID permissionId, String permissionKey, String resourceType, String action,
 			String description) {
@@ -126,7 +126,7 @@ public class RolePermissionAdminService {
 	 *  still granted to any role (clear it from every role first via {@link #revokePermission}),
 	 *  and refuses to ever delete {@code PLATFORM_IDENTITY:MANAGE} itself (would lock out every
 	 *  platform admin, including the ability to recreate it). */
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public void deletePermission(UUID permissionId) {
 		Permission permission = requirePermission(permissionId);
@@ -158,7 +158,7 @@ public class RolePermissionAdminService {
 				.collect(Collectors.toSet());
 	}
 
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public void grantPermission(UUID roleId, UUID permissionId) {
 		requireRole(roleId);
@@ -170,7 +170,7 @@ public class RolePermissionAdminService {
 		log.info("Granted permission {} to role {}", permissionId, roleId);
 	}
 
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public void revokePermission(UUID roleId, UUID permissionId) {
 		Role role = requireRole(roleId);
