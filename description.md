@@ -1269,3 +1269,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The Users tab duplicated each brand's Team access tab for brand users. It is now shown to platform admins only; anyone else who opens its address lands on My Brands.
 - Portal visibility only: the API and its brand scoping are unchanged. Team access does not show effective permissions, which the Users details dialog did.
 - Verified with the portal tests (two new) and the production build. Not looked at in a running app.
+
+## 2026-12-19 - Team access: roles are granted and revoked from the user table
+- Replaced the "Grant access" card and the per-role revoke buttons on a brand's Team access tab. "Add access" above the table adds someone new; "Edit roles" on a row adds or revokes that user's roles in a dialog, and a revoke now asks to be confirmed.
+- The platform admin's brand page still has the old card and buttons.
+- Verified with the portal tests (111 passed) and the production build; code and UX reviews from the source. Not looked at in a running app.
