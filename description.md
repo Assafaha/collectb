@@ -1279,3 +1279,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The server refuses a self-grant of BRAND_ISSUER (D-06), and the portal showed only "Failed to grant access". Team access and the Users details dialog now leave the role out on your own account and say why.
 - The server rule is unchanged. The platform admin's brand page takes a typed email and still shows the generic message.
 - Verified with the portal tests (114 passed) and the production build. Not looked at in a running app.
+
+## 2026-12-19 - Guides stay in step with the portals (DOC-03)
+- The definition of done now says a change to a user-facing flow updates its guide and on-screen help in the same pull request, and a new UI card names the guide it touches.
+- The code reviewer's checklist checks it. Documentation and agent instructions only; no code, so no tests run.
