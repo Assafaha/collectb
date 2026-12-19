@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
+import { CurrentUserService } from '../../core/current-user.service';
+import { Me } from '../../core/models';
 import { BrandDetail } from './brand-detail';
 
 describe('Team access tab', () => {
@@ -29,7 +31,8 @@ describe('Team access tab', () => {
     http = TestBed.inject(HttpTestingController);
     component.ngOnInit();
     http.expectOne(users).flush([assignment]);
-    http.expectOne(`${users}/assignable-roles`).flush(['BRAND_ADMIN', 'BRAND_VIEWER']);
+    http.expectOne(`${users}/assignable-roles`).flush(['BRAND_ADMIN', 'BRAND_ISSUER', 'BRAND_VIEWER']);
+    TestBed.inject(CurrentUserService).me.set({ userId: 'me', email: 'Me@example.com' } as Me);
   });
 
   afterEach(() => http.verify());
@@ -37,7 +40,18 @@ describe('Team access tab', () => {
   it('offers a listed user only the roles they do not hold', () => {
     component.openDialog('u1');
     expect(component.editingUser()?.userEmail).toBe('member@example.com');
-    expect(component.roleOptions()).toEqual(['BRAND_ADMIN']);
+    expect(component.roleOptions()).toEqual(['BRAND_ADMIN', 'BRAND_ISSUER']);
+    expect(component.selfGrantNote()).toBeNull();
+  });
+
+  it('does not offer the issuer role to yourself, and says why', () => {
+    component.openDialog();
+    component.grantEmail = 'new@example.com';
+    component.grantRoleName = 'BRAND_ISSUER';
+    component.grantEmail = ' me@example.com ';
+    expect(component.roleOptions()).toEqual(['BRAND_ADMIN', 'BRAND_VIEWER']);
+    expect(component.grantRoleName).toBeNull();
+    expect(component.selfGrantNote()).toContain('BRAND_ISSUER');
   });
 
   it('keeps the edit dialog open after adding a role', () => {
@@ -49,7 +63,7 @@ describe('Team access tab', () => {
     request.flush({});
     http.expectOne(users).flush([assignment, { ...assignment, roleAssignmentId: 'a2', roleName: 'BRAND_ADMIN' }]);
     expect(component.dialogVisible()).toBe(true);
-    expect(component.roleOptions()).toEqual([]);
+    expect(component.roleOptions()).toEqual(['BRAND_ISSUER']);
   });
 
   it('closes the edit dialog once the last role is revoked', () => {

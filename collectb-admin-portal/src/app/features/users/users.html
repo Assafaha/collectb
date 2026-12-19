@@ -176,13 +176,16 @@
       }
 
       <h3>Add role</h3>
+      @if (isPlatformAdmin() && isViewingSelf()) {
+        <p>{{ selfIssuerNote }}</p>
+      }
       <div class="cb-form-row">
         @if (isPlatformAdmin()) {
         <div class="cb-field">
           <label for="new-role-name">Role</label>
           <p-select
             id="new-role-name"
-            [options]="roleCatalog()"
+            [options]="grantableRoles()"
             optionLabel="roleName"
             optionValue="roleName"
             [(ngModel)]="newRoleName"
