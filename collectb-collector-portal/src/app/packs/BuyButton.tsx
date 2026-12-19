@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth";
+import { keepPack, type PublicPack } from "@/lib/packs";
 import { rememberPacksPage } from "@/lib/returnTo";
 import { checkout, type Order } from "@/lib/shop";
 
@@ -25,7 +26,8 @@ async function holdOrResume(accessToken: string, packDefinitionId: string): Prom
 
 /** Holds a pack and goes to its checkout. A visitor is asked to sign in or create an account
  * first, and is brought back to this page of the list afterwards. */
-export function BuyButton({ packDefinitionId, name, page = 1 }: { packDefinitionId: string; name: string; page?: number }) {
+export function BuyButton({ pack, page = 1 }: { pack: PublicPack; page?: number }) {
+  const { packId: packDefinitionId, name } = pack;
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -34,6 +36,7 @@ export function BuyButton({ packDefinitionId, name, page = 1 }: { packDefinition
   async function buy() {
     setBusy(true);
     setError("");
+    keepPack(pack);
     try {
       const user = await getCurrentUser();
       if (!user) {

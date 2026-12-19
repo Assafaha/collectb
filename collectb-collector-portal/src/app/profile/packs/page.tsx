@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
@@ -8,13 +10,15 @@ import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError, artworkUrl } from "@/lib/api";
 import { cardsLabel } from "@/lib/packs";
 import { getOpenedPacks, getSealedPacks, openPack, type OpenedCard, type OpenedPack, type SealedPack } from "@/lib/shop";
-import { useSession } from "@/lib/useSession";
+import { leaveIfSignedOut, useSession } from "@/lib/useSession";
 import styles from "./page.module.css";
 
 interface Packs {
   sealed: SealedPack[];
   opened: OpenedPack[];
 }
+
+const POLL_MS = 5000;
 
 /** The collector's packs: sealed ones to open, opened ones to look at again. */
 export default function MyPacks() {
@@ -28,6 +32,7 @@ export default function MyPacks() {
 function Content() {
   const session = useSession();
   const token = session?.accessToken;
+  const router = useRouter();
   const [packs, setPacks] = useState<Packs>();
   const [failed, setFailed] = useState(false);
   const [reveal, setReveal] = useState<{ packId: string; name: string; cards: OpenedCard[]; fresh: boolean }>();
@@ -39,11 +44,22 @@ function Content() {
     Promise.all([getSealedPacks(token), getOpenedPacks(token)]).then(
       ([sealed, opened]) => setPacks({ sealed, opened }),
       // a failed refresh keeps what is already on screen
-      () => setFailed(true),
+      (failure) => {
+        leaveIfSignedOut(failure, router);
+        setFailed(true);
+      },
     );
-  }, [token]);
+  }, [token, router]);
 
   useEffect(load, [load]);
+
+  // a pack being confirmed changes on the server, so ask again until none is
+  const waiting = !!packs?.sealed.some((pack) => !pack.openable || pack.transferConfirming);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(load, POLL_MS);
+    return () => clearInterval(timer);
+  }, [waiting, load]);
 
   async function open(packId: string, name: string, fresh: boolean) {
     if (!token) return;
@@ -110,7 +126,7 @@ function Content() {
               <li key={pack.packId} className="card">
                 <h3>{pack.name}</h3>
                 <p className="muted">{cardsLabel(pack.cardCount)}, sealed</p>
-                {!pack.openable && <p className="muted">Being confirmed. You can open it once that is done.</p>}
+                {!pack.openable && <p className="muted">Being confirmed. You can open it once that is done; this page updates by itself.</p>}
                 <button
                   className="button button--primary"
                   type="button"
@@ -218,6 +234,13 @@ function Reveal({ name, cards, fresh, onClose }: { name: string; cards: OpenedCa
           ),
         )}
       </CollectibleGrid>
+      {hidden.length === 0 && (
+        <p className="actions">
+          <Link className="button button--primary" href="/profile">
+            View in My collection
+          </Link>
+        </p>
+      )}
     </>
   );
 }

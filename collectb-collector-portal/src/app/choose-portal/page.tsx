@@ -1,5 +1,6 @@
 "use client";
 
+import { AppShell } from "@/components/AppShell";
 import { useRouter } from "next/navigation";
 import { BRAND_PORTAL_URL } from "@/lib/config";
 import { takePacksReturn } from "@/lib/returnTo";
@@ -19,7 +20,7 @@ export default function ChoosePortal() {
   }
 
   return (
-    <main className="container page">
+    <AppShell>
       <h1>Where to?</h1>
       <p className="muted">Your account can use both. We will remember your choice.</p>
       <div className="actions">
@@ -30,6 +31,6 @@ export default function ChoosePortal() {
           Brand portal
         </button>
       </div>
-    </main>
+    </AppShell>
   );
 }

@@ -3,13 +3,20 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getCurrentUser, getUserManager } from "./auth";
-import { getMe, type Me } from "./api";
+import { ApiError, getMe, type Me } from "./api";
 import { BRAND_PORTAL_URL } from "./config";
 import { decidePortal, LAST_PORTAL_KEY } from "./portal";
 
 export interface Session {
   me: Me;
   accessToken: string;
+}
+
+/** A refresh that got 401: if the session cannot be renewed, nothing more will arrive, so sign in again. */
+export function leaveIfSignedOut(failure: unknown, router: { replace: (href: string) => void }): void {
+  if (failure instanceof ApiError && failure.status === 401) {
+    getCurrentUser().then((user) => user || router.replace("/sign-in"));
+  }
 }
 
 /**

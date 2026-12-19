@@ -4,10 +4,11 @@ import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { PackContents } from "@/components/PackContents";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth";
-import { formatPrice, packsHref, pageNumber } from "@/lib/packs";
+import { findPack, formatPrice, packsHref, pageNumber, type PublicPack } from "@/lib/packs";
 import { cancelOrder, getOrder, payOrder, type Order } from "@/lib/shop";
 import { useSession } from "@/lib/useSession";
 
@@ -56,6 +57,13 @@ function Checkout() {
   const token = session?.accessToken;
   const router = useRouter();
   const heading = useRef<HTMLHeadingElement>(null);
+  const [pack, setPack] = useState<PublicPack>();
+  const definitionId = order?.packDefinitionId;
+
+  // without it the order can still be paid, so a failure just leaves the details out
+  useEffect(() => {
+    if (definitionId) findPack(definitionId).then(setPack, () => {});
+  }, [definitionId]);
 
   const refresh = useCallback(() => {
     if (!token || !orderId) return;
@@ -113,7 +121,7 @@ function Checkout() {
           <p className="muted">Payments are simulated: no money moves.</p>
           <div className="actions">
             <button className="button button--primary" type="button" disabled={busy} onClick={() => act(payOrder)}>
-              Pay
+              Pay {formatPrice(order.priceMinor, order.currency)}
             </button>
             <button className="button" type="button" disabled={busy} onClick={() => act(cancelOrder)}>
               Cancel
@@ -155,6 +163,7 @@ function Checkout() {
       {order.status === "REFUND_PENDING" && <p role="status">Your money is being returned.</p>}
       {order.status === "REFUNDED" && <p role="status">This order was refunded.</p>}
       {error && <p role="alert">{error}</p>}
+      {pack && <PackContents pack={pack} linked={false} />}
     </div>
   );
 }

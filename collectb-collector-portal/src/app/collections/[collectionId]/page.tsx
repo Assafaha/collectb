@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
@@ -8,7 +9,7 @@ import { CollectibleGrid } from "@/components/CollectibleCard";
 import { Pager } from "@/components/Pager";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { getCollection, NotPublicError } from "@/lib/catalog";
-import { pageNumber } from "@/lib/packs";
+import { formatPrice, getPacks, PACKS_PER_PAGE, packsHref, pageNumber, type PublicPack } from "@/lib/packs";
 import styles from "../page.module.css";
 
 /** One public collection and its items. These are what exists, not what anyone owns: no serial numbers. */
@@ -79,8 +80,36 @@ function Items() {
             ))}
           </CollectibleGrid>
           {data.templates.totalPages > 1 && <Pager page={data.templates.page} pages={data.templates.totalPages} href={href} />}
+          <PacksOfCollection collectionId={collectionId} />
         </>
       )}
+    </>
+  );
+}
+
+/** The packs on sale that draw from this collection; nothing is shown when there are none. */
+function PacksOfCollection({ collectionId }: { collectionId: string }) {
+  const [packs, setPacks] = useState<PublicPack[]>([]);
+
+  useEffect(() => {
+    getPacks().then(setPacks, () => {});
+  }, []);
+
+  if (!packs.some((pack) => pack.collectionId === collectionId)) return null;
+  return (
+    <>
+      <h2>Packs from this collection</h2>
+      <ul>
+        {packs.map(
+          (pack, index) =>
+            pack.collectionId === collectionId && (
+              <li key={pack.packId}>
+                <Link href={packsHref(Math.floor(index / PACKS_PER_PAGE) + 1)}>{pack.name}</Link>{" "}
+                {formatPrice(pack.priceMinor, pack.currency)}
+              </li>
+            ),
+        )}
+      </ul>
     </>
   );
 }

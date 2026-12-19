@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, getMyVault, getProductFacts, type VaultItem } from "@/lib/api";
 import Home from "./page";
@@ -9,7 +9,7 @@ let query = "";
 
 vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams(query) }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => ({}), logout: vi.fn() }));
-vi.mock("@/lib/useSession", () => ({ useSession: () => session }));
+vi.mock("@/lib/useSession", () => ({ useSession: () => session, leaveIfSignedOut: vi.fn() }));
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   getMyVault: vi.fn(),
@@ -61,6 +61,24 @@ describe("My collection", () => {
     expect(link).toHaveTextContent("Uncommon · 25 / 500");
     expect(container.querySelector("img")).toHaveAttribute("src", "/api/v1/catalog/templates/t-a1/media");
     expect(screen.getByText("2 items · 1 confirming")).toBeInTheDocument();
+  });
+
+  it("asks again while an item is being confirmed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<Home />);
+    await screen.findByText("2 items · 1 confirming");
+    vi.mocked(getMyVault).mockResolvedValue([pikachu]);
+
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.getByText("1 item")).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("offers the shop when there is nothing yet", async () => {
+    vi.mocked(getMyVault).mockResolvedValue([]);
+    render(<Home />);
+
+    expect(await screen.findByRole("link", { name: "Browse packs on sale" })).toHaveAttribute("href", "/packs");
   });
 
   it("marks a pending item as confirming, never as issued", async () => {

@@ -3,13 +3,12 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { PackContents } from "@/components/PackContents";
 import { Pager } from "@/components/Pager";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
-import { cardsLabel, formatOdds, formatPrice, getPacks, packsHref, pageNumber, type PublicPack } from "@/lib/packs";
+import { formatPrice, getPacks, PACKS_PER_PAGE, packsHref, pageNumber, type PublicPack } from "@/lib/packs";
 import { BuyButton } from "./BuyButton";
 import styles from "./page.module.css";
-
-const PAGE_SIZE = 9;
 
 /** The packs on sale, readable signed out. Buying needs a collector account. `?page=` picks the page. */
 export default function Packs() {
@@ -52,11 +51,11 @@ function PackList() {
   if (packs.length === 0) return <EmptyState title="No packs on sale right now" />;
 
   // the API sends every pack on sale at once, so the pages are cut here
-  const pages = Math.ceil(packs.length / PAGE_SIZE);
+  const pages = Math.ceil(packs.length / PACKS_PER_PAGE);
   // packs sell out, so a remembered page can be past the end
   const page = Math.min(requested, pages);
-  const first = (page - 1) * PAGE_SIZE;
-  const shown = packs.slice(first, first + PAGE_SIZE);
+  const first = (page - 1) * PACKS_PER_PAGE;
+  const shown = packs.slice(first, first + PACKS_PER_PAGE);
 
   return (
     <>
@@ -70,24 +69,8 @@ function PackList() {
         {shown.map((pack) => (
           <li key={pack.packId} className="card">
             <h2>{pack.name}</h2>
-            <p className="muted">
-              {pack.brandName} · {pack.collectionName}
-            </p>
-            <p>
-              <strong>{formatPrice(pack.priceMinor, pack.currency)}</strong> · {cardsLabel(pack.cardCount)}
-            </p>
-            {pack.saleEndsAt && (
-              <p className="muted">On sale until {new Date(pack.saleEndsAt).toLocaleDateString("en-US")}</p>
-            )}
-            <h3>Odds</h3>
-            <ul>
-              {pack.slots.map((slot, index) => (
-                <li key={index}>
-                  {slot.cards} × {slot.odds.map((o) => `${o.rarity} ${formatOdds(o.weightBp)}`).join(", ")}
-                </li>
-              ))}
-            </ul>
-            <BuyButton packDefinitionId={pack.packId} name={pack.name} page={page} />
+            <PackContents pack={pack} price={formatPrice(pack.priceMinor, pack.currency)} />
+            <BuyButton pack={pack} page={page} />
           </li>
         ))}
       </ul>

@@ -22,6 +22,7 @@ const pack = {
   packId: "p1",
   name: "Origins booster",
   brandName: "Acme",
+  collectionId: "c1",
   collectionName: "Origins",
   priceMinor: 499,
   currency: "USD",

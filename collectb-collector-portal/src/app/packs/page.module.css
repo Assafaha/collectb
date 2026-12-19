@@ -5,3 +5,8 @@
   padding: 0;
   list-style: none;
 }
+
+/* keeps Buy from reading as part of the odds list */
+.list button {
+  margin-top: var(--space-4);
+}

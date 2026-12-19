@@ -3,6 +3,7 @@ export interface PublicPack {
   packId: string;
   name: string;
   brandName: string;
+  collectionId: string;
   collectionName: string;
   priceMinor: number;
   currency: string;
@@ -44,4 +45,25 @@ export function packsHref(page: number): string {
 /** "1 card", "3 cards". */
 export function cardsLabel(count: number): string {
   return `${count} ${count === 1 ? "card" : "cards"}`;
+}
+
+export const PACKS_PER_PAGE = 9;
+
+/**
+ * Keeps what the buyer was shown for the checkout: a pack can leave the list the moment it is held (the last one), and
+ * a published definition does not change.
+ */
+export function keepPack(pack: PublicPack): void {
+  try {
+    sessionStorage.setItem(`collectb.pack:${pack.packId}`, JSON.stringify(pack));
+  } catch {
+    // optional: a full or blocked storage must not stop the purchase
+  }
+}
+
+/** The kept pack, or else the one on the list; neither is certain. */
+export async function findPack(packId: string): Promise<PublicPack | undefined> {
+  const kept = sessionStorage.getItem(`collectb.pack:${packId}`);
+  if (kept) return JSON.parse(kept) as PublicPack;
+  return (await getPacks()).find((pack) => pack.packId === packId);
 }
