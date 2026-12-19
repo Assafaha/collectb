@@ -60,11 +60,29 @@ describe("Collections", () => {
     expect(trail).toHaveTextContent("CollectionsKanto");
   });
 
+  it("lists the packs that draw from the collection", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const body = url.endsWith("/packs")
+          ? { items: [{ packId: "p1", name: "Kanto booster", collectionId: "c1", priceMinor: 499, currency: "USD" }] }
+          : url.includes("/templates")
+            ? page([])
+            : collection;
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    render(<Item />);
+
+    expect(await screen.findByRole("link", { name: "Kanto booster" })).toHaveAttribute("href", "/packs");
+  });
+
   it("shows the last page when the address is past it", async () => {
     query.value = "page=9";
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
+        if (url.endsWith("/packs")) return new Response(JSON.stringify({ items: [] }), { status: 200 });
         const body = url.includes("/templates")
           ? { items: [], totalItems: 30, totalPages: 2 }
           : collection;

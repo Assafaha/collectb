@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api";
+import { keepPack } from "@/lib/packs";
 import { cancelOrder, getOrder, payOrder, type Order } from "@/lib/shop";
 import CheckoutPage from "./page";
 
@@ -48,12 +49,33 @@ describe("Checkout", () => {
     expect(await screen.findByText("$4.99")).toBeInTheDocument();
     expect(screen.getByRole("timer")).toHaveTextContent(/^(10:00|9:5\d)$/);
     vi.mocked(getOrder).mockResolvedValue({ ...held, status: "FULFILLED", packId: "p1" });
-    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pay $4.99" }));
 
     expect(await screen.findByText("Confirming your payment…")).toBeInTheDocument();
     await vi.advanceTimersByTimeAsync(2500);
     expect(await screen.findByRole("link", { name: "Go to my packs" })).toBeInTheDocument();
     expect(payOrder).toHaveBeenCalledWith("test-token", "o1");
+  });
+
+  it("shows what is being paid for", async () => {
+    keepPack({
+      packId: "d1",
+      name: "Origins booster",
+      brandName: "Acme",
+      collectionId: "c1",
+      collectionName: "Origins",
+      priceMinor: 499,
+      currency: "USD",
+      cardCount: 3,
+      saleEndsAt: null,
+      slots: [{ cards: 3, odds: [{ rarity: "Rare", weightBp: 10000 }] }],
+    });
+    render(<CheckoutPage />);
+
+    expect(await screen.findByText("3 × Rare 100%")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Origins" })).not.toBeInTheDocument();
+    expect(screen.getByText("3 cards")).toBeInTheDocument();
+    sessionStorage.clear();
   });
 
   it("gives the hold up", async () => {
@@ -69,7 +91,7 @@ describe("Checkout", () => {
     vi.mocked(payOrder).mockRejectedValue(new ApiError(409, "This order cannot be paid"));
     render(<CheckoutPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Pay" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pay $4.99" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("This order cannot be paid");
   });
@@ -79,7 +101,7 @@ describe("Checkout", () => {
     vi.mocked(getOrder).mockResolvedValueOnce(held).mockResolvedValue({ ...held, status: "PAYMENT_PENDING" });
     render(<CheckoutPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Pay" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pay $4.99" }));
 
     expect(await screen.findByRole("button", { name: "Try payment again" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();

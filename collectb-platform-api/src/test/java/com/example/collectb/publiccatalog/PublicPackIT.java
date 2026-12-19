@@ -63,7 +63,7 @@ class PublicPackIT {
 		UUID template = fixtures.template(collectionId, "PUBLISHED", 5);
 		UUID pack = fixtures.pack(brandId, collectionId, "PUBLISHED", null, null, new Slot(1, template));
 
-		assertThat(list()).contains(pack.toString(), "\"priceMinor\":499", "\"cardCount\":1", "\"weightBp\":10000",
+		assertThat(list()).contains(pack.toString(), "\"priceMinor\":499", "\"collectionId\":\"" + collectionId, "\"cardCount\":1", "\"weightBp\":10000",
 				"Pack test").doesNotContain(template.toString(), "stock", "serial");
 	}
 

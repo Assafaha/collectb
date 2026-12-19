@@ -1245,3 +1245,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - A signed-out Buy now offers sign in or create an account and returns to the same page of the pack list; only a page number is remembered, never an address.
 - The birth date and country requirement is named on the packs page; the refusal says "Account", links there, and Account links back after saving. When to collect them is still an open owner question.
 - A brand-only account gets `/brand-account` with a link to the brand portal instead of a silent redirect. Single-card packs read "1 card".
+
+## 2026-12-19 - Medium UX review findings in the collector portal
+- Checkout shows brand, collection, card count and odds, and the Pay button names the price. Items and packs being confirmed refresh every 5 seconds.
+- Packs link to their collection and a collection lists its packs on sale; the public packs response gained `collectionId`. A finished reveal and an empty collection offer a next step.
+- Sign-up, sign-in and portal choice have the shared menu. Account shows the details form under one status line in place of five status fields.

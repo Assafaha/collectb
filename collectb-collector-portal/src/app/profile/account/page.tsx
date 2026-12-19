@@ -16,10 +16,17 @@ type State =
   | { kind: "none" }
   | { kind: "error" };
 
-/** "UNDER_REVIEW" -> "Under review". */
-function label(value: string): string {
-  const words = value.toLowerCase().replaceAll("_", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+/** One line on where the collector stands. The age and place checks themselves happen at checkout. */
+function standing(profile: CollectorProfile): string {
+  if (profile.accountStatus === "SUSPENDED") return "Your account is suspended. You cannot buy packs.";
+  if (profile.accountStatus === "CLOSED") return "Your account is closed. You cannot buy packs.";
+  if (profile.accountStatus === "UNDER_REVIEW" || profile.eligibilityStatus === "UNDER_REVIEW") {
+    return "Your account is under review. Buying may not be possible until it is done.";
+  }
+  if (profile.eligibilityStatus === "INELIGIBLE") return "Your account cannot buy packs at the moment.";
+  if (!profile.birthDate || !profile.country) return "Add your birth date and country to buy packs.";
+  if (profile.country === "US" && !profile.region) return "Choose your state to buy packs.";
+  return "Your details are saved. They are checked when you buy.";
 }
 
 /** Birth date (once) and place: what the age and location checks at checkout read. */
@@ -116,29 +123,22 @@ export default function Profile() {
       {state.kind === "none" && <EmptyState title="This account has no collector profile." />}
       {state.kind === "error" && <ErrorState message="Could not load your profile." retryHref="/profile/account" />}
       {state.kind === "ready" && session && (
-        <dl className="card details">
-          <dt>Name</dt>
-          <dd>{state.profile.displayName}</dd>
-          <dt>Email</dt>
-          <dd>{session.me.email}</dd>
-          <dt>Account status</dt>
-          <dd>{label(state.profile.accountStatus)}</dd>
-          <dt>Eligibility</dt>
-          <dd>{label(state.profile.eligibilityStatus)}</dd>
-          <dt>Identity check</dt>
-          <dd>{label(state.profile.kycStatus)}</dd>
-          <dt>Onboarding</dt>
-          <dd>{label(state.profile.onboardingStatus)}</dd>
-          <dt>Member since</dt>
-          <dd>{new Date(state.profile.createdAt).toLocaleDateString()}</dd>
-        </dl>
-      )}
-      {state.kind === "ready" && session && (
-        <DetailsForm
-          profile={state.profile}
-          accessToken={session.accessToken}
-          onSaved={(profile) => setState({ kind: "ready", profile })}
-        />
+        <>
+          <p>{standing(state.profile)}</p>
+          <DetailsForm
+            profile={state.profile}
+            accessToken={session.accessToken}
+            onSaved={(profile) => setState({ kind: "ready", profile })}
+          />
+          <dl className="card details">
+            <dt>Name</dt>
+            <dd>{state.profile.displayName}</dd>
+            <dt>Email</dt>
+            <dd>{session.me.email}</dd>
+            <dt>Member since</dt>
+            <dd>{new Date(state.profile.createdAt).toLocaleDateString()}</dd>
+          </dl>
+        </>
       )}
     </AppShell>
   );

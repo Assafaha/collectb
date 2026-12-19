@@ -1,5 +1,6 @@
 "use client";
 
+import { AppShell } from "@/components/AppShell";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, registerCollector } from "@/lib/api";
@@ -43,18 +44,18 @@ export default function Register() {
 
   if (created) {
     return (
-      <main className="container page">
+      <AppShell>
         <h1>Account created</h1>
         <p className="muted">Sign in with your email and password to continue.</p>
         <button className="button button--primary" type="button" onClick={signIn}>
           Sign in
         </button>
-      </main>
+      </AppShell>
     );
   }
 
   return (
-    <main className="container page">
+    <AppShell>
       <h1>Create your account</h1>
       <form className="card form" method="post" onSubmit={submit}>
         <label>
@@ -77,6 +78,6 @@ export default function Register() {
       <p className="muted">
         Already have an account? <a href="/sign-in">Sign in</a>
       </p>
-    </main>
+    </AppShell>
   );
 }

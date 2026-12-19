@@ -9,7 +9,7 @@ import { CollectibleCard, CollectibleGrid } from "@/components/CollectibleCard";
 import { ItemDetail } from "@/components/ItemDetail";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError, artworkUrl, getMyVault, type VaultItem } from "@/lib/api";
-import { useSession } from "@/lib/useSession";
+import { leaveIfSignedOut, useSession } from "@/lib/useSession";
 import { itemState, rarities } from "@/lib/vault";
 import styles from "./page.module.css";
 
@@ -33,6 +33,8 @@ export default function MyCollection() {
   );
 }
 
+const POLL_MS = 5000;
+
 function Collection() {
   const session = useSession();
   const router = useRouter();
@@ -43,18 +45,29 @@ function Collection() {
   const openedHere = useRef(false);
   const lastSelected = useRef<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!session) return;
     getMyVault(session.accessToken).then(
       (items) => setState({ kind: "ready", items }),
       (error) => {
+        leaveIfSignedOut(error, router);
         // 403: no collector permission; 404: the permission but no profile row. Both mean "not a collector".
         const none = error instanceof ApiError && (error.status === 403 || error.status === 404);
         // a failed refresh after a token renewal keeps what is already on screen
         setState((current) => (current.kind === "ready" ? current : { kind: none ? "none" : "error" }));
       },
     );
-  }, [session]);
+  }, [session, router]);
+
+  useEffect(load, [load]);
+
+  // an item being confirmed changes on the server, so ask again until none is
+  const waiting = state.kind === "ready" && state.items.some((item) => ["Confirming", "Transfer pending"].includes(itemState(item).badge ?? ""));
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(load, POLL_MS);
+    return () => clearInterval(timer);
+  }, [waiting, load]);
 
   // back on the gallery, focus returns to the card that was open
   useEffect(() => {
@@ -78,7 +91,15 @@ function Collection() {
   if (items.length === 0) {
     return (
       <EmptyState title="No collectibles yet">
-        <p className="muted">Your collection will appear here.</p>
+        <p className="muted">Cards appear here once you open a pack.</p>
+        <p>
+          <Link className="button button--primary" href="/packs">
+            Browse packs on sale
+          </Link>
+        </p>
+        <p>
+          Already bought one? <Link href="/profile/packs">Open it in My packs</Link>
+        </p>
       </EmptyState>
     );
   }

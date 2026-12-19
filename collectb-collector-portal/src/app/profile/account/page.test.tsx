@@ -44,8 +44,15 @@ describe("Profile", () => {
     });
     render(<Profile />);
 
-    expect(await screen.findByText("Under review")).toBeInTheDocument();
+    expect(await screen.findByText("Your account is under review. Buying may not be possible until it is done.")).toBeInTheDocument();
     expect(screen.getByText("ada@example.com")).toBeInTheDocument();
+  });
+
+  it("says what is missing before a pack can be bought", async () => {
+    vi.mocked(getMyCollectorProfile).mockResolvedValue(profile);
+    render(<Profile />);
+
+    expect(await screen.findByText("Add your birth date and country to buy packs.")).toBeInTheDocument();
   });
 
   it("saves the birth date and place, then locks the birth date", async () => {
