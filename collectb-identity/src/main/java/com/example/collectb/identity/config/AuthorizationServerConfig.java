@@ -79,9 +79,20 @@ public class AuthorizationServerConfig {
 	@Value("${collectb.oauth2.issuer-uri}")
 	private String issuerUri;
 
+	@Value("${collectb.security.step-up-window:PT10M}")
+	private java.time.Duration stepUpWindow;
+
+	@jakarta.annotation.PostConstruct
+	void checkStepUpWindow() {
+		if (stepUpWindow.isZero() || stepUpWindow.isNegative() || stepUpWindow.compareTo(java.time.Duration.ofMinutes(15)) > 0) {
+			throw new IllegalStateException("collectb.security.step-up-window must be above zero and at most 15 minutes");
+		}
+	}
+
 	@Bean
 	@Order(1)
-	public SecurityFilterChain authorizationServerSecurityFilterChain(HttpSecurity http) throws Exception {
+	public SecurityFilterChain authorizationServerSecurityFilterChain(HttpSecurity http,
+			PlatformUserDetailsService users) throws Exception {
 		http.oauth2AuthorizationServer(authorizationServer -> authorizationServer.oidc(Customizer.withDefaults()));
 
 		OAuth2AuthorizationServerConfigurer authorizationServerConfigurer = http
@@ -99,6 +110,12 @@ public class AuthorizationServerConfig {
 		HttpSessionRequestCache requestCache = new HttpSessionRequestCache();
 		requestCache.setRequestMatcher(request -> !"none".equals(request.getParameter("prompt")));
 		http.requestCache(cache -> cache.requestCache(requestCache));
+		// a collector's session does not carry into the brand portal (SEC-01)
+		http.addFilterBefore(new BrandPortalAccessFilter(users, requestCache),
+				org.springframework.security.web.access.intercept.AuthorizationFilter.class);
+		// a request that asks for a second factor (acr_values=mfa) is sent to /mfa first (D-09, M-02)
+		http.addFilterBefore(new StepUpAuthorizationFilter(requestCache, stepUpWindow),
+				org.springframework.security.web.access.intercept.AuthorizationFilter.class);
 
 		// Redirects any unauthenticated hit on these OAuth2 endpoints (in practice, only ever
 		// /oauth2/authorize - /oauth2/token authenticates via OAuth2ClientAuthenticationFilter's

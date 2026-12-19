@@ -42,7 +42,7 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-32: a sealed pack shows nothing of its contents, and only its holder can open it, once. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false", "collectb.pack-transfer.enabled=false" })
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
 class PackOpenIT {
@@ -51,6 +51,8 @@ class PackOpenIT {
 	private static final String VAULT = "/api/v1/collectors/me/adcs";
 	private static final int CARDS = 3;
 
+	@Autowired
+	private com.example.collectb.collector.service.CollectorEligibilityPolicy eligibility;
 	@Autowired
 	private MockMvc mockMvc;
 	@Autowired
@@ -279,7 +281,7 @@ class PackOpenIT {
 	}
 
 	private com.example.collectb.packmint.PackMintOrchestrator orchestrator() {
-		return new com.example.collectb.packmint.PackMintOrchestrator(mints, custody, blockchain, java.time.Duration.ofHours(1));
+		return new com.example.collectb.packmint.PackMintOrchestrator(mints, custody, blockchain, eligibility, java.time.Duration.ofHours(1));
 	}
 
 	private com.example.collectb.blockchain.provider.SandboxChainProvider sandbox() {

@@ -63,7 +63,7 @@ Frontend (run inside `collectb-admin-portal/`):
 
 ```bash
 npm install
-npm start          # ng serve on http://127.0.0.1:3000 (port fixed in angular.json; must match the OAuth redirect URIs in Oauth2ClientSeeder), proxies /api /oauth2 /login /logout /.well-known to :8080 (proxy.conf.json)
+npm start          # ng serve on http://127.0.0.1:3000 (port fixed in angular.json; must match the OAuth redirect URIs in Oauth2ClientSeeder), proxies /api /oauth2 /login /mfa /logout /.well-known to :8080 (proxy.conf.json)
 npx ng test --watch=false
 npm run build      # production build — run it to verify frontend changes
 npm run e2e        # Playwright browser tests against the running stack (scripts/dev.ps1); see e2e/README.md; needs E2E_PASSWORD in the gitignored e2e/.env.local
@@ -104,8 +104,9 @@ npm run build      # production build — run it to verify frontend changes
 1. Non-trivial feature → plan first (plan mode), consulting the **architect** subagent for design/boundaries.
 2. Implement in the main session.
 3. Run the **test-runner** subagent for the relevant suites.
-4. Review the diff with the **code-reviewer** subagent (or `/code-review`), and the **security** subagent for anything touching auth, scope, roles, Catalog approval, or issuance.
+4. Review the diff with the **code-reviewer** subagent (or `/code-review`), and the **security** subagent for anything touching auth, scope, roles, Catalog approval, or issuance. After a change to a screen in either portal, also run the **ux** subagent; its suggestions are advice: apply the small ones that belong to the task and offer the rest.
 5. Append an entry to the bottom of `description.md`: `## YYYY-MM-DD - <short title>` followed by 2–4 concise bullets (what changed and why, decisions made, how it was verified). Update `docs/design/mvp-architecture-validation.md` when design/boundaries change.
+   - **Main design doc, same commit, without being asked.** When a change decides or alters something `docs/design/platform-design-and-tech-stack.md` describes (scope, a product decision, a domain object or lifecycle state, a core flow, a role or security rule, a module, the technology stack, or something it lists as not built that now is), put each piece in the section where a reader would look for it (rewrite the passage that is now wrong; add rows to the existing tables, lists and flows; a new subsection only when no existing one fits, never a catch-all at the end of a section or the document), add or update the row in its §1.5 and move its "Last brought up to date" date. A bug fix, refactoring or UI detail that changes none of these needs no edit. The Word copy is not maintained.
 6. **Keep the Taskbridge board in step with the work** (`taskbridge` MCP; see the `kanban` skill). For every task you perform, in the same session, not afterwards:
    - Starting: move the task to `in_progress` with `tasks_update` (tasks are pre-assigned, so do not use `tasks_claim`; pass `expect` on the current status). A task still in `backlog` goes to `todo` first.
    - Done and pushed or committed: set `status` to `review`, record `branch_name`, and tick each acceptance criterion you actually verified (`verified`, `verified_by`, `evidence`).

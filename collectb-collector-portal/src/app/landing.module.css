@@ -1,16 +1,3 @@
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-6) 0;
-}
-
-.logo {
-  font-weight: 800;
-  font-size: var(--text-lg);
-  letter-spacing: 0.02em;
-}
-
 .hero {
   padding: var(--space-12) 0 var(--space-8);
 }

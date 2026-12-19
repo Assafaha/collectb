@@ -15,14 +15,18 @@ The whole stack starts with `powershell -File scripts/dev.ps1` (collector portal
 
 ## Pages
 
-`/` landing, `/register` public sign-up, `/home` and `/profile` (signed in; the profile is read only).
+Every page shares one menu: Packs on sale, Collections, Profile (Sign in for a visitor).
+
+- Public: `/` landing, `/register` sign-up, `/packs` the shop, `/collections` and `/collections/{id}`.
+- Signed in: `/checkout`, and everything that is the collector's own under Profile: `/profile` (My collection),
+  `/profile/packs` (My packs), `/profile/account` (details for the age and place checks).
 
 ## Sign-in
 
 Authorization Code + PKCE against the shared authorization server, as a public client with no
 secret. Every auth endpoint is a path on this app's own origin, proxied to the API by the
-rewrites in `next.config.ts` (`/api`, `/oauth2`, `/login`, `/logout`, `/.well-known`), so no CORS
-setup is needed. Because of that proxy this app must not define routes named `/login` or `/logout`;
+rewrites in `next.config.ts` (`/api`, `/oauth2`, `/login`, `/mfa`, `/logout`, `/.well-known`), so no CORS
+setup is needed. Because of that proxy this app must not define routes named `/login`, `/mfa` or `/logout`;
 it uses `/sign-in`.
 
 OAuth client `collectb-collector` (seeded by `Oauth2ClientSeeder`):
@@ -34,7 +38,7 @@ OAuth client `collectb-collector` (seeded by `Oauth2ClientSeeder`):
 | Scopes | `openid collectb.read collectb.write` |
 
 A new environment needs its own URIs added in the seeder. After sign-in, `/api/v1/me` roles decide
-the portal: brand-only users go to the brand portal (`NEXT_PUBLIC_BRAND_PORTAL_URL`), users with
+the portal: brand-only users are told so on `/brand-account`, with a link to the brand portal (`NEXT_PUBLIC_BRAND_PORTAL_URL`), users with
 both kinds of role choose once and the choice is remembered.
 
 Environment (all optional in development): `NEXT_PUBLIC_ISSUER` (default `http://localhost:8080`),

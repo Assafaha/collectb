@@ -55,12 +55,14 @@ public class PackTransferService {
 	}
 
 	/**
-	 * Locks the pack row, which opening takes too, and checks that the sender holds it sealed with every card free to
-	 * move. Ask this before looking at the recipient, so that a pack that cannot move says nothing about them.
+	 * Locks the pack row, which opening takes too, and checks that the sender holds it sealed with every card issued and
+	 * free to move. Ask this before looking at the recipient, so that a pack that cannot move says nothing about them.
 	 *
 	 * @return the pack's ADCs
 	 * @throws PackNotFoundException        the sender does not hold the sealed pack
 	 * @throws PackNotTransferableException a card is frozen, revoked, cancelled or already being moved
+	 * @throws PackNotMintedYetException    a card is not issued yet (PK-34f)
+	 * @throws PackStillMovingException      the pack's last transfer is not confirmed on the chain (PK-34g)
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public List<UUID> requireTransferable(UUID packId, UUID fromCollectorId) {
@@ -71,7 +73,8 @@ public class PackTransferService {
 		}
 		List<?> found = em.createNativeQuery("""
 				SELECT a.adc_id, o.collector_id,
-					(a.asset_status = 'ACTIVE' AND a.issuance_status <> 'CANCELLED' AND o.status = 'ACTIVE')
+					(a.asset_status = 'ACTIVE' AND a.issuance_status <> 'CANCELLED' AND o.status = 'ACTIVE'),
+					a.issuance_status = 'ISSUED'
 				FROM pack_adc pa
 				JOIN adc a ON a.adc_id = pa.adc_id
 				LEFT JOIN ownership_record o ON o.adc_id = pa.adc_id AND o.valid_to IS NULL
@@ -83,6 +86,14 @@ public class PackTransferService {
 		}
 		if (!cards.stream().allMatch(card -> Boolean.TRUE.equals(card[2]))) {
 			throw new PackNotTransferableException();
+		}
+		if (!cards.stream().allMatch(card -> Boolean.TRUE.equals(card[3]))) {
+			throw new PackNotMintedYetException();
+		}
+		// not waiting for the chain would let a holder be skipped or blocked (PK-34g)
+		if (!em.createNativeQuery("SELECT 1 FROM pack_transfer WHERE pack_id = :p AND chain_status <> 'CONFIRMED'")
+				.setParameter("p", packId).setMaxResults(1).getResultList().isEmpty()) {
+			throw new PackStillMovingException();
 		}
 		return cards.stream().map(card -> (UUID) card[0]).toList();
 	}

@@ -5,7 +5,7 @@ import Register from "./page";
 
 const { push, logout } = vi.hoisted(() => ({ push: vi.fn(), logout: vi.fn(async () => {}) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("@/lib/auth", () => ({ logout }));
+vi.mock("@/lib/auth", () => ({ logout, getCurrentUser: async () => null }));
 
 function fillAndSubmit() {
   fireEvent.change(screen.getByLabelText(/name/i), { target: { value: " Ada " } });

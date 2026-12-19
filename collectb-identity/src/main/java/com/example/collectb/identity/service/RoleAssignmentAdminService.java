@@ -54,6 +54,7 @@ public class RoleAssignmentAdminService {
 
 	private static final SecureRandom TEMP_PASSWORD_RANDOM = new SecureRandom();
 	private static final String COLLECTOR_ROLE = "COLLECTOR";
+	private static final String ISSUER_ROLE = "BRAND_ISSUER";
 
 	private final PlatformUserRepository platformUserRepository;
 	private final RoleRepository roleRepository;
@@ -118,7 +119,7 @@ public class RoleAssignmentAdminService {
 	 * {@code PENDING_VERIFICATION}) so it can log in with that password immediately. The new
 	 * user starts with no role assignments - grant one afterwards via {@link #assignRoleToUser}.
 	 */
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public CreatedUserResult createUser(String email, String displayName, String actorTypeName) {
 		String normalizedEmail = normalizeEmail(email);
@@ -148,7 +149,7 @@ public class RoleAssignmentAdminService {
 	/** Edits an existing user's own identity fields (display name, actor type, account status) -
 	 *  for the admin dashboard's "Edit user" dialog. Does not touch role assignments; use
 	 *  {@link #assignRoleToUser}/{@link #revokeUserAssignment} for those. */
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public PlatformUser updateUser(UUID userId, String displayName, String actorTypeName, String accountStatusName) {
 		PlatformUser user = platformUserRepository.findById(userId)
@@ -402,7 +403,7 @@ public class RoleAssignmentAdminService {
 				.toList();
 	}
 
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public RoleAssignment assignRole(String userEmail, String roleName, String scopeType, UUID scopeId,
 			Authentication authentication) {
@@ -421,7 +422,7 @@ public class RoleAssignmentAdminService {
 	 * {@code scopeType}, and that a BRAND scope always carries a {@code scopeId} while every
 	 * other scope type never does.
 	 */
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public RoleAssignment assignRoleToUser(UUID userId, String roleName, String scopeType, UUID scopeId,
 			Authentication authentication) {
@@ -436,8 +437,8 @@ public class RoleAssignmentAdminService {
 	 * BRAND_EDITOR}/{@code BRAND_ADMIN}) so a brand admin can never use this path to grant
 	 * themselves or anyone else a platform-wide role.
 	 */
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') "
-			+ "or @brandScopeAuthorizationService.hasBrandRole(authentication, #brandId, 'BRAND_ADMIN')")
+	@PreAuthorize("(hasAuthority('PLATFORM_IDENTITY:MANAGE') "
+			+ "or @brandScopeAuthorizationService.hasBrandRole(authentication, #brandId, 'BRAND_ADMIN')) and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public RoleAssignment assignBrandRole(UUID brandId, String userEmail, String roleName,
 			Authentication authentication) {
@@ -478,6 +479,10 @@ public class RoleAssignmentAdminService {
 		}
 
 		UUID assignedBy = resolveActingUserId(authentication);
+		// D-06: every grant path ends here, so nobody can make themselves an issuer
+		if (ISSUER_ROLE.equals(role.getRoleName()) && user.getUserId().equals(assignedBy)) {
+			throw new AccessDeniedException("Nobody may grant " + ISSUER_ROLE + " to themselves");
+		}
 		RoleAssignment assignment = new RoleAssignment(user.getUserId(), role.getRoleId(), scopeType, scopeId,
 				ACTIVE_STATUS, assignedBy);
 		RoleAssignment saved = roleAssignmentRepository.save(assignment);
@@ -492,7 +497,7 @@ public class RoleAssignmentAdminService {
 		return saved;
 	}
 
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public void revokeAssignment(UUID roleAssignmentId) {
 		doRevoke(roleAssignmentId);
@@ -507,7 +512,7 @@ public class RoleAssignmentAdminService {
 	 * the admin dashboard. Revoking another platform admin's access is still allowed (by design,
 	 * for offboarding), just never your own.
 	 */
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE')")
+	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public void revokeUserAssignment(UUID userId, UUID roleAssignmentId, Authentication authentication) {
 		if (userId.equals(resolveActingUserId(authentication))) {
@@ -529,8 +534,8 @@ public class RoleAssignmentAdminService {
 	 * revoking, so a brand admin cannot revoke an assignment in a different brand simply by
 	 * guessing/enumerating {@code roleAssignmentId} values.
 	 */
-	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') "
-			+ "or @brandScopeAuthorizationService.hasBrandRole(authentication, #brandId, 'BRAND_ADMIN')")
+	@PreAuthorize("(hasAuthority('PLATFORM_IDENTITY:MANAGE') "
+			+ "or @brandScopeAuthorizationService.hasBrandRole(authentication, #brandId, 'BRAND_ADMIN')) and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public void revokeBrandAssignment(UUID brandId, UUID roleAssignmentId) {
 		RoleAssignment assignment = roleAssignmentRepository.findById(roleAssignmentId)

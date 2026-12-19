@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,7 +51,7 @@ import com.example.collectb.pack.PackRecordForger;
 
 /** PK-33: a sealed pack moves to another collector with all its cards, once, and stays sealed. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false", "collectb.pack-transfer.enabled=false" })
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
 class PackTransferIT {
@@ -140,6 +141,7 @@ class PackTransferIT {
 
 	@Test
 	void everyCardMovesAndThePackStaysSealedForItsNewHolder() throws Exception {
+		confirmMint();
 		String body = transfer(alice, bob, "key-1").andExpect(status().isOk())
 				.andExpect(jsonPath("$.recipientCollectorId").value(bob.collectorId().toString()))
 				.andReturn().getResponse().getContentAsString();
@@ -162,9 +164,9 @@ class PackTransferIT {
 
 	@Test
 	void theNewHolderOpensItAndARepeatStillAnswers() throws Exception {
+		confirmMint();
 		String first = transfer(alice, bob, "key-1").andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
-		confirmMint();
 
 		open(alice).andExpect(status().isNotFound());
 		open(bob).andExpect(status().isOk()).andExpect(jsonPath("$.cards.length()").value(CARDS));
@@ -181,6 +183,7 @@ class PackTransferIT {
 
 	@Test
 	void theSameKeyForSomethingElseIsRefused() throws Exception {
+		confirmMint();
 		transfer(alice, bob, "key-1").andExpect(status().isOk());
 
 		transfer(alice, carol, "key-1").andExpect(status().isConflict());
@@ -195,7 +198,10 @@ class PackTransferIT {
 
 	@Test
 	void aPackMovesOnAndItsTransfersKeepTheirOrder() throws Exception {
+		confirmMint();
 		transfer(alice, bob, "key-1").andExpect(status().isOk());
+		transfer(bob, carol, "key-1").andExpect(status().isConflict());
+		jdbc.update("UPDATE pack_transfer SET chain_status = 'CONFIRMED' WHERE pack_id = ?", order.packId());
 		transfer(bob, carol, "key-1").andExpect(status().isOk());
 
 		assertThat(holderCounts(carol)).isEqualTo(CARDS);
@@ -205,6 +211,7 @@ class PackTransferIT {
 
 	@Test
 	void anIneligibleOrUnknownRecipientGetsTheSameAnswer() throws Exception {
+		confirmMint();
 		jdbc.update("UPDATE collector SET account_status = 'SUSPENDED' WHERE collector_id = ?", bob.collectorId());
 
 		String suspended = transfer(alice, bob, "key-1").andExpect(status().isUnprocessableContent())
@@ -254,6 +261,37 @@ class PackTransferIT {
 	}
 
 	@Test
+	void aPackStillBeingMintedCannotBeTransferred() throws Exception {
+		transfer(alice, bob, "key-1").andExpect(status().isConflict())
+				.andExpect(content().string("This pack is still being confirmed. You can transfer it once that is done."));
+		// and says nothing about whether the recipient exists
+		transfer(alice, new Collector(null, UUID.randomUUID()), "key-2").andExpect(status().isConflict());
+
+		assertThat(holderCounts(alice)).isEqualTo(CARDS);
+		assertThat(transfers()).isZero();
+		assertThat(events()).isZero();
+
+		// the refusal does not use up the key
+		confirmMint();
+		transfer(alice, bob, "key-1").andExpect(status().isOk());
+		assertThat(holderCounts(bob)).isEqualTo(CARDS);
+	}
+
+	@Test
+	void oneCardStillBeingMintedKeepsEveryCardWhereItIs() throws Exception {
+		jdbc.update("""
+				UPDATE adc SET mint_status = 'CONFIRMED', issuance_status = 'ISSUED', issued_at = now()
+				WHERE adc_id IN (SELECT adc_id FROM pack_adc WHERE pack_id = ? AND position <> 2)
+				""", order.packId());
+
+		transfer(alice, bob, "key-1").andExpect(status().isConflict())
+				.andExpect(content().string("This pack is still being confirmed. You can transfer it once that is done."));
+
+		assertThat(holderCounts(alice)).isEqualTo(CARDS);
+		assertThat(transfers()).isZero();
+	}
+
+	@Test
 	void anOpenedPackCannotBeTransferred() throws Exception {
 		confirmMint();
 		open(alice).andExpect(status().isOk());
@@ -270,6 +308,7 @@ class PackTransferIT {
 
 	@Test
 	void aPackWhoseMoneyWentBackCannotBeTransferred() throws Exception {
+		confirmMint();
 		UUID attemptId = jdbc.queryForObject("""
 				SELECT a.attempt_id FROM payment_attempt a JOIN purchase_order o ON o.transaction_id = a.transaction_id
 				WHERE o.order_id = ?
@@ -296,6 +335,7 @@ class PackTransferIT {
 
 	@Test
 	void aTransferRecordIsWrittenOnce() throws Exception {
+		confirmMint();
 		transfer(alice, bob, "key-1").andExpect(status().isOk());
 
 		assertThatThrownBy(() -> jdbc.update("UPDATE pack_transfer SET to_collector_id = ? WHERE pack_id = ?",
@@ -309,6 +349,7 @@ class PackTransferIT {
 
 	@Test
 	void repeatsSentTogetherMoveItOnce() throws Exception {
+		confirmMint();
 		List<Integer> results = together(() -> transfer(alice, bob, "key-1"), () -> transfer(alice, bob, "key-1"),
 				() -> transfer(alice, bob, "key-1"), () -> transfer(alice, bob, "key-1"));
 
@@ -319,6 +360,7 @@ class PackTransferIT {
 
 	@Test
 	void twoRecipientsAtOnceGetItOnlyOnce() throws Exception {
+		confirmMint();
 		List<Integer> results = together(() -> transfer(alice, bob, "key-1"), () -> transfer(alice, carol, "key-2"));
 
 		assertThat(results).containsExactlyInAnyOrder(200, 404);

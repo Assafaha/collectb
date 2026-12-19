@@ -1,5 +1,6 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { AuthService } from '../../core/auth.service';
 
 /**
  * Landing point for the OAuth2 redirect_uri (http://127.0.0.1:3000/callback). By the time the
@@ -26,8 +27,9 @@ import { Router } from '@angular/router';
 })
 export class Callback implements OnInit {
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
 
   ngOnInit(): void {
-    this.router.navigateByUrl('/my-brands', { replaceUrl: true });
+    this.router.navigateByUrl(this.auth.takeReturnUrl() ?? '/my-brands', { replaceUrl: true });
   }
 }

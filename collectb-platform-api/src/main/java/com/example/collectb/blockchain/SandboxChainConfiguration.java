@@ -56,8 +56,9 @@ class SandboxChainConfiguration {
 
 	@Bean
 	BlockchainReconciler blockchainReconciler(ChainProvider provider, DataSource dataSource,
-			PlatformTransactionManager txManager, BlockchainService service) {
+			PlatformTransactionManager txManager, BlockchainService service,
+			org.springframework.beans.factory.ObjectProvider<com.example.collectb.blockchain.service.MintResendPolicy> resendPolicy) {
 		return new BlockchainReconciler(JdbcClient.create(dataSource), new TransactionTemplate(txManager), provider,
-				service);
+				service, resendPolicy.getIfAvailable(() -> adcIds -> true));
 	}
 }

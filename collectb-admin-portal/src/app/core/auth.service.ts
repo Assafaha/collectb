@@ -32,6 +32,8 @@ const authConfig: AuthConfig = {
   timeoutFactor: 0.75,
 };
 
+const RETURN_URL_KEY = 'collectb.afterStepUp';
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
@@ -70,6 +72,19 @@ export class AuthService {
   /** Starts the Authorization Code + PKCE flow via a full-page redirect to {@code /oauth2/authorize}. */
   login(): void {
     this.oauthService.initCodeFlow();
+  }
+
+  /** Asks the sign-in page for a second factor (acr_values=mfa) and brings the user back to the page they are on. */
+  stepUp(): void {
+    sessionStorage.setItem(RETURN_URL_KEY, window.location.pathname + window.location.search);
+    this.oauthService.initCodeFlow('', { acr_values: 'mfa' });
+  }
+
+  /** The page to go back to after a step-up, once, and only if it is a path of this app. */
+  takeReturnUrl(): string | null {
+    const url = sessionStorage.getItem(RETURN_URL_KEY);
+    sessionStorage.removeItem(RETURN_URL_KEY);
+    return url && url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/callback') ? url : null;
   }
 
   /** Clears the SPA's local access token AND ends the backend's browser session (via

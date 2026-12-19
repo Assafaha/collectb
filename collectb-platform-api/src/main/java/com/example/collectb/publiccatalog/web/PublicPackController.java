@@ -36,7 +36,8 @@ public class PublicPackController {
 	private static final int FIRST_WAIT_SECONDS = 5;
 	private static final Logger log = LoggerFactory.getLogger(PublicPackController.class);
 
-	public record PublicPack(UUID packId, String name, UUID brandId, String brandName, String collectionName,
+	public record PublicPack(UUID packId, String name, UUID brandId, String brandName, UUID collectionId,
+			String collectionName,
 			long priceMinor, String currency, int cardCount, Instant saleEndsAt,
 			List<PackOfferabilityService.OfferedSlot> slots) {
 	}
@@ -113,7 +114,8 @@ public class PublicPackController {
 		ActiveBrand brand = brands.find(offer.brandId()).orElse(null);
 		PublishedCollection set = catalog.collection(offer.collectionId()).orElse(null);
 		return brand == null || set == null ? Stream.empty()
-				: Stream.of(new PublicPack(offer.packId(), offer.name(), offer.brandId(), brand.name(), set.name(),
+				: Stream.of(new PublicPack(offer.packId(), offer.name(), offer.brandId(), brand.name(), offer.collectionId(),
+						set.name(),
 						offer.priceMinor(), offer.currency(), offer.cardCount(), offer.saleEndsAt(), offer.slots()));
 	}
 }

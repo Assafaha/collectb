@@ -58,7 +58,7 @@ public class BlockchainReconciler {
 
 	private record EventRow(UUID eventId, String state, int confirmations, long block, String disposition,
 			UUID tokenId, int delivery, String type, String tx, int logIndex, String chain, String contract,
-			String tokenNumber, String to) {
+			String tokenNumber, String to, String from) {
 	}
 
 	private final JdbcClient jdbc;
@@ -66,8 +66,16 @@ public class BlockchainReconciler {
 	private final ChainProvider provider;
 	private final BlockchainService service;
 
+	private final MintResendPolicy resendPolicy;
+
 	public BlockchainReconciler(JdbcClient jdbc, TransactionOperations tx, ChainProvider provider,
 			BlockchainService service) {
+		this(jdbc, tx, provider, service, adcIds -> true);
+	}
+
+	public BlockchainReconciler(JdbcClient jdbc, TransactionOperations tx, ChainProvider provider,
+			BlockchainService service, MintResendPolicy resendPolicy) {
+		this.resendPolicy = Objects.requireNonNull(resendPolicy, "resendPolicy");
 		this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
 		this.tx = Objects.requireNonNull(tx, "tx");
 		this.provider = Objects.requireNonNull(provider, "provider");
@@ -168,7 +176,24 @@ public class BlockchainReconciler {
 			items.add(new MintItem(row.adcId(), new WalletAddress(row.mintWallet()), new ProofHash(hashes.get(0)),
 					new ProofHash(hashes.get(1))));
 		}
-		List<MintView> answer = provider.submitMints(items, key);
+		if (!resendPolicy.mayResend(rows.stream().map(TokenRow::adcId).toList())) {
+			return;
+		}
+		if (!service.claimSend(key)) {
+			return;
+		}
+		List<MintView> answer;
+		try {
+			answer = provider.submitMints(items, key);
+		}
+		catch (BlockchainUnavailableException | IdempotencyConflictException e) {
+			throw e;
+		}
+		catch (BlockchainException e) {
+			// a re-send is never the proof that a mint did not happen (see BlockchainService): only report it
+			log.error("mint_resend_refused request_key={}: the chain refused a re-send by reconciliation", key);
+			throw e;
+		}
 		if (answer.size() != rows.size()) {
 			throw new BlockchainException("The chain answered with another number of mints");
 		}
@@ -271,14 +296,14 @@ public class BlockchainReconciler {
 
 	private static final String EVENT_SELECT = """
 			SELECT event_id, event_state, confirmations, block_number, disposition, token_id, delivery_count,
-			       event_type, tx_hash, log_index, chain, contract_address, token_number, to_address
+			       event_type, tx_hash, log_index, chain, contract_address, token_number, to_address, from_address
 			FROM blockchain_event
 			""";
 
 	private EventRow eventRow(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
 		return new EventRow(rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getLong(4), rs.getString(5),
 				rs.getObject(6, UUID.class), rs.getInt(7), rs.getString(8), rs.getString(9), rs.getInt(10),
-				rs.getString(11), rs.getString(12), rs.getString(13), rs.getString(14));
+				rs.getString(11), rs.getString(12), rs.getString(13), rs.getString(14), rs.getString(15));
 	}
 
 	private EventRow eventById(UUID id) {
@@ -335,7 +360,14 @@ public class BlockchainReconciler {
 		}
 		Object[] t = found.get();
 		UUID tokenId = (UUID) t[0];
-		String mismatch = mismatch(event, (String) t[1], (String) t[2], (String) t[3], (Long) t[4], (Integer) t[5]);
+		String mismatch = event.type().equals("TRANSFER") ? transferMismatch(event, tokenId)
+				: mismatch(event, (String) t[1], (String) t[2], (String) t[3], (Long) t[4], (Integer) t[5]);
+		if (UNDECIDED.equals(mismatch)) {
+			// stays NEW and goes to the back of rematch's queue, so waiting events cannot fill its batch
+			jdbc.sql("UPDATE blockchain_event SET last_seen_at = clock_timestamp() WHERE event_id = :id")
+					.param("id", event.eventId()).update();
+			return;
+		}
 		if (mismatch == null) {
 			if (!event.disposition().equals("MISMATCH")) {
 				setDisposition(event, "MATCHED", tokenId);
@@ -347,6 +379,40 @@ public class BlockchainReconciler {
 		if (flagInTransaction(tokenId, mismatch)) {
 			c[4]++;
 		}
+	}
+
+	/** A transfer event that cannot be judged yet. */
+	private static final String UNDECIDED = "";
+
+	/**
+	 * A transfer event is the platform's when a request for exactly this move of this token was seen in the event's
+	 * transaction (PK-34b), in its current one or in one a reorg replaced. The same wallets alone prove nothing: an
+	 * event in an unknown transaction waits while such a request is open, or while the event itself may still be
+	 * reverted, and is unexpected once neither is so.
+	 */
+	private String transferMismatch(EventRow e, UUID tokenId) {
+		record Candidate(String state, boolean seen, boolean current) {
+		}
+		var candidates = jdbc.sql("""
+				SELECT r.transfer_state, EXISTS (SELECT 1 FROM blockchain_transfer_hash h
+				           WHERE h.request_key = r.request_key AND h.tx_hash = :tx),
+				       coalesce(r.tx_hash = :tx, false)
+				FROM blockchain_transfer_item i JOIN blockchain_transfer r USING (request_key)
+				WHERE i.token_id = :token AND r.from_address = :from AND r.to_address = :to
+				""").param("token", tokenId).param("from", e.from()).param("to", e.to()).param("tx", e.tx())
+				.query((rs, n) -> new Candidate(rs.getString(1), rs.getBoolean(2), rs.getBoolean(3))).list();
+		if (candidates.isEmpty()) {
+			return "UNEXPECTED_TRANSFER";
+		}
+		boolean reverted = e.state().equals("REVERTED") || e.disposition().equals("MISMATCH");
+		if (candidates.stream().anyMatch(r -> r.current() && r.state().equals("CONFIRMED"))) {
+			return reverted ? "CONFIRMED_TRANSFER_REVERTED" : null;
+		}
+		if (reverted || candidates.stream().anyMatch(Candidate::seen)) {
+			return null;
+		}
+		boolean open = candidates.stream().anyMatch(r -> !r.state().equals("CONFIRMED") && !r.state().equals("FAILED"));
+		return open || !e.state().equals("CONFIRMED") ? UNDECIDED : "UNEXPECTED_TRANSFER";
 	}
 
 	/** The reason the event does not fit the record, or null. */
@@ -384,7 +450,7 @@ public class BlockchainReconciler {
 	private void rematch(int batch, int[] c) {
 		List<UUID> ids = jdbc.sql("SELECT e.event_id FROM blockchain_event e JOIN blockchain_token t ON t.chain = e.chain "
 				+ "AND t.contract_address = e.contract_address AND t.token_number = e.token_number "
-				+ "WHERE e.disposition = 'NEW' ORDER BY e.first_seen_at LIMIT :n").param("n", batch)
+				+ "WHERE e.disposition = 'NEW' ORDER BY e.last_seen_at LIMIT :n").param("n", batch)
 				.query(UUID.class).list();
 		for (UUID id : ids) {
 			try {

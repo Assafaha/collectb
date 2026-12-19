@@ -28,6 +28,7 @@ import com.example.collectb.blockchain.model.MintView;
 import com.example.collectb.blockchain.model.ObservedChainEvent;
 import com.example.collectb.blockchain.model.TokenRef;
 import com.example.collectb.blockchain.model.TransactionHash;
+import com.example.collectb.blockchain.model.TransferView;
 import com.example.collectb.blockchain.model.WalletAddress;
 import com.example.collectb.blockchain.service.BlockchainUnavailableException;
 import com.example.collectb.blockchain.service.IdempotencyConflictException;
@@ -68,6 +69,7 @@ public final class SandboxChainProvider implements ChainProvider {
 	private long head = 0;
 	private long nextToken;
 	private final Map<String, Submission> submissions = new LinkedHashMap<>();
+	private final Map<String, TransferSubmission> transfers = new LinkedHashMap<>();
 	private final List<ObservedChainEvent> log = new ArrayList<>();
 
 	public SandboxChainProvider(Clock clock, SandboxChainScenario scenario) {
@@ -112,6 +114,14 @@ public final class SandboxChainProvider implements ChainProvider {
 				submission.attempt++;
 			}
 		}
+		for (TransferSubmission transfer : transfers.values()) {
+			if (transfer.includedAt > 0 && transfer.includedAt > fork && !transfer.failsOnChain) {
+				transfer.droppedHash = transfer.hash();
+				transfer.droppedBlock = transfer.includedAt;
+				transfer.includedAt = 0;
+				transfer.attempt++;
+			}
+		}
 		settle();
 	}
 
@@ -120,6 +130,11 @@ public final class SandboxChainProvider implements ChainProvider {
 		for (Submission submission : submissions.values()) {
 			if (submission.stalled) {
 				submission.expired = true;
+			}
+		}
+		for (TransferSubmission transfer : transfers.values()) {
+			if (transfer.stalled) {
+				transfer.expired = true;
 			}
 		}
 	}
@@ -192,6 +207,110 @@ public final class SandboxChainProvider implements ChainProvider {
 		}
 	}
 
+	/**
+	 * Development shortcut: who owns the tokens is not checked, because a restart of the sandbox forgets what it minted.
+	 */
+	@Override
+	public TransferView submitTransfer(List<TokenRef> tokens, WalletAddress from, WalletAddress to, String requestKey) {
+		require(requestKey, "requestKey");
+		Objects.requireNonNull(from, "from");
+		Objects.requireNonNull(to, "to");
+		if (requestKey.length() > MAX_KEY) {
+			throw new IllegalArgumentException("requestKey is at most " + MAX_KEY + " characters");
+		}
+		if (tokens == null || tokens.isEmpty() || tokens.size() > MAX_ITEMS
+				|| new HashSet<>(tokens).size() != tokens.size()) {
+			throw new IllegalArgumentException("between 1 and " + MAX_ITEMS + " different tokens are required");
+		}
+		simulateProvider();
+		synchronized (this) {
+			advanceByClock();
+			String fingerprint = hash("transfer", from.value() + ">" + to.value() + ":" + tokens);
+			TransferSubmission existing = transfers.get(requestKey);
+			if (existing != null) {
+				if (!existing.fingerprint.equals(fingerprint)) {
+					throw new IdempotencyConflictException("The request key was already used with other content");
+				}
+				return view(existing);
+			}
+			boolean refused = scenario.rejecting();
+			TransferSubmission transfer = new TransferSubmission(requestKey, fingerprint, List.copyOf(tokens), from, to,
+					scenario.requiredConfirmations(), refused, !refused && scenario.takeChainFailure(),
+					!refused && scenario.takeStall());
+			transfers.put(requestKey, transfer);
+			if (scenario.takeAfterSubmitFailure()) {
+				throw new BlockchainUnavailableException("The chain did not answer");
+			}
+			return view(transfer);
+		}
+	}
+
+	@Override
+	public Optional<TransferView> findTransfer(String requestKey) {
+		require(requestKey, "requestKey");
+		simulateProvider();
+		synchronized (this) {
+			advanceByClock();
+			return Optional.ofNullable(transfers.get(requestKey)).map(this::view);
+		}
+	}
+
+	private void settleTransfers() {
+		for (TransferSubmission transfer : transfers.values()) {
+			if (transfer.refused || transfer.failsOnChain || transfer.stalled) {
+				continue;
+			}
+			ChainEventState now = null;
+			String hash = null;
+			long block = 0;
+			int confirmations = 0;
+			if (transfer.includedAt > 0) {
+				confirmations = (int) (head - transfer.includedAt + 1);
+				now = confirmations >= transfer.required ? ChainEventState.CONFIRMED : ChainEventState.CONFIRMING;
+				hash = transfer.hash();
+				block = transfer.includedAt;
+			}
+			else if (transfer.droppedHash != null && transfer.lastEmitted != null
+					&& transfer.lastEmitted != ChainEventState.REVERTED) {
+				now = ChainEventState.REVERTED;
+				hash = transfer.droppedHash;
+				block = transfer.droppedBlock;
+			}
+			if (now != null && (now != transfer.lastEmitted || !hash.equals(transfer.lastHash))) {
+				for (int i = 0; i < transfer.tokens.size(); i++) {
+					log.add(new ObservedChainEvent(ChainEventType.TRANSFER, new TransactionHash(hash), block, i,
+							transfer.tokens.get(i), transfer.from, transfer.to, confirmations, now));
+				}
+				transfer.lastEmitted = now;
+				transfer.lastHash = hash;
+				if (now == ChainEventState.CONFIRMED && transfer.confirmed == null) {
+					transfer.confirmed = current(transfer);
+				}
+			}
+		}
+	}
+
+	private TransferView view(TransferSubmission transfer) {
+		settle();
+		return transfer.confirmed != null ? transfer.confirmed : current(transfer);
+	}
+
+	private TransferView current(TransferSubmission t) {
+		if (t.refused || t.expired || t.includedAt > 0 && t.failsOnChain) {
+			MintFailure failure = t.refused ? MintFailure.REJECTED
+					: t.expired ? MintFailure.EXPIRED : MintFailure.CONTRACT_ERROR;
+			return new TransferView(t.requestKey, MintState.FAILED, t.from, t.to, null, null, 0, t.required, failure);
+		}
+		if (t.includedAt == 0) {
+			MintState state = t.droppedHash != null ? MintState.REVERTED : MintState.SUBMITTED;
+			return new TransferView(t.requestKey, state, t.from, t.to, null, null, 0, t.required, null);
+		}
+		int confirmations = (int) (head - t.includedAt + 1);
+		MintState state = confirmations >= t.required ? MintState.CONFIRMED : MintState.CONFIRMING;
+		return new TransferView(t.requestKey, state, t.from, t.to, new TransactionHash(t.hash()), t.includedAt,
+				confirmations, t.required, null);
+	}
+
 	@Override
 	public ChainEventPage events(String cursor, int limit) {
 		Objects.requireNonNull(cursor, "cursor");
@@ -237,6 +356,11 @@ public final class SandboxChainProvider implements ChainProvider {
 				submission.includedAt = head;
 			}
 		}
+		for (TransferSubmission transfer : transfers.values()) {
+			if (!transfer.refused && !transfer.stalled && transfer.includedAt == 0) {
+				transfer.includedAt = head;
+			}
+		}
 	}
 
 	private int confirmations(Submission submission) {
@@ -245,6 +369,7 @@ public final class SandboxChainProvider implements ChainProvider {
 
 	/** Appends an event for every mint whose observable state changed since the last event of that mint. */
 	private void settle() {
+		settleTransfers();
 		for (Submission submission : submissions.values()) {
 			if (submission.refused || submission.failsOnChain || submission.stalled) {
 				continue;
@@ -377,6 +502,44 @@ public final class SandboxChainProvider implements ChainProvider {
 		}
 		catch (NoSuchAlgorithmException e) {
 			throw new IllegalStateException(e);
+		}
+	}
+
+	private static final class TransferSubmission {
+
+		final String requestKey;
+		final String fingerprint;
+		final List<TokenRef> tokens;
+		final WalletAddress from;
+		final WalletAddress to;
+		final int required;
+		final boolean refused;
+		final boolean failsOnChain;
+		final boolean stalled;
+		ChainEventState lastEmitted;
+		String lastHash;
+		TransferView confirmed;
+		long includedAt;
+		int attempt;
+		boolean expired;
+		String droppedHash;
+		long droppedBlock;
+
+		TransferSubmission(String requestKey, String fingerprint, List<TokenRef> tokens, WalletAddress from,
+				WalletAddress to, int required, boolean refused, boolean failsOnChain, boolean stalled) {
+			this.requestKey = requestKey;
+			this.fingerprint = fingerprint;
+			this.tokens = tokens;
+			this.from = from;
+			this.to = to;
+			this.required = required;
+			this.refused = refused;
+			this.failsOnChain = failsOnChain;
+			this.stalled = stalled;
+		}
+
+		String hash() {
+			return "0x" + SandboxChainProvider.hash("transfer-tx", requestKey + "#" + attempt);
 		}
 	}
 

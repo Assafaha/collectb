@@ -68,7 +68,7 @@ import com.example.collectb.pack.PackRecordForger;
 /** PK-35: an administrator takes back a sealed pack the buyer still holds, once, and the money goes back once. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
 		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=true", "collectb.pack-mint.interval=PT24H",
-		"collectb.blockchain.reconciliation.enabled=false", "collectb.blockchain.sandbox.block-time=PT0S" })
+		"collectb.blockchain.reconciliation.enabled=false", "collectb.blockchain.sandbox.block-time=PT0S", "collectb.pack-transfer.enabled=false" })
 @ExtendWith(OutputCaptureExtension.class)
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
@@ -95,7 +95,11 @@ class PackRefundIT {
 	@Autowired
 	private PackMintOrchestrator orchestrator;
 	@Autowired
+	private com.example.collectb.blockchain.service.BlockchainReconciler reconciler;
+	@Autowired
 	private CustodyPort custody;
+	@Autowired
+	private com.example.collectb.collector.service.CollectorEligibilityPolicy eligibility;
 	@Autowired
 	private BlockchainPort blockchain;
 	@Autowired
@@ -284,9 +288,11 @@ class PackRefundIT {
 
 	@Test
 	void aTransferredPackCannotBeRefundedEvenAfterItCameBack() throws Exception {
+		mint("CONFIRMED", "ISSUED");
 		transfer(alice, bob).andExpect(status().isOk());
 		refund(admin).andExpect(status().isConflict());
 
+		jdbc.update("UPDATE pack_transfer SET chain_status = 'CONFIRMED' WHERE pack_id = ?", order.packId());
 		transfer(bob, alice).andExpect(status().isOk());
 		refund(admin).andExpect(status().isConflict());
 
@@ -355,6 +361,7 @@ class PackRefundIT {
 
 	@Test
 	void refundingAndTransferringAtOnceDoOnlyOneOfThem() throws Exception {
+		mint("CONFIRMED", "ISSUED");
 		List<Integer> results = together(() -> refund(admin), () -> transfer(alice, bob));
 
 		assertThat(results.stream().filter(code -> code == 200)).hasSize(1);
@@ -367,7 +374,7 @@ class PackRefundIT {
 	@Test
 	void aMintThatDoesNotMoveIsFlaggedAndAlertsOnce(CapturedOutput output) {
 		mints.request(order.packId());
-		PackMintOrchestrator noWallet = new PackMintOrchestrator(mints, Mockito.mock(CustodyPort.class), blockchain,
+		PackMintOrchestrator noWallet = new PackMintOrchestrator(mints, Mockito.mock(CustodyPort.class), blockchain, eligibility,
 				Duration.ofHours(1));
 		noWallet.runOnce();
 		assertThat(stuckReason()).as("a fresh attempt is not stuck").isNull();
@@ -497,7 +504,7 @@ class PackRefundIT {
 		assertThat(blockchain.fenceMintKey(asked.key(), asked.cards())).isTrue();
 
 		// even with no wallet to be had, which may be why it was released
-		new PackMintOrchestrator(mints, Mockito.mock(CustodyPort.class), blockchain, Duration.ofHours(1)).runOnce();
+		new PackMintOrchestrator(mints, Mockito.mock(CustodyPort.class), blockchain, eligibility, Duration.ofHours(1)).runOnce();
 
 		assertThat(attemptStatus(1)).isEqualTo("RELEASED");
 		assertThat(cards("mint_status")).containsOnly("FAILED");
@@ -512,7 +519,7 @@ class PackRefundIT {
 		Mockito.when(inFlight.submitMintBatch(Mockito.any(), Mockito.anyString()))
 				.thenThrow(new MintInFlightException(List.of(UUID.randomUUID())));
 
-		new PackMintOrchestrator(mints, custody, inFlight, Duration.ofHours(1)).runOnce();
+		new PackMintOrchestrator(mints, custody, inFlight, eligibility, Duration.ofHours(1)).runOnce();
 
 		assertThat(attemptStatus(1)).isEqualTo("SUBMITTING");
 		assertThat(cards("mint_status")).containsOnly("SUBMITTED");
@@ -566,6 +573,114 @@ class PackRefundIT {
 		assertThat(operatorActions()).isZero();
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM blockchain_mint_request WHERE request_key = ?",
 				Integer.class, key(1))).as("nothing was fenced").isZero();
+	}
+
+	// ---- a buyer who may not receive cards any more (PK-34e) ----
+
+	@Test
+	void aSuspendedBuyerGetsNoWalletAndNoMintAndThePackCanBeRefunded() throws Exception {
+		assertNoWalletAndNoMintThenRefundable("account_status", "SUSPENDED");
+	}
+
+	@Test
+	void aClosedBuyerGetsNoWalletAndNoMintAndThePackCanBeRefunded() throws Exception {
+		assertNoWalletAndNoMintThenRefundable("account_status", "CLOSED");
+	}
+
+	@Test
+	void anIneligibleBuyerGetsNoWalletAndNoMintAndThePackCanBeRefunded() throws Exception {
+		assertNoWalletAndNoMintThenRefundable("eligibility_status", "INELIGIBLE");
+	}
+
+	private void assertNoWalletAndNoMintThenRefundable(String column, String value) throws Exception {
+		scenario.reset();
+		mints.request(order.packId());
+		jdbc.update("UPDATE collector SET " + column + " = ? WHERE collector_id = ?", value, alice.collectorId());
+
+		orchestrator.runOnce();
+		orchestrator.runOnce();
+
+		assertThat(wallets()).isZero();
+		assertThat(tokens()).isZero();
+		assertThat(attemptStatus(1)).isEqualTo("PENDING");
+		stick();
+		refund(admin).andExpect(status().isOk());
+		assertThat(packStatus()).isEqualTo("VOIDED");
+	}
+
+	@Test
+	void aReinstatedBuyersPackIsMinted() throws Exception {
+		scenario.reset();
+		mints.request(order.packId());
+		jdbc.update("UPDATE collector SET account_status = 'SUSPENDED' WHERE collector_id = ?", alice.collectorId());
+		orchestrator.runOnce();
+		assertThat(attemptStatus(1)).isEqualTo("PENDING");
+
+		jdbc.update("UPDATE collector SET account_status = 'ACTIVE' WHERE collector_id = ?", alice.collectorId());
+		for (int i = 0; i < 12; i++) {
+			orchestrator.runOnce();
+			((SandboxChainProvider) chain).mine(1);
+		}
+
+		assertThat(attemptStatus(1)).isEqualTo("CONFIRMED");
+		assertThat(cards("issuance_status")).containsOnly("ISSUED");
+	}
+
+	@Test
+	void aBuyerSuspendedAfterTheCardsWerePreparedIsNotSentToTheChain() throws Exception {
+		scenario.reset();
+		mints.request(order.packId());
+		mints.prepare(order.packId(), 1);
+		jdbc.update("UPDATE collector SET account_status = 'SUSPENDED' WHERE collector_id = ?", alice.collectorId());
+
+		orchestrator.runOnce();
+
+		assertThat(wallets()).isZero();
+		assertThat(tokens()).isZero();
+		assertThat(attemptStatus(1)).isEqualTo("SUBMITTING");
+		refund(admin).andExpect(status().isConflict());
+		stick();
+		operate("release", 1, admin).andExpect(status().isOk());
+		refund(admin).andExpect(status().isOk());
+		assertThat(packStatus()).isEqualTo("VOIDED");
+	}
+
+	@Test
+	void theReconcilerDoesNotResendABatchForABuyerSuspendedSinceItWasStored() {
+		scenario.reset();
+		mints.request(order.packId());
+		scenario.failNext(1);
+		orchestrator.runOnce();
+		assertThat(tokens()).as("stored, and the send failed").isEqualTo(CARDS);
+		UUID card = jdbc.queryForObject("SELECT adc_id FROM pack_adc WHERE pack_id = ? AND position = 1", UUID.class,
+				order.packId());
+		assertThat(chain.findMint(key(1), card)).isEmpty();
+		jdbc.update("UPDATE collector SET account_status = 'SUSPENDED' WHERE collector_id = ?", alice.collectorId());
+
+		reconcile();
+		assertThat(chain.findMint(key(1), card)).isEmpty();
+		assertThat(cards("mint_status")).containsOnly("SUBMITTED");
+
+		jdbc.update("UPDATE collector SET account_status = 'ACTIVE' WHERE collector_id = ?", alice.collectorId());
+		reconcile();
+		assertThat(chain.findMint(key(1), card)).as("sent once the buyer is reinstated").isPresent();
+	}
+
+	private void reconcile() {
+		jdbc.update("UPDATE blockchain_token SET updated_at = now() - interval '1 hour', created_at = now() - interval "
+				+ "'2 hours', last_reconciled_at = NULL WHERE adc_id IN (SELECT adc_id FROM pack_adc WHERE pack_id = ?)",
+				order.packId());
+		try {
+			reconciler.run("pk-34e-test", 500, Duration.ofMinutes(1), Duration.ofDays(1));
+		}
+		finally {
+			jdbc.update("DELETE FROM blockchain_cursor WHERE consumer = 'pk-34e-test'");
+		}
+	}
+
+	private int wallets() {
+		return jdbc.queryForObject("SELECT count(*) FROM custody_account WHERE collector_id = ?", Integer.class,
+				alice.collectorId());
 	}
 
 	private ResultActions operate(String action, int attempt, String token) throws Exception {

@@ -50,6 +50,8 @@ class PackPersistenceIT {
 	private UUID brandId;
 	private UUID authorId;
 	private UUID reviewerId;
+	/** The development seed's sample packs: other tests read them, so they are left alone. */
+	private java.util.List<UUID> seededPacks;
 
 	@BeforeEach
 	void setUp() {
@@ -63,13 +65,16 @@ class PackPersistenceIT {
 		collectionId = (UUID) row.get("collection_id");
 		rarityId = (UUID) row.get("rarity_id");
 		var users = jdbc.queryForList("SELECT user_id FROM platform_user ORDER BY user_id LIMIT 2", UUID.class);
+		seededPacks = jdbc.queryForList("SELECT pack_definition_id FROM pack_definition", UUID.class);
 		authorId = users.get(0);
 		reviewerId = users.get(1);
 	}
 
 	@AfterEach
 	void cleanUp() {
-		jdbc.update("DELETE FROM pack_definition");
+		jdbc.query("SELECT pack_definition_id FROM pack_definition", (r, i) -> r.getObject(1, UUID.class)).stream()
+				.filter(id -> !seededPacks.contains(id))
+				.forEach(id -> jdbc.update("DELETE FROM pack_definition WHERE pack_definition_id = ?", id));
 	}
 
 	private PackDefinition savedPack() {

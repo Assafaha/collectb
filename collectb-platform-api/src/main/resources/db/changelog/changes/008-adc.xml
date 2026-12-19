@@ -467,4 +467,25 @@
 		</sql>
 	</changeSet>
 
+	<!-- Who may issue (D-06): a brand-scoped issuer role. Permissions are flat in the token, so every check also
+	     asks for the role on the brand in question. -->
+	<changeSet id="008-seed-adc-issuer-role" author="copilot">
+		<sql>
+			INSERT INTO role (role_id, role_name, description, role_type, is_privileged)
+			VALUES ('7c1f0b52-3d0e-4a8e-9a57-2f6d1c9b4e10', 'BRAND_ISSUER',
+				'Issues and cancels ADCs for a single assigned brand. Nobody may grant it to themselves.', 'BRAND', true);
+			INSERT INTO permission (permission_id, permission_key, resource_type, action, description) VALUES
+				(gen_random_uuid(), 'ADC:ISSUE', 'ADC', 'ISSUE', 'Issue an ADC to a collector.'),
+				(gen_random_uuid(), 'ADC:READ', 'ADC', 'READ', 'View the ADCs of a brand.'),
+				(gen_random_uuid(), 'ADC:CANCEL', 'ADC', 'CANCEL', 'Cancel an issuance that has no token in flight.');
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE r.role_name = 'BRAND_ISSUER' AND p.permission_key IN ('ADC:ISSUE', 'ADC:READ', 'ADC:CANCEL');
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE r.role_name = 'BRAND_ADMIN' AND p.permission_key IN ('ADC:READ', 'ADC:CANCEL');
+		</sql>
+	</changeSet>
+
 </databaseChangeLog>
+

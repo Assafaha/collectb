@@ -1,5 +1,6 @@
 "use client";
 
+import { AppShell } from "@/components/AppShell";
 import { useEffect, useState } from "react";
 import { ErrorState, Loading } from "@/components/states";
 import { login } from "@/lib/auth";
@@ -13,8 +14,8 @@ export default function SignIn() {
   }, []);
 
   return (
-    <main className="container page">
+    <AppShell>
       {error ? <ErrorState message={error} retryHref="/sign-in" /> : <Loading label="Redirecting to sign in…" />}
-    </main>
+    </AppShell>
   );
 }

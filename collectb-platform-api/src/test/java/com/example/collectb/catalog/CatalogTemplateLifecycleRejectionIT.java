@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.example.collectb.PostgresTestcontainerConfiguration;
+import com.example.collectb.SteppedUpAdmin;
 
 /**
  * Rejection paths of the template lifecycle DRAFT -> READY_FOR_REVIEW -> APPROVED -> PUBLISHED -> RETIRED
@@ -313,7 +314,7 @@ class CatalogTemplateLifecycleRejectionIT {
 				.andReturn().getResponse().getContentAsString();
 		String brandId = jsonId(response, "brandId");
 		mockMvc.perform(patch("/api/v1/admin/brands/" + brandId + "/license-status")
-						.header("Authorization", "Bearer " + adminToken)
+						.with(SteppedUpAdmin.of(adminToken))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"licenseStatus\":\"ACTIVE\"}"))
 				.andExpect(status().isOk());
@@ -329,7 +330,7 @@ class CatalogTemplateLifecycleRejectionIT {
 								""".formatted(email, PASSWORD)))
 				.andExpect(status().isCreated());
 		mockMvc.perform(post("/api/v1/admin/brands/" + brandId + "/users")
-						.header("Authorization", "Bearer " + adminToken)
+						.with(SteppedUpAdmin.of(adminToken))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"email":"%s","roleName":"%s"}
@@ -365,7 +366,7 @@ class CatalogTemplateLifecycleRejectionIT {
 		return jwt().jwt(token -> token
 				.subject(user.email())
 				.claim("user_id", user.userId())
-				.claim("auth_strength", "mfa")
+				.claim("auth_strength", "mfa").claim("mfa_at", java.time.Instant.now().getEpochSecond())
 				.claim("scopes", List.of(Map.of(
 						"role", "BRAND_ADMIN",
 						"scope_type", "BRAND",

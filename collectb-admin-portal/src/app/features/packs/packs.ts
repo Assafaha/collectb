@@ -6,6 +6,7 @@ import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { MessageModule } from 'primeng/message';
+import { StepUpPrompt } from '../../core/step-up-prompt';
 import { defaultColDef } from '../../core/grid-defaults';
 import { PackSummary } from '../../core/models';
 import { formatDateTime } from '../catalog/catalog-collections-panel';
@@ -23,6 +24,7 @@ import { PackStore } from './pack-store';
     ButtonModule,
     ConfirmDialogModule,
     MessageModule,
+    StepUpPrompt,
     PackFormDialog,
     PackDetailsDialog,
   ],

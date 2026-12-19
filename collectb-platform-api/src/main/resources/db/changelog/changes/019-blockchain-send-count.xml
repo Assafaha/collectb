@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+		xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+		xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+	<changeSet id="019-01-mint-request-send-count" author="collectb">
+		<comment>How many times a mint request was sent to the chain. A refusal is final only when it answers the only
+			send of the key. A request stored before this column counts as sent once, so its next send is a re-send.</comment>
+		<sql>
+			ALTER TABLE blockchain_mint_request
+				ADD COLUMN send_count INTEGER NOT NULL DEFAULT 1
+				CONSTRAINT blockchain_mint_request_send_count_check CHECK (send_count &gt;= 0);
+			ALTER TABLE blockchain_mint_request ALTER COLUMN send_count SET DEFAULT 0;
+		</sql>
+	</changeSet>
+</databaseChangeLog>

@@ -1,6 +1,9 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import Landing from "./page";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => null, logout: vi.fn() }));
 
 describe("Landing", () => {
   it("renders without login and links to sign-in and the brand portal", () => {

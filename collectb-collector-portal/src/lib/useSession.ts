@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getCurrentUser, getUserManager } from "./auth";
-import { getMe, type Me } from "./api";
+import { ApiError, getMe, type Me } from "./api";
 import { BRAND_PORTAL_URL } from "./config";
 import { decidePortal, LAST_PORTAL_KEY } from "./portal";
 
@@ -12,9 +12,17 @@ export interface Session {
   accessToken: string;
 }
 
+/** A refresh that got 401: if the session cannot be renewed, nothing more will arrive, so sign in again. */
+export function leaveIfSignedOut(failure: unknown, router: { replace: (href: string) => void }): void {
+  if (failure instanceof ApiError && failure.status === 401) {
+    getCurrentUser().then((user) => user || router.replace("/sign-in"));
+  }
+}
+
 /**
  * Guard for signed-in collector pages: returns null while loading, sends anonymous visitors to
- * sign-in and brand-only users (who opened a collector URL directly) to the brand portal.
+ * sign-in, and tells brand-only users why there is nothing for them here (/brand-account). A user with both roles who
+ * last chose the brand portal is sent back to it.
  */
 export function useSession(): Session | null {
   const router = useRouter();
@@ -29,7 +37,8 @@ export function useSession(): Session | null {
       }
       const me = await getMe(user.access_token);
       if (decidePortal(me.roles, localStorage.getItem(LAST_PORTAL_KEY)).kind === "brand") {
-        window.location.replace(BRAND_PORTAL_URL);
+        if (me.roles.includes("COLLECTOR")) window.location.replace(BRAND_PORTAL_URL);
+        else router.replace("/brand-account");
         return;
       }
       setSession({ me, accessToken: user.access_token });

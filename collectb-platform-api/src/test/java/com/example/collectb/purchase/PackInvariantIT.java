@@ -39,7 +39,7 @@ import com.example.collectb.pack.PackRecordForger;
  * the design document maps every rule to one.
  */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
-		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false" })
+		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=false", "collectb.pack-transfer.enabled=false" })
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
 class PackInvariantIT {
@@ -142,6 +142,13 @@ class PackInvariantIT {
 		seen.add(body(alice, post(PACKS + "/" + packId + "/open"), 409));
 		seen.add(body(bob, post(PACKS + "/" + packId + "/open"), 404));
 		seen.add(body(bob, get(ORDERS + "/" + orderId), 404));
+		seen.add(body(alice, post(PACKS + "/" + packId + "/transfer").header("Idempotency-Key", "move-1")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"recipientCollectorId\":\"" + bob.collectorId() + "\"}"), 409));
+		jdbc.update("""
+				UPDATE adc SET mint_status = 'CONFIRMED', issuance_status = 'ISSUED', issued_at = now()
+				WHERE adc_id IN (SELECT adc_id FROM pack_adc WHERE pack_id = ?)
+				""", packId);
 		seen.add(body(alice, post(PACKS + "/" + packId + "/transfer").header("Idempotency-Key", "move-1")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"recipientCollectorId\":\"" + bob.collectorId() + "\"}"), 200));

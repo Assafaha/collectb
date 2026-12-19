@@ -35,12 +35,10 @@ export class CurrentUserService {
     return !!me && me.permissions.some((permission) => PLATFORM_ADMIN_PERMISSIONS.includes(permission));
   }
 
-  /** True if the current user may reach the "Users" screen: a platform admin (sees every
-   *  brand's users) or a BRAND_ADMIN of at least one brand (sees only their own brand(s)'
-   *  users) - anyone else has nothing to manage there. */
+  /** True if the current user may reach the cross-brand "Users" screen: platform admins only. Brand
+   *  users manage people from each brand's Team access tab. */
   canManageUsers(): boolean {
-    const me = this.me();
-    return !!me && (this.isPlatformAdmin() || me.roles.includes('BRAND_ADMIN'));
+    return this.isPlatformAdmin();
   }
 
   /** True if the user may open the read-only Roles screen: a platform admin or a BRAND_EDITOR. */
@@ -56,8 +54,13 @@ export class CurrentUserService {
   }
 
   hasRecentStepUp(): boolean {
-    const strength = this.me()?.authStrength;
-    return strength === 'mfa' || strength === 'mfa_pwd';
+    const me = this.me();
+    const strength = me?.authStrength;
+    if (strength !== 'mfa' && strength !== 'mfa_pwd') {
+      return false;
+    }
+    // the second factor counts for a window after it was verified, not for as long as the token lives
+    return me?.stepUpValidUntil != null && Date.now() / 1000 < me.stepUpValidUntil;
   }
 
   /** Clears the cached profile, e.g. after logout so a subsequent login re-fetches fresh data. */

@@ -3,6 +3,9 @@ package com.example.collectb.adc.service;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -89,6 +92,19 @@ public class PackMintService {
 				+ "ON a.adc_id = p.adc_id WHERE p.pack_id = :p ORDER BY p.position LIMIT 1")
 				.setParameter("p", packId).getResultList();
 		return rows.isEmpty() ? Optional.empty() : Optional.of((UUID) rows.get(0));
+	}
+
+	/** The collectors the given cards were first issued to; a card that is not known adds nothing. */
+	public Set<UUID> initialCollectors(Collection<UUID> adcIds) {
+		if (adcIds.isEmpty()) {
+			return Set.of();
+		}
+		Set<UUID> collectors = new HashSet<>();
+		for (Object id : em.createNativeQuery("SELECT DISTINCT initial_collector_id FROM adc WHERE adc_id IN (:adcs)")
+				.setParameter("adcs", adcIds).getResultList()) {
+			collectors.add((UUID) id);
+		}
+		return collectors;
 	}
 
 	/**

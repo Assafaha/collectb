@@ -1,20 +1,16 @@
-import { ThemeToggle } from "@/components/ThemeToggle";
+import Link from "next/link";
+import { AppShell } from "@/components/AppShell";
 import { BRAND_PORTAL_URL } from "@/lib/config";
 import styles from "./landing.module.css";
 
 /**
- * Public landing page. A server component: it renders without login; the appearance button is its only client code.
+ * Public landing page. A server component: it renders without login; only the shared top bar runs in the browser.
  * "Collect" starts the collector sign-in; "For brands" goes to the brand portal (the brand
  * application workflow, D-08, plugs in there later).
  */
 export default function Landing() {
   return (
-    <main className="container">
-      <header className={styles.header}>
-        <span className={styles.logo}>Collectb</span>
-        <ThemeToggle />
-      </header>
-
+    <AppShell>
       <section className={styles.hero}>
         <h1>Collect it. Prove it. Own it.</h1>
         <p className="muted">
@@ -28,7 +24,7 @@ export default function Landing() {
           <h2>Collect</h2>
           <p className="muted">Open your collection, check the authenticity of what you own.</p>
           <p>
-            <a href="/packs">Browse packs on sale</a>
+            <a href="/packs">Browse packs on sale</a> · <Link href="/collections">See the collections</Link>
           </p>
           <div className="actions">
             <a className="button button--primary" href="/register">
@@ -47,6 +43,6 @@ export default function Landing() {
           </a>
         </article>
       </section>
-    </main>
+    </AppShell>
   );
 }

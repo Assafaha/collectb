@@ -1,13 +1,12 @@
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
 .list {
   display: grid;
   gap: var(--space-4);
   grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
   padding: 0;
   list-style: none;
+}
+
+/* keeps Buy from reading as part of the odds list */
+.list button {
+  margin-top: var(--space-4);
 }

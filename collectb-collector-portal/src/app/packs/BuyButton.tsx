@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth";
+import { keepPack, type PublicPack } from "@/lib/packs";
+import { rememberPacksPage } from "@/lib/returnTo";
 import { checkout, type Order } from "@/lib/shop";
 
 /**
@@ -21,25 +24,35 @@ async function holdOrResume(accessToken: string, packDefinitionId: string): Prom
   return holdOrResume(accessToken, packDefinitionId);
 }
 
-/** Holds a pack and goes to its checkout. A visitor who is not signed in is sent to sign in first. */
-export function BuyButton({ packDefinitionId, name }: { packDefinitionId: string; name: string }) {
+/** Holds a pack and goes to its checkout. A visitor is asked to sign in or create an account
+ * first, and is brought back to this page of the list afterwards. */
+export function BuyButton({ pack, page = 1 }: { pack: PublicPack; page?: number }) {
+  const { packId: packDefinitionId, name } = pack;
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [visitor, setVisitor] = useState(false);
 
   async function buy() {
     setBusy(true);
     setError("");
+    keepPack(pack);
     try {
       const user = await getCurrentUser();
       if (!user) {
-        router.push("/sign-in");
+        rememberPacksPage(page);
+        setVisitor(true);
+        setBusy(false);
         return;
       }
       const order = await holdOrResume(user.access_token, packDefinitionId);
-      router.push(`/checkout?order=${encodeURIComponent(order.orderId)}`);
+      // checkout leads back to the page of the list that was bought from
+      router.push(`/checkout?order=${encodeURIComponent(order.orderId)}${page > 1 ? `&page=${page}` : ""}`);
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : "Could not reach the shop. Try again.");
+      const reason = failure instanceof ApiError ? failure.message : "Could not reach the shop. Try again.";
+      // the way back, when the buyer has to fill in their details first
+      if (/in Account/.test(reason)) rememberPacksPage(page);
+      setError(reason);
       setBusy(false);
     }
   }
@@ -50,7 +63,13 @@ export function BuyButton({ packDefinitionId, name }: { packDefinitionId: string
         {busy ? "Holding…" : "Buy"}
       </button>
       {error && <p role="alert">{error}</p>}
-      {/your profile/.test(error) && <a href="/profile">Open your profile</a>}
+      {/in Account/.test(error) && <Link href="/profile/account">Open Account</Link>}
+      {visitor && (
+        <p role="status">
+          To buy, <Link href="/sign-in">sign in</Link> or <Link href="/register">create an account</Link>. You will come back
+          here.
+        </p>
+      )}
     </>
   );
 }

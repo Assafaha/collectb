@@ -1111,3 +1111,171 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - A pack mint that has not moved for an hour, or whose last attempt failed, is flagged and logged as `pack_mint_stuck`. A platform admin (`PACK_MINT:OPERATE`, MFA) can retry it or release it so the pack can be refunded; both are audited in `pack_mint_operator_action`. Changeset 018 is appended, no database reset needed.
 - A release is safe only behind `BlockchainPort.fenceMintKey`: the key is taken out of use, and refused if it was ever registered or a card has a live mint under another key. Code and security review found the other-key hole and an unaudited crash path in the first draft; both fixed with regression tests. Also fixes PK-34 treating a mint in flight as a failed mint.
 - Verified with 11 new tests (`PackRefundIT` 26, `PackRefundMfaIT` 3) plus `PackOpenIT`, `PackTransferIT`, `RegistryEntryIT` and the blockchain suites. Not run against the live app; there is no admin screen yet.
+
+## 2026-12-17 - A refused re-send of a mint no longer marks the mint failed (B-04b)
+- If a mint reached the chain but its answer was lost, a refusal of the re-send used to record the mint FAILED, so the pack could be refunded and still get its token. Sends are now counted per key (`send_count`, changeset 019 appended), and a refusal is final only for the only send; this covers the reconciler's re-send too.
+- Fails closed: a mint whose re-sends are refused for good stays stuck until a person looks at it. The operator action for that and the requirements on a real chain adapter are card B-04c.
+- Verified with 5 new tests in `BlockchainServiceIT` (the first four failed before the fix) plus the blockchain and pack suites; code and security review findings applied or carded.
+
+## 2026-12-17 - No wallet or mint for a suspended or closed buyer (PK-34e)
+- The pack mint checks the buyer's eligibility before it creates a custody wallet or sends the batch, and reconciliation checks it again before re-sending a stored batch (`MintResendPolicy`). The pack waits, and can be refunded or released for refund unless its batch is already stored.
+- The re-send path was found by the security and code reviews; it has a regression test.
+- Verified with 6 new tests in `PackRefundIT` plus the pack, blockchain and custody suites. Whether a sealed pack may be transferred while its mint is in flight is left as an open product question.
+
+## 2026-12-17 - No sealed-pack transfer before the mint is confirmed (PK-34f)
+- Owner decision: a sealed pack can be transferred only once every card in it is ISSUED. Otherwise the buyer and the holder could differ while the mint is stuck, the buyer is suspended or a refund is due.
+- `PackTransferService` refuses with 409 "This pack is still being confirmed" under the pack lock, before the recipient is checked. The collector portal has no transfer action yet.
+- Verified with 2 new tests in `PackTransferIT` (both failed before the change) plus the pack, vault and purchase suites.
+
+## 2026-12-17 - Neutral hosted login page
+
+- Removed the hardcoded "Collectb Admin Portal" footer (and its `.footer` CSS) from the Thymeleaf `login.html`: the page is the shared sign-in for collectors, brand users and admins, so it must not name one portal.
+- No per-audience footer: admins and brand users share a client, so they cannot be told apart before login; the card header already says "Collectb".
+- Verified with `CollectorSessionRenewalIT`, `Oauth2PkceAuthorizationCodeFlowIT`, `CollectorOauth2ClientIT` (9 tests, green) and by viewing the template in a browser.
+
+## 2026-12-17 - Sealed-pack transfers go to the chain in order (PK-34b)
+
+- After a sealed pack changes hands, a job sends its tokens to the new holder's custody wallet: one transaction per ledger transfer, strictly in sequence order, retried under a new key only after a recorded failure.
+- The blockchain module stores each request before sending it and remembers every transaction hash it was seen in, so reconciliation can tell a reorg of our own transfer from a transfer we never asked for (both reviews found the first version got this wrong).
+- Open, on the board: a suspended or closed intermediate recipient blocks the chain transfers to every later holder of the pack (settled next entry, PK-34g).
+- Verified with `PackTransferChainIT` on the sandbox chain and the full backend suite. Changeset 020 is appended, no local database reset needed.
+
+## 2026-12-18 - Dev-only implementation status page
+- Added `/dev/status` to the collector web portal: a table of what is built for the vault, the wallet, the collector web portal screens, the admin portal screens and the (not started) mobile app. Each cell is worked out from the source of the checkout on every request (controller mappings, API calls in the portals, provider classes), so it follows the code without upkeep. A new feature needs a row in `src/lib/devStatus.ts`.
+- Development only: the page returns 404 unless `NODE_ENV` is `development`, is not linked from the navigation and is marked noindex. It reads the local repository, which a production build never has.
+- Verified with `devStatus.test.ts` (detection, sandbox versus real provider, specs ignored, mobile project), `npm test`, `npm run lint`, `npm run build`, a look at the page in development and a 404 from a production build. Board card: dev-only status page.
+
+## 2026-12-17 - A pack is passed on only after its last transfer is confirmed (PK-34g)
+
+- Owner decision: a sealed pack cannot be given on until its previous chain transfer is CONFIRMED (409 "still moving to you"). This removes the case where a suspended or closed middle holder blocks the chain transfers of everyone after them.
+- A failed or stuck transfer now also blocks re-gifting, so the holder waits for the retry; the orchestrator's head-of-pack rule stays as a second guard.
+- Verified with the pack ITs (`PackTransferIT`, `PackTransferChainIT`, `PackRefundIT`, the rest of `Pack*IT`); the chain tests now confirm each transfer before the next is made.
+
+
+## 2026-12-17 - MFA factor and step-up rules decided (D-09)
+
+- Recommended option taken at the owner's instruction: passkeys primary, authenticator app (TOTP) as the supported fallback, email OTP only in an admin-approved recovery flow, no SMS. TOTP is built first (M-01, M-02) and passkeys follow as their own card.
+- A step-up is valid for 10 minutes, configurable, counted from when the second factor was verified. The list of operations that require it is in the design doc; each is switched on by its own card.
+- Docs only, no code change.
+
+## 2026-12-17 - Authenticator app enrollment and verification (M-01)
+
+- A user can enroll a TOTP authenticator: secret sealed with AES-256-GCM (key from configuration, startup guard in production), 10 hashed single-use recovery codes, each code accepted once, five wrong codes lock the factor for 15 minutes.
+- Self-service endpoints under `/api/v1/me/mfa`; disabling and replacing recovery codes need a token issued after a second factor, which M-02 issues. Changeset 001 edited in place (pre-release).
+- Verified with `TotpGeneratorTest` (RFC 6238 vectors, cipher, key guard) and `MfaEnrollmentIT` (12 cases incl. concurrent same code, lockout, no secret in database, response log or status).
+
+## 2026-12-17 - Step-up challenge issues an MFA-strength token (M-02)
+
+- `acr_values=mfa` on the authorization request sends the user to a `/mfa` page; a correct authenticator or recovery code returns to the request and the token carries `auth_strength=mfa_pwd`, `amr=[pwd,otp]` and `mfa_at`, with `exp` clamped to the step-up window (`collectb.security.step-up-window`, default 10 minutes). `mfa_at` is never renewed by a later request.
+- Catalog approve/publish/retire (and the other callers of `CatalogStepUpAuthorizationService`) now need a fresh `mfa_at`, not only the strength claim; fixtures in the catalog and pack tests mint it. The development bypass is untouched.
+- Verified with `StepUpFlowIT` (no acr is pwd; acr is mfa through the page; wrong code stays; `prompt=none` is a 400; silent renewal keeps the original time), `CatalogStepUpAuthorizationServiceTest` (window, missing and future `mfa_at`) and the existing Catalog/Pack MFA ITs.
+- Security review (subagent): no path to an mfa token without a verified factor. Its medium finding (strength was a property of the browser session, so any client in the window got it) is fixed: the claims are issued only when the authorization request carried `acr_values=mfa`; the window is validated at startup (above zero, at most 15 minutes) and never lengthens a token. Not built, left for cards: lockout escalation and a per-session throttle on `/mfa`, audit events and notification for lock and recovery-code use, ending the remaining window when the factor is disabled.
+
+## 2026-12-18 - Stop PackPersistenceIT from wiping the development sample packs
+- `PackPersistenceIT` deleted every row of `pack_definition` after each test, including the development seed's sample packs, so `DevSeedPackIT` failed whenever it ran after it. CI's file order hit this from PK-34b on (Backend check red on `release`, PRs 92, 97 and 98); local runs happened to use the other order.
+- The test now removes only the packs it made. Verified by running both with `-Dsurefire.runOrder=reversealphabetical`. Not a board task (test hygiene).
+
+## 2026-12-18 - Portal step-up prompt (M-03)
+- Where review, publish and retire are hidden for want of a recent second factor (catalog and packs), the admin portal now shows a "Confirm with authenticator" button. It restarts the sign-in with `acr_values=mfa`, the user enters the authenticator code on `/mfa`, and the portal returns to the page it was on (return path kept in session storage, only a path of this app is accepted).
+- `GET /api/v1/me` gained `stepUpValidUntil` (`mfa_at` plus `collectb.security.step-up-window`), so the portal counts the second factor only inside its window and shows the prompt again when it lapses, instead of trusting the strength claim alone.
+- Needs M-02 (PR 98) for the sign-in side; until it is in `release` the button leads to a normal sign-in. Verified with Vitest (window logic, button, return path) and `BrandPortalControllerIT`; admin build passes. Not tried in a browser against a running stack.
+
+## 2026-12-18 - Step-up hardening (M-07)
+- Lock time doubles per further lock (15 min up to 24 h), `POST /mfa` is throttled per user and address, locks and recovery-code use become outbox events (no consumer yet), tokens carry `acr`, and disabling the factor stops later renewals being stepped up. New column `identity_credential.lock_count` (changeset edited in place: recreate local databases).
+- Not done: controlled first enrollment for privileged accounts, which needs a decision.
+
+## 2026-12-18 - Issuance authority (A-07)
+- Seeded `BRAND_ISSUER` and `ADC:ISSUE/READ/CANCEL`, refused self-granting it, and added `IssuanceAuthorityPolicy` (permission, role on the brand, second factor, ACTIVE brand to issue) with its adapter. Nothing calls it until A-12.
+- A suspended brand can still cancel. The issuer role has no catalog read permission; give `BRAND_VIEWER` as well where browsing is needed.
+- Security review found no bypass. Two low residuals: a second account can be granted the role, and a revoked grant lasts until the token expires.
+
+## 2026-12-18 - Main design doc brought up to date and kept that way (DOC-06)
+- Added pack sales, the decisions D-01 to D-09 and PK, the modules as built and the issuer and step-up rules to `platform-design-and-tech-stack.md`; it had not moved since 2026-12-08.
+- CLAUDE.md workflow step 5 now requires updating it in the same commit when a change alters what it describes, and the code-reviewer agent reports a missed update. The Word copy is not maintained.
+
+## 2026-12-18 - Forward /mfa through the portal dev proxies (M-03)
+- Trying the step-up in a browser showed the redirect to `/mfa` was served by the admin portal router ("Cannot match any routes") because only `/api /oauth2 /login /logout /.well-known` were proxied. Added `/mfa` to `collectb-admin-portal/proxy.conf.json` and the collector portal rewrites in `next.config.ts`; CLAUDE.md and the collector README list it.
+- Verified in the browser against a reset local database with the catalog MFA bypass off: reviewer enrolled an authenticator, "Confirm with authenticator" led to the code page, the portal returned to the catalog with the prompt gone, the token carried `auth_strength=mfa_pwd`, `amr=[pwd,otp]` and a 10-minute lifetime, and retiring a published template then returned 200. The sample template CHARIZARD-004 is now retired in that local database.
+
+## 2026-12-18 - Step-up for platform administration (M-04)
+- Account, role-assignment, role/permission and brand licence-status changes now need a fresh second factor (`adminStepUpPolicy`, same rule and development bypass as Catalog). Every role assignment counts, including a Brand Admin's own team changes.
+- The portal shows the step-up prompt on the users, team access, admin brand, roles, permissions and role-permissions pages.
+- Verified: new `AdminStepUpIT` (each operation refused without a fresh factor, accepted with it), full backend suite (the only failures were four catalog IT fixtures, updated with a stepped-up admin token and rerun green), portal tests and build. Security review found no bypass; first-time enrollment with only a password is noted on M-07.
+
+## 2026-12-18 - Decision D-06: who may issue ADCs
+- Owner decided: brand-scoped `BRAND_ISSUER` with `ADC:ISSUE`, `ADC:READ`, `ADC:CANCEL`; `BRAND_ADMIN` reads and cancels only; step-up for issue, cancel and retry; no second approver and no platform operator for now; nobody may grant `BRAND_ISSUER` to themselves.
+- Documentation only; the role and keys are seeded by A-07.
+
+## 2026-12-18 - Step-up hardening (M-07)
+- Lock time doubles per further lock (15 min up to 24 h), `POST /mfa` is throttled per user and address, locks and recovery-code use become outbox events (no consumer yet), tokens carry `acr`, and disabling the factor stops later renewals being stepped up. New column `identity_credential.lock_count` (changeset edited in place: recreate local databases).
+- Not done: controlled first enrollment for privileged accounts, which needs a decision.
+
+## 2026-12-18 - Help section in the admin portal (DOC-01)
+- Added `/help` with short task guides for brands. A guide is a Markdown file in `collectb-admin-portal/public/guides/` plus an entry in `features/help/guides.ts`; brand guides show to brand users, platform guides only to platform admins.
+- The guides are public static files, so the role filter is for relevance, not secrecy. A small renderer covers headings, lists, bold, code and links instead of adding a Markdown dependency; raw HTML shows as text.
+- Verified with `npx ng test --watch=false` and `npm run build`. Not yet viewed in the running portal. The first real guides are DOC-02.
+
+
+## 2026-12-18 - Issuance authority (A-07)
+- Seeded `BRAND_ISSUER` and `ADC:ISSUE/READ/CANCEL`, refused self-granting it, and added `IssuanceAuthorityPolicy` (permission, role on the brand, second factor, ACTIVE brand to issue) with its adapter. Nothing calls it until A-12.
+- A suspended brand can still cancel. The issuer role has no catalog read permission; give `BRAND_VIEWER` as well where browsing is needed.
+- Security review found no bypass. Two low residuals: a second account can be granted the role, and a revoked grant lasts until the token expires.
+
+## 2026-12-18 - Breadcrumbs and pack list paging in the collector portal
+- Added a `Breadcrumbs` component to packs on sale, checkout and the opened-pack view. A signed-in collector sees the trail start at My packs, a visitor at Home.
+- The packs list had no paging; it now shows 9 per page with `?page=` in the address, a "Page x of y" line, and carries the page to checkout and back. Paging is in the browser because the API sends every pack on sale (at most 50).
+- Verified with `npm test`, `npm run lint`, `npm run build`, and in a browser with faked packs and session.
+
+## 2026-12-18 - First brand guides (DOC-02)
+- Added two Help guides for brands: create a collection, and get a template approved, including the order they depend on (collection approved before its templates, published last).
+- Followed in the running portal with two Brand Admins. The authenticator check was not exercised (development bypass).
+- Seen on the way: the review queue offers Review on a template whose collection is not yet approved, and the server then refuses.
+
+## 2026-12-18 - UI/UX review agent
+- Added `.claude/agents/ux.md`: reviews screens at phone and desktop widths and suggests improvements ranked by impact; it never edits.
+- `CLAUDE.md` workflow step 4 now runs it after any screen change. Not yet run on a screen.
+
+## 2026-12-18 - Collector portal sitemap: public side and Profile
+- The owner found it unclear which pages were their own. Every page now has one menu: Packs on sale, Collections, Profile (Sign in for a visitor).
+- Everything personal sits under Profile: `/profile` (My collection), `/profile/packs`, `/profile/account`. `/home` and `/my-packs` are gone (pre-release, no redirects). Notifications join as a fourth section when built.
+- Added public `/collections` and `/collections/{id}` over the existing public catalog API; no backend change.
+- Verified with `npm test`, `npm run lint`, `npm run build` and in a browser (signed-in screens with a faked session).
+
+## 2026-12-18 - Buying and brand-account fixes from the UX review
+- A signed-out Buy now offers sign in or create an account and returns to the same page of the pack list; only a page number is remembered, never an address.
+- The birth date and country requirement is named on the packs page; the refusal says "Account", links there, and Account links back after saving. When to collect them is still an open owner question.
+- A brand-only account gets `/brand-account` with a link to the brand portal instead of a silent redirect. Single-card packs read "1 card".
+
+## 2026-12-19 - Medium UX review findings in the collector portal
+- Checkout shows brand, collection, card count and odds, and the Pay button names the price. Items and packs being confirmed refresh every 5 seconds.
+- Packs link to their collection and a collection lists its packs on sale; the public packs response gained `collectionId`. A finished reveal and an empty collection offer a next step.
+- Sign-up, sign-in and portal choice have the shared menu. Account shows the details form under one status line in place of five status fields.
+
+## 2026-12-19 - Users page: roles are granted only from the user's details
+- Removed the "Grant access" card from the admin portal's Users page; the details dialog's "Add role" already does it. Also removed a stray unclosed `cb-card` wrapper around the grid.
+- A Brand Admin adds someone who is not yet in their list from the brand's Team access tab, which keeps its grant form.
+- Verified with the portal tests (104 passed) and the production build. Not looked at in a running app.
+
+## 2026-12-19 - Collector accounts stay out of the brand portal (SEC-01)
+- A collector signed in to the collector portal got into the brand portal by single sign-on: the shared sign-in cookie, not a shared token. The authorization server now refuses client `collectb-web` to an account with no non-collector role, at `/oauth2/authorize` (matched on the decoded path; to `/login?notAllowed`) and at `/oauth2/token`.
+- The portal APIs already required brand or platform permissions, so no brand data was exposed through them.
+
+
+## 2026-12-19 - My Brands: one row per brand
+- A brand on which the user holds several roles appeared once per role. The admin portal now groups them into one row with a "My roles" list; the API is unchanged.
+- Verified with the portal tests (105 passed, one new for the grouping) and the production build. Not looked at in a running app.
+
+## 2026-12-19 - Team access: roles are granted and revoked from the user table
+- Replaced the "Grant access" card and the per-role revoke buttons on a brand's Team access tab. "Add access" above the table adds someone new; "Edit roles" on a row adds or revokes that user's roles in a dialog, and a revoke now asks to be confirmed.
+- The platform admin's brand page still has the old card and buttons.
+- Verified with the portal tests (111 passed) and the production build; code and UX reviews from the source. Not looked at in a running app.
+
+## 2026-12-19 - Users tab is for platform admins only
+- The Users tab duplicated each brand's Team access tab for brand users. It is now shown to platform admins only; anyone else who opens its address lands on My Brands.
+- Portal visibility only: the API and its brand scoping are unchanged. Team access does not show effective permissions, which the Users details dialog did.
+- Verified with the portal tests (two new) and the production build. Not looked at in a running app.
+
+## 2026-12-19 - The portal no longer offers Brand Issuer on your own account
+- The server refuses a self-grant of BRAND_ISSUER (D-06), and the portal showed only "Failed to grant access". Team access and the Users details dialog now leave the role out on your own account and say why.
+- The server rule is unchanged. The platform admin's brand page takes a typed email and still shows the generic message.
+- Verified with the portal tests (114 passed) and the production build. Not looked at in a running app.

@@ -1,12 +1,16 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { CollectibleCard, CollectibleGrid } from "@/components/CollectibleCard";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError, artworkUrl } from "@/lib/api";
+import { cardsLabel } from "@/lib/packs";
 import { getOpenedPacks, getSealedPacks, openPack, type OpenedCard, type OpenedPack, type SealedPack } from "@/lib/shop";
-import { useSession } from "@/lib/useSession";
+import { leaveIfSignedOut, useSession } from "@/lib/useSession";
 import styles from "./page.module.css";
 
 interface Packs {
@@ -14,14 +18,12 @@ interface Packs {
   opened: OpenedPack[];
 }
 
+const POLL_MS = 5000;
+
 /** The collector's packs: sealed ones to open, opened ones to look at again. */
 export default function MyPacks() {
   return (
-    <AppShell current="packs">
-      <h1>My packs</h1>
-      <p>
-        <a href="/packs">Packs on sale</a>
-      </p>
+    <AppShell current="profile" section="packs">
       <Content />
     </AppShell>
   );
@@ -30,6 +32,7 @@ export default function MyPacks() {
 function Content() {
   const session = useSession();
   const token = session?.accessToken;
+  const router = useRouter();
   const [packs, setPacks] = useState<Packs>();
   const [failed, setFailed] = useState(false);
   const [reveal, setReveal] = useState<{ packId: string; name: string; cards: OpenedCard[]; fresh: boolean }>();
@@ -41,11 +44,22 @@ function Content() {
     Promise.all([getSealedPacks(token), getOpenedPacks(token)]).then(
       ([sealed, opened]) => setPacks({ sealed, opened }),
       // a failed refresh keeps what is already on screen
-      () => setFailed(true),
+      (failure) => {
+        leaveIfSignedOut(failure, router);
+        setFailed(true);
+      },
     );
-  }, [token]);
+  }, [token, router]);
 
   useEffect(load, [load]);
+
+  // a pack being confirmed changes on the server, so ask again until none is
+  const waiting = !!packs?.sealed.some((pack) => !pack.openable || pack.transferConfirming);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(load, POLL_MS);
+    return () => clearInterval(timer);
+  }, [waiting, load]);
 
   async function open(packId: string, name: string, fresh: boolean) {
     if (!token) return;
@@ -61,11 +75,47 @@ function Content() {
     }
   }
 
-  if (!packs) return failed ? <ErrorState message="Could not load your packs." retryHref="/my-packs" /> : <Loading />;
-  if (reveal) return <Reveal key={reveal.packId} {...reveal} onClose={() => setReveal(undefined)} />;
+  const close = () => setReveal(undefined);
+  const header = (
+    <>
+      {reveal ? (
+        <Breadcrumbs
+          trail={[
+            { label: "Profile", href: "/profile" },
+            { label: "My packs", onClick: close },
+          ]}
+          current={reveal.name}
+        />
+      ) : (
+        <Breadcrumbs trail={[{ label: "Profile", href: "/profile" }]} current="My packs" />
+      )}
+      <h1>My packs</h1>
+    </>
+  );
+
+  if (!packs) {
+    return (
+      <>
+        {header}
+        {failed ? <ErrorState message="Could not load your packs." retryHref="/profile/packs" /> : <Loading />}
+      </>
+    );
+  }
+  if (reveal) {
+    return (
+      <>
+        {header}
+        <Reveal key={reveal.packId} {...reveal} onClose={close} />
+      </>
+    );
+  }
 
   return (
     <>
+      {header}
+      <p>
+        <a href="/packs">Browse packs on sale</a>
+      </p>
       {error && <p role="alert">{error}</p>}
       {packs.sealed.length === 0 && packs.opened.length === 0 && <EmptyState title="No packs yet" />}
       {packs.sealed.length > 0 && (
@@ -75,8 +125,8 @@ function Content() {
             {packs.sealed.map((pack) => (
               <li key={pack.packId} className="card">
                 <h3>{pack.name}</h3>
-                <p className="muted">{pack.cardCount} cards, sealed</p>
-                {!pack.openable && <p className="muted">Being confirmed. You can open it once that is done.</p>}
+                <p className="muted">{cardsLabel(pack.cardCount)}, sealed</p>
+                {!pack.openable && <p className="muted">Being confirmed. You can open it once that is done; this page updates by itself.</p>}
                 <button
                   className="button button--primary"
                   type="button"
@@ -146,7 +196,9 @@ function Reveal({ name, cards, fresh, onClose }: { name: string; cards: OpenedCa
         </button>
       </div>
       <p role="status">
-        {hidden.length === 0 ? `All ${cards.length} cards revealed.` : `${hidden.length} cards to reveal.`}
+        {hidden.length === 0
+          ? `${cards.length === 1 ? "The card is" : `All ${cards.length} cards are`} revealed.`
+          : `${cardsLabel(hidden.length)} to reveal.`}
       </p>
       <CollectibleGrid>
         {cards.map((card) =>
@@ -182,6 +234,13 @@ function Reveal({ name, cards, fresh, onClose }: { name: string; cards: OpenedCa
           ),
         )}
       </CollectibleGrid>
+      {hidden.length === 0 && (
+        <p className="actions">
+          <Link className="button button--primary" href="/profile">
+            View in My collection
+          </Link>
+        </p>
+      )}
     </>
   );
 }

@@ -3,10 +3,12 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { PackContents } from "@/components/PackContents";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth";
-import { formatPrice } from "@/lib/packs";
+import { findPack, formatPrice, packsHref, pageNumber, type PublicPack } from "@/lib/packs";
 import { cancelOrder, getOrder, payOrder, type Order } from "@/lib/shop";
 import { useSession } from "@/lib/useSession";
 
@@ -17,6 +19,9 @@ const STUCK_MS = 8000;
 export default function CheckoutPage() {
   return (
     <AppShell current="packs">
+      <Suspense fallback={<Trail page={1} />}>
+        <CurrentTrail />
+      </Suspense>
       <h1>Checkout</h1>
       <Suspense fallback={<Loading />}>
         <Checkout />
@@ -25,9 +30,26 @@ export default function CheckoutPage() {
   );
 }
 
+function CurrentTrail() {
+  return <Trail page={pageNumber(useSearchParams().get("page"))} />;
+}
+
+function Trail({ page }: { page: number }) {
+  return (
+    <Breadcrumbs
+      trail={[
+        { label: "Packs on sale", href: packsHref(page) },
+      ]}
+      current="Checkout"
+    />
+  );
+}
+
 function Checkout() {
   const session = useSession();
-  const orderId = useSearchParams().get("order");
+  const params = useSearchParams();
+  const orderId = params.get("order");
+  const listHref = packsHref(pageNumber(params.get("page")));
   const [order, setOrder] = useState<Order>();
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState("");
@@ -35,6 +57,13 @@ function Checkout() {
   const token = session?.accessToken;
   const router = useRouter();
   const heading = useRef<HTMLHeadingElement>(null);
+  const [pack, setPack] = useState<PublicPack>();
+  const definitionId = order?.packDefinitionId;
+
+  // without it the order can still be paid, so a failure just leaves the details out
+  useEffect(() => {
+    if (definitionId) findPack(definitionId).then(setPack, () => {});
+  }, [definitionId]);
 
   const refresh = useCallback(() => {
     if (!token || !orderId) return;
@@ -92,7 +121,7 @@ function Checkout() {
           <p className="muted">Payments are simulated: no money moves.</p>
           <div className="actions">
             <button className="button button--primary" type="button" disabled={busy} onClick={() => act(payOrder)}>
-              Pay
+              Pay {formatPrice(order.priceMinor, order.currency)}
             </button>
             <button className="button" type="button" disabled={busy} onClick={() => act(cancelOrder)}>
               Cancel
@@ -118,7 +147,7 @@ function Checkout() {
       )}
       {order.status === "FULFILLED" && (
         <p role="status">
-          Your sealed pack is ready. <a href="/my-packs">Go to my packs</a>
+          Your sealed pack is ready. <a href="/profile/packs">Go to my packs</a>
         </p>
       )}
       {["EXPIRED", "FAILED", "CANCELLED"].includes(order.status) && (
@@ -128,12 +157,13 @@ function Checkout() {
             : order.status === "FAILED"
               ? "The payment did not go through."
               : "You cancelled this order."}{" "}
-          <a href="/packs">Back to packs</a>
+          <a href={listHref}>Back to packs</a>
         </p>
       )}
       {order.status === "REFUND_PENDING" && <p role="status">Your money is being returned.</p>}
       {order.status === "REFUNDED" && <p role="status">This order was refunded.</p>}
       {error && <p role="alert">{error}</p>}
+      {pack && <PackContents pack={pack} linked={false} />}
     </div>
   );
 }

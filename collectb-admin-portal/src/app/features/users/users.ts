@@ -21,8 +21,10 @@ import {
   UserDetail,
 } from '../../core/models';
 import { ViewDetailsCellRenderer } from './view-details-cell-renderer';
+import { ISSUER_ROLE, SELF_ISSUER_NOTE } from '../../core/self-grant';
 import { defaultColDef } from '../../core/grid-defaults';
 import { registerAgGridTheme } from '../../core/ag-grid-theme';
+import { AdminStepUpNotice } from '../../core/admin-step-up-notice';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 registerAgGridTheme();
@@ -37,6 +39,7 @@ registerAgGridTheme();
 @Component({
   selector: 'app-users',
   imports: [
+    AdminStepUpNotice,
     AgGridAngular,
     FormsModule,
     ButtonModule,
@@ -55,19 +58,10 @@ export class Users implements OnInit {
 
   readonly rows = signal<PlatformUserRow[]>([]);
   readonly manageableBrands = signal<Brand[]>([]);
-  readonly assignableRoles = signal<string[]>([]);
   readonly loading = signal(true);
-  readonly successMessage = signal<string | null>(null);
-  readonly errorMessage = signal<string | null>(null);
 
-  /** Whether the caller can manage more than one brand's users here - drives whether the grant
-   *  form and the table itself show a "Brand" picker/column at all (a BRAND_ADMIN with exactly
-   *  one brand has nothing to disambiguate). */
+  /** Whether the caller is a platform identity manager (vs. a brand-scoped Brand Admin). */
   readonly isPlatformAdmin = () => this.currentUser.canManageRolePermissions();
-
-  grantBrandId: string | null = null;
-  grantEmail = '';
-  grantRoleName: string | null = null;
 
   // --- "Add user" dialog state (platform admin only) ---
   readonly actorTypes: string[] = [...ACTOR_TYPES];
@@ -130,40 +124,6 @@ export class Users implements OnInit {
       },
       error: () => this.loading.set(false),
     });
-  }
-
-  onGrantBrandChange(): void {
-    this.grantRoleName = null;
-    this.assignableRoles.set([]);
-    if (!this.grantBrandId) {
-      return;
-    }
-    this.api.getAssignableRoles(this.grantBrandId).subscribe({
-      next: (roles) => this.assignableRoles.set(roles),
-      error: () => {
-        // Leaving the picker empty is enough feedback if this fails.
-      },
-    });
-  }
-
-  grant(): void {
-    this.successMessage.set(null);
-    this.errorMessage.set(null);
-    if (!this.grantBrandId || !this.grantEmail || !this.grantRoleName) {
-      this.errorMessage.set('Brand, email and role are required');
-      return;
-    }
-    this.api
-      .grantUser({ brandId: this.grantBrandId, email: this.grantEmail, roleName: this.grantRoleName })
-      .subscribe({
-        next: () => {
-          this.successMessage.set(`Granted ${this.grantRoleName} to ${this.grantEmail}`);
-          this.grantEmail = '';
-          this.grantRoleName = null;
-          this.reload();
-        },
-        error: (err) => this.errorMessage.set(err.error ?? 'Failed to grant access'),
-      });
   }
 
   /** Opens the "Add user" dialog (platform admin only) - creates a brand-new platform_user with
@@ -321,6 +281,14 @@ export class Users implements OnInit {
     const me = this.currentUser.me();
     const user = this.selectedUser();
     return !!me && !!user && me.userId === user.userId;
+  }
+
+  readonly selfIssuerNote = SELF_ISSUER_NOTE;
+
+  /** The catalog for the "add role" picker, without the role nobody may give themselves. */
+  grantableRoles(): RoleCatalogEntry[] {
+    const catalog = this.roleCatalog();
+    return this.isViewingSelf() ? catalog.filter((role) => role.roleName !== ISSUER_ROLE) : catalog;
   }
 
   grantRoleToSelectedUser(): void {
