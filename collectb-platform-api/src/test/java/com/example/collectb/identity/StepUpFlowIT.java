@@ -68,6 +68,10 @@ class StepUpFlowIT {
 				.content("{\"email\": \"%s\", \"displayName\": \"Step Up\", \"password\": \"%s\"}".formatted(email, PASSWORD)))
 				.andExpect(status().isCreated());
 		userId = jdbc.queryForObject("SELECT user_id FROM platform_user WHERE email = ?", UUID.class, email);
+		// the brand portal admits brand and platform accounts only (SEC-01)
+		jdbc.update("INSERT INTO role_assignment (role_assignment_id, user_id, role_id, scope_type, scope_id, status, "
+				+ "assigned_at, assigned_by) SELECT gen_random_uuid(), ?, role_id, 'BRAND', gen_random_uuid(), 'ACTIVE', "
+				+ "now(), ? FROM role WHERE role_name = 'BRAND_VIEWER'", userId, userId);
 		String enrollment = mfa.beginEnrollment(userId).secretBase32();
 		secret = base32Decode(enrollment);
 		mfa.confirmEnrollment(userId, TotpGenerator.code(secret, TotpGenerator.stepAt(Instant.now())));

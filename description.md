@@ -1250,3 +1250,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Checkout shows brand, collection, card count and odds, and the Pay button names the price. Items and packs being confirmed refresh every 5 seconds.
 - Packs link to their collection and a collection lists its packs on sale; the public packs response gained `collectionId`. A finished reveal and an empty collection offer a next step.
 - Sign-up, sign-in and portal choice have the shared menu. Account shows the details form under one status line in place of five status fields.
+
+## 2026-12-19 - Collector accounts stay out of the brand portal (SEC-01)
+- A collector signed in to the collector portal got into the brand portal by single sign-on: the shared sign-in cookie, not a shared token. The authorization server now refuses client `collectb-web` to an account with no non-collector role, at `/oauth2/authorize` (matched on the decoded path; to `/login?notAllowed`) and at `/oauth2/token`.
+- The portal APIs already required brand or platform permissions, so no brand data was exposed through them.
