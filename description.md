@@ -1255,3 +1255,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Removed the "Grant access" card from the admin portal's Users page; the details dialog's "Add role" already does it. Also removed a stray unclosed `cb-card` wrapper around the grid.
 - A Brand Admin adds someone who is not yet in their list from the brand's Team access tab, which keeps its grant form.
 - Verified with the portal tests (104 passed) and the production build. Not looked at in a running app.
+
+## 2026-12-19 - My Brands: one row per brand
+- A brand on which the user holds several roles appeared once per role. The admin portal now groups them into one row with a "My roles" list; the API is unchanged.
+- Verified with the portal tests (105 passed, one new for the grouping) and the production build. Not looked at in a running app.
