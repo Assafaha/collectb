@@ -14,6 +14,8 @@ export interface Guide {
 }
 
 export const GUIDES: Guide[] = [
+  { id: 'create-a-collection', title: 'Create a collection', summary: 'From a new set to published.', audience: 'brand' },
+  { id: 'get-a-template-approved', title: 'Get a template approved', summary: 'Define a collectible, send it for review and publish it.', audience: 'brand' },
   { id: 'using-help', title: 'Using Help', summary: 'Where the guides are and who sees them.', audience: 'everyone' },
 ];
 
