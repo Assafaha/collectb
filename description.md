@@ -1264,3 +1264,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-19 - My Brands: one row per brand
 - A brand on which the user holds several roles appeared once per role. The admin portal now groups them into one row with a "My roles" list; the API is unchanged.
 - Verified with the portal tests (105 passed, one new for the grouping) and the production build. Not looked at in a running app.
+
+## 2026-12-19 - Users tab is for platform admins only
+- The Users tab duplicated each brand's Team access tab for brand users. It is now shown to platform admins only; anyone else who opens its address lands on My Brands.
+- Portal visibility only: the API and its brand scoping are unchanged. Team access does not show effective permissions, which the Users details dialog did.
+- Verified with the portal tests (two new) and the production build. Not looked at in a running app.
