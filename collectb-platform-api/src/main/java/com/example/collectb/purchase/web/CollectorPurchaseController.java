@@ -138,9 +138,9 @@ public class CollectorPurchaseController {
 	@ExceptionHandler(BuyerRestrictedException.class)
 	ResponseEntity<String> restricted(BuyerRestrictedException ex) {
 		return error(HttpStatus.FORBIDDEN, switch (ex.reason()) {
-			case AGE_UNCONFIRMED -> "Confirm your birth date in your profile to buy packs";
+			case AGE_UNCONFIRMED -> "Confirm your birth date in Account to buy packs";
 			case UNDERAGE -> "Packs are sold only to adults";
-			case LOCATION_UNKNOWN -> "Add your country in your profile to buy packs";
+			case LOCATION_UNKNOWN -> "Add your country in Account to buy packs";
 			case LOCATION_BLOCKED -> "Packs are not available where you are";
 		});
 	}

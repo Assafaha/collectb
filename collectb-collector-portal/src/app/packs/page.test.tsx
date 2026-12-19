@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Packs from "./page";
 import { ApiError } from "@/lib/api";
+import { packsReturn } from "@/lib/returnTo";
 
 const { push, user, checkout, query } = vi.hoisted(() => ({
   push: vi.fn(),
@@ -93,24 +94,28 @@ describe("Packs", () => {
   it("says why a buyer is refused and points to the profile when it can be fixed", async () => {
     answer({ items: [pack] });
     user.mockResolvedValue({ access_token: "t" });
-    checkout.mockRejectedValue(new ApiError(403, "Confirm your birth date in your profile to buy packs"));
+    checkout.mockRejectedValue(new ApiError(403, "Confirm your birth date in Account to buy packs"));
     render(<Packs />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Buy Origins booster" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Confirm your birth date in your profile");
-    expect(screen.getByRole("link", { name: "Open your profile" })).toHaveAttribute("href", "/profile/account");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Confirm your birth date in Account");
+    expect(screen.getByRole("link", { name: "Open Account" })).toHaveAttribute("href", "/profile/account");
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("sends a visitor to sign in", async () => {
-    answer({ items: [pack] });
+  it("offers a visitor sign-in or an account, and remembers the page", async () => {
+    query.value = "page=2";
+    answer({ items: many(10) });
     user.mockResolvedValue(null);
     render(<Packs />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Buy Origins booster" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Buy Pack 10" }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/sign-in"));
+    expect(await screen.findByRole("link", { name: "create an account" })).toHaveAttribute("href", "/register");
+    expect(screen.getByRole("link", { name: "sign in" })).toHaveAttribute("href", "/sign-in");
+    expect(packsReturn()).toBe("/packs?page=2");
+    expect(push).not.toHaveBeenCalled();
     expect(checkout).not.toHaveBeenCalled();
   });
 
