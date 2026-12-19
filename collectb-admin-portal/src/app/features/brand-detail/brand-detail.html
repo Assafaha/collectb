@@ -69,6 +69,10 @@
     </ul>
   }
 
+  @if (selfGrantNote(); as note) {
+    <p>{{ note }}</p>
+  }
+
   @if (!editingUser() || roleOptions().length > 0) {
     <form class="cb-form-row" (ngSubmit)="grant()">
       @if (!editingUser()) {

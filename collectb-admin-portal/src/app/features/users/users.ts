@@ -21,6 +21,7 @@ import {
   UserDetail,
 } from '../../core/models';
 import { ViewDetailsCellRenderer } from './view-details-cell-renderer';
+import { ISSUER_ROLE, SELF_ISSUER_NOTE } from '../../core/self-grant';
 import { defaultColDef } from '../../core/grid-defaults';
 import { registerAgGridTheme } from '../../core/ag-grid-theme';
 import { AdminStepUpNotice } from '../../core/admin-step-up-notice';
@@ -280,6 +281,14 @@ export class Users implements OnInit {
     const me = this.currentUser.me();
     const user = this.selectedUser();
     return !!me && !!user && me.userId === user.userId;
+  }
+
+  readonly selfIssuerNote = SELF_ISSUER_NOTE;
+
+  /** The catalog for the "add role" picker, without the role nobody may give themselves. */
+  grantableRoles(): RoleCatalogEntry[] {
+    const catalog = this.roleCatalog();
+    return this.isViewingSelf() ? catalog.filter((role) => role.roleName !== ISSUER_ROLE) : catalog;
   }
 
   grantRoleToSelectedUser(): void {

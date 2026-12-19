@@ -15,6 +15,8 @@ import { EditAccessCellRenderer } from './edit-access-cell-renderer';
 import { defaultColDef } from '../../core/grid-defaults';
 import { registerAgGridTheme } from '../../core/ag-grid-theme';
 import { AdminStepUpNotice } from '../../core/admin-step-up-notice';
+import { CurrentUserService } from '../../core/current-user.service';
+import { ISSUER_ROLE, SELF_ISSUER_NOTE } from '../../core/self-grant';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 registerAgGridTheme();
@@ -42,6 +44,7 @@ registerAgGridTheme();
 export class BrandDetail implements OnInit {
   private readonly api = inject(BrandPortalApiService);
   private readonly route = inject(ActivatedRoute);
+  private readonly currentUser = inject(CurrentUserService);
 
   private brandId = '';
 
@@ -55,10 +58,26 @@ export class BrandDetail implements OnInit {
   /** The user whose access is being edited; null when adding access for someone new. */
   private readonly editingUserId = signal<string | null>(null);
   readonly editingUser = computed(() => this.users().find((user) => user.userId === this.editingUserId()) ?? null);
-  readonly roleOptions = computed(() => {
+  private readonly email = signal('');
+  private readonly grantingSelf = computed(() => {
+    const me = this.currentUser.me();
+    const user = this.editingUser();
+    if (!me) {
+      return false;
+    }
+    return user ? user.userId === me.userId : this.email().trim().toLowerCase() === me.email.toLowerCase();
+  });
+  private readonly rolesNotHeld = computed(() => {
     const held = this.editingUser()?.assignments.map((assignment) => assignment.roleName) ?? [];
     return this.assignableRoles().filter((role) => !held.includes(role));
   });
+  readonly roleOptions = computed(() =>
+    this.rolesNotHeld().filter((role) => !(this.grantingSelf() && role === ISSUER_ROLE)),
+  );
+  /** Why a role is missing from the picker, when it was left out. */
+  readonly selfGrantNote = computed(() =>
+    this.grantingSelf() && this.rolesNotHeld().includes(ISSUER_ROLE) ? SELF_ISSUER_NOTE : null,
+  );
   readonly confirmingRevokeId = signal<string | null>(null);
   readonly saving = signal(false);
   readonly dialogSuccessMessage = signal<string | null>(null);
@@ -66,7 +85,15 @@ export class BrandDetail implements OnInit {
   /** Counts dialog openings, so a late answer never lands in a dialog opened after its request. */
   private opening = 0;
 
-  grantEmail = '';
+  get grantEmail(): string {
+    return this.email();
+  }
+  set grantEmail(value: string) {
+    this.email.set(value);
+    if (this.grantRoleName && !this.roleOptions().includes(this.grantRoleName)) {
+      this.grantRoleName = null;
+    }
+  }
   grantRoleName: string | null = null;
 
   readonly columnDefs: ColDef<BrandUserRow>[] = [

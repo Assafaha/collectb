@@ -1274,3 +1274,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The Users tab duplicated each brand's Team access tab for brand users. It is now shown to platform admins only; anyone else who opens its address lands on My Brands.
 - Portal visibility only: the API and its brand scoping are unchanged. Team access does not show effective permissions, which the Users details dialog did.
 - Verified with the portal tests (two new) and the production build. Not looked at in a running app.
+
+## 2026-12-19 - The portal no longer offers Brand Issuer on your own account
+- The server refuses a self-grant of BRAND_ISSUER (D-06), and the portal showed only "Failed to grant access". Team access and the Users details dialog now leave the role out on your own account and say why.
+- The server rule is unchanged. The platform admin's brand page takes a typed email and still shows the generic message.
+- Verified with the portal tests (114 passed) and the production build. Not looked at in a running app.
