@@ -1264,3 +1264,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-19 - My Brands: one row per brand
 - A brand on which the user holds several roles appeared once per role. The admin portal now groups them into one row with a "My roles" list; the API is unchanged.
 - Verified with the portal tests (105 passed, one new for the grouping) and the production build. Not looked at in a running app.
+
+## 2026-12-19 - Team access: roles are granted and revoked from the user table
+- Replaced the "Grant access" card and the per-role revoke buttons on a brand's Team access tab. "Add access" above the table adds someone new; "Edit roles" on a row adds or revokes that user's roles in a dialog, and a revoke now asks to be confirmed.
+- The platform admin's brand page still has the old card and buttons.
+- Verified with the portal tests (111 passed) and the production build; code and UX reviews from the source. Not looked at in a running app.

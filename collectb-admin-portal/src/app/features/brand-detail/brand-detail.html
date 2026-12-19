@@ -8,7 +8,12 @@
 }
 
 <div class="cb-card">
-  <h2>Users with access</h2>
+  <div class="team-toolbar">
+    <h2>Users with access</h2>
+    @if (assignableRoles().length > 0) {
+      <p-button type="button" label="Add access" icon="pi pi-user-plus" (click)="openDialog()"></p-button>
+    }
+  </div>
   @if (loading()) {
     <p class="cb-empty-state">Loading&hellip;</p>
   } @else if (users().length === 0) {
@@ -24,17 +29,62 @@
   }
 </div>
 
-<div class="cb-card">
-  <h2>Grant access</h2>
-  <div class="cb-form-row">
-    <div class="cb-field">
-      <label for="grant-email">User email</label>
-      <input pInputText id="grant-email" type="text" placeholder="user@example.com" [(ngModel)]="grantEmail" />
-    </div>
-    <div class="cb-field">
-      <label for="grant-role">Role</label>
-      <p-select id="grant-role" [options]="assignableRoles()" [(ngModel)]="grantRoleName" placeholder="Select role"></p-select>
-    </div>
-    <p-button type="button" label="Grant access" (click)="grant()"></p-button>
-  </div>
-</div>
+<p-dialog
+  [header]="editingUser() ? 'Edit roles' : 'Add access'"
+  [(visible)]="dialogVisible"
+  [modal]="true"
+  [style]="{ width: '480px' }"
+  [breakpoints]="{ '560px': '95vw' }"
+>
+  <app-admin-step-up-notice />
+  @if (dialogSuccessMessage()) {
+    <p-message severity="success">{{ dialogSuccessMessage() }}</p-message>
+  }
+  @if (dialogErrorMessage()) {
+    <p-message severity="error">{{ dialogErrorMessage() }}</p-message>
+  }
+
+  @if (editingUser(); as user) {
+    <p><strong>{{ user.userDisplayName }}</strong> {{ user.userEmail }}</p>
+    <h3>Roles</h3>
+    <ul class="access-roles">
+      @for (assignment of user.assignments; track assignment.roleAssignmentId) {
+        <li>
+          @if (confirmingRevokeId() === assignment.roleAssignmentId) {
+            <span>Revoke {{ assignment.roleName }}?</span>
+            <span class="access-roles__actions">
+              <p-button type="button" size="small" severity="danger" label="Confirm revoke" [disabled]="saving()"
+                        (click)="revoke(assignment.roleAssignmentId)"></p-button>
+              <p-button type="button" size="small" severity="secondary" label="Keep"
+                        (click)="confirmingRevokeId.set(null)"></p-button>
+            </span>
+          } @else {
+            <span>{{ assignment.roleName }}</span>
+            <p-button type="button" size="small" severity="danger" [outlined]="true" label="Revoke"
+                      [ariaLabel]="'Revoke ' + assignment.roleName" [disabled]="saving()"
+                      (click)="confirmingRevokeId.set(assignment.roleAssignmentId)"></p-button>
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  @if (!editingUser() || roleOptions().length > 0) {
+    <form class="cb-form-row" (ngSubmit)="grant()">
+      @if (!editingUser()) {
+        <div class="cb-field">
+          <label for="grant-email">User email</label>
+          <input pInputText id="grant-email" name="email" type="email" placeholder="user@example.com"
+                 [(ngModel)]="grantEmail" />
+        </div>
+      }
+      <div class="cb-field">
+        <label for="grant-role">{{ editingUser() ? 'Add a role' : 'Role' }}</label>
+        <p-select inputId="grant-role" name="role" [options]="roleOptions()" [(ngModel)]="grantRoleName"
+                  placeholder="Select role" appendTo="body"></p-select>
+      </div>
+      <p-button type="submit" [label]="editingUser() ? 'Add role' : 'Grant access'" icon="pi pi-check"
+                [loading]="saving()"></p-button>
+    </form>
+  }
+</p-dialog>
