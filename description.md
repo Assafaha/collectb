@@ -1256,6 +1256,11 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - A Brand Admin adds someone who is not yet in their list from the brand's Team access tab, which keeps its grant form.
 - Verified with the portal tests (104 passed) and the production build. Not looked at in a running app.
 
+## 2026-12-19 - Collector accounts stay out of the brand portal (SEC-01)
+- A collector signed in to the collector portal got into the brand portal by single sign-on: the shared sign-in cookie, not a shared token. The authorization server now refuses client `collectb-web` to an account with no non-collector role, at `/oauth2/authorize` (matched on the decoded path; to `/login?notAllowed`) and at `/oauth2/token`.
+- The portal APIs already required brand or platform permissions, so no brand data was exposed through them.
+
+
 ## 2026-12-19 - My Brands: one row per brand
 - A brand on which the user holds several roles appeared once per role. The admin portal now groups them into one row with a "My roles" list; the API is unchanged.
 - Verified with the portal tests (105 passed, one new for the grouping) and the production build. Not looked at in a running app.

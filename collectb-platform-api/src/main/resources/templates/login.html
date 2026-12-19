@@ -176,6 +176,9 @@
 		<div class="alert alert-error" th:if="${param.error}">
 			Invalid username or password. Please try again.
 		</div>
+		<div class="alert alert-error" th:if="${param.notAllowed}">
+			The account you are signed in with has no access to the brand portal. Sign in with a brand or platform account.
+		</div>
 		<div class="alert alert-info" th:if="${param.logout}">
 			You have been logged out.
 		</div>

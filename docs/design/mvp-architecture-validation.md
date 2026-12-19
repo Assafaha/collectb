@@ -891,3 +891,8 @@ Behavior of the already-built user-administration screens and APIs, kept here so
 - **Gaps after PK-41.** A conflicting event holds a sale for ever (no resolution workflow); a mismatch only reconciliation sees is not stored; chargebacks have no event of their own, so PK-61 must not report them as refunds; a refund after a payout with no later sales is never recovered.
 - **Logs.** Failed writes are logged by exception class only and the datasource sets `logServerErrorDetail=false`, so a database error cannot name a held template or serial. A refund seen inside the fill transaction stops the fill.
 - **Left for later:** PK-41 pays out only `FULFILLED` orders whose money is still `CAPTURED`; PK-50 (buyer from the token, rate limit, something that delivers mock events in the running app), PK-34 (consume `pack.mint-requested`). Of the PK-23 obligations, protecting `pack_template` and odds, limiting reads of the draw tables, the non-owner database role and real alerting are still open.
+
+### Brand portal sign-in (SEC-01)
+
+The portals share one sign-in session on the authorization server but not tokens. Client `collectb-web` (brand and admin portal) is issued only to accounts holding at least one role that is not a collector role; the rule is enforced on authorize and on every token request.
+Tokens are not bound to a client: a collector token is still accepted by the API on its own permissions, so brand data is protected by the method-level permission and brand-scope checks, not by this rule.

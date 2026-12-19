@@ -61,6 +61,12 @@ public class JwtClaimsCustomizerConfig {
 					.filter(current -> current.isEnabled() && current.isAccountNonLocked() && current.isAccountNonExpired())
 					.orElseThrow(() -> new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT));
 
+			// SEC-01: checked on the code exchange and on every refresh
+			if (BrandPortalAccess.CLIENT_ID.equals(context.getRegisteredClient().getClientId())
+					&& !BrandPortalAccess.allows(user)) {
+				throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+			}
+
 			List<Map<String, Object>> scopeGrants = user.getScopeGrants().stream()
 					.map(grant -> {
 						UUID scopeId = grant.scopeId();

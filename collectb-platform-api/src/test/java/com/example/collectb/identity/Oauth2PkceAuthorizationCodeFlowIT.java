@@ -42,8 +42,8 @@ import com.jayway.jsonpath.JsonPath;
 @Import(PostgresTestcontainerConfiguration.class)
 class Oauth2PkceAuthorizationCodeFlowIT {
 
-	private static final String CLIENT_ID = "collectb-web";
-	private static final String REDIRECT_URI = "http://127.0.0.1:3000/callback";
+	private static final String CLIENT_ID = "collectb-collector";
+	private static final String REDIRECT_URI = "http://127.0.0.1:3001/callback";
 
 	@Autowired
 	private MockMvc mockMvc;
