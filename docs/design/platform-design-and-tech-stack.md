@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2026-12-18.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2026-12-20.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -88,6 +88,7 @@ These principles recur throughout the source and are collected here so they can 
 | Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
 | Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
+| Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
 
 ## 2. Domain model
 
@@ -240,7 +241,7 @@ The source proposes these state progressions. They are a starting vocabulary, no
 |---|---|
 | Collectible Template | `DRAFT` → `READY_FOR_REVIEW` → `APPROVED` → `PUBLISHED` → `RETIRED` |
 | ADC | Three separate fields. `issuance_status`: `PENDING_ISSUANCE` → `ISSUED`, `ISSUANCE_FAILED` or `CANCELLED`. `mint_status`: `NOT_SUBMITTED` → `SUBMITTED` → `CONFIRMED` or `FAILED`. `asset_status`: `ACTIVE` ↔ `FROZEN` → `REVOKED` / `BURNED` |
-| Blockchain Token | `PENDING` → `MINTED` → `TRANSFER_PENDING` → `TRANSFERRED` → `FROZEN` → `RECOVERED` |
+| Blockchain Token | `PENDING` → `MINTED` → `TRANSFER_PENDING` → `TRANSFERRED` → `FROZEN` → `RECOVERED`; a refunded pack's tokens go `BURN_PENDING` → `BURNED` |
 | Marketplace Listing (deferred) | `DRAFT` → `ACTIVE` → `RESERVED` → `SOLD` / `CANCELLED` / `EXPIRED` |
 | Pack Definition | `DRAFT` → `READY_FOR_REVIEW` → `APPROVED` → `PUBLISHED` → `RETIRED` (or `CHANGES_REQUESTED`) |
 | Purchase Order | `HELD` → `PAYMENT_PENDING` → `PAID` → `FULFILLED`; or `EXPIRED`, `FAILED`, `CANCELLED`; then `REFUND_PENDING` → `REFUNDED` |
@@ -744,7 +745,8 @@ sequenceDiagram
 - A pack can be transferred only once every card is `ISSUED`, and passed on again only after its previous transfer is confirmed on the chain.
 - A buyer who is suspended, closed or ineligible gets no wallet and nothing is minted for them until reinstated.
 - A mint that cannot progress is flagged as stuck for a platform operator to retry or release.
-- Designed and not yet built: the one-time reveal of metadata and salt on the chain at opening, burning the tokens of a refunded pack, and a real payment provider.
+- A refund voids the pack at once. Its tokens are burned afterwards, retried until the chain confirms, with an alert when a burn is stuck.
+- Designed and not yet built: the one-time reveal of metadata and salt on the chain at opening, and a real payment provider.
 
 ## 5. Identity and access control
 

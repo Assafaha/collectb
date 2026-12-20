@@ -9,6 +9,7 @@ import com.example.collectb.blockchain.model.MintBatch;
 import com.example.collectb.blockchain.model.MintBatchView;
 import com.example.collectb.blockchain.model.MintView;
 import com.example.collectb.blockchain.model.ProofHash;
+import com.example.collectb.blockchain.model.BurnView;
 import com.example.collectb.blockchain.model.TransferView;
 import com.example.collectb.blockchain.model.WalletAddress;
 
@@ -97,6 +98,20 @@ public interface BlockchainPort {
 
 	/** A transfer by its key, refreshed from the chain while it is not final. Empty when nothing was submitted. */
 	Optional<TransferView> findTransfer(String idempotencyKey);
+
+	/**
+	 * Destroys the tokens of {@code adcIds}, as one transaction signed by the platform: all are burned or none is,
+	 * whoever holds them. Idempotent by key like a mint; while the burn is not final the tokens cannot be moved or
+	 * burned under another key. A new key for the same tokens is for after the previous one FAILED.
+	 *
+	 * @throws BurnNotReadyException when the tokens cannot be burned now; nothing was stored under the key
+	 * @throws IdempotencyConflictException when the key was used with other content
+	 * @throws BlockchainUnavailableException when the outcome is unknown; retry with the same key
+	 */
+	BurnView submitBurn(Collection<UUID> adcIds, String idempotencyKey);
+
+	/** A burn by its key, refreshed from the chain while it is not final. Empty when nothing was submitted. */
+	Optional<BurnView> findBurn(String idempotencyKey);
 
 	/**
 	 * Events seen on-chain, in the order they are delivered after {@code cursor} (the empty string starts at the

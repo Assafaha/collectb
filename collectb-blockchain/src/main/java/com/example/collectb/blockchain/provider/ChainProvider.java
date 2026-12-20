@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.example.collectb.blockchain.model.BurnItem;
+import com.example.collectb.blockchain.model.BurnView;
 import com.example.collectb.blockchain.model.ChainEventPage;
 import com.example.collectb.blockchain.model.MintItem;
 import com.example.collectb.blockchain.model.MintView;
@@ -45,6 +47,19 @@ public interface ChainProvider {
 	/** The current view of an earlier transfer submission. */
 	default Optional<TransferView> findTransfer(String requestKey) {
 		throw new UnsupportedOperationException("this provider does not transfer tokens");
+	}
+
+	/**
+	 * Submits the destruction of all the tokens as one transaction, signed by the platform's operator account: all are
+	 * burned or none is, and FAILED means none was. The events are BURN events, the log index is the position.
+	 */
+	default BurnView submitBurn(List<BurnItem> items, String requestKey) {
+		throw new UnsupportedOperationException("this provider does not burn tokens");
+	}
+
+	/** The current view of an earlier burn submission. */
+	default Optional<BurnView> findBurn(String requestKey) {
+		throw new UnsupportedOperationException("this provider does not burn tokens");
 	}
 
 	/** Events in delivery order after {@code cursor}; see {@code BlockchainPort#observedEvents}. */

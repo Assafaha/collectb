@@ -17,7 +17,8 @@ import com.example.collectb.PostgresTestcontainerConfiguration;
 
 /** PK-35: outside the development bypass, a refund needs MFA, which a password login does not give. */
 @SpringBootTest(properties = { "collectb.catalog.allow-development-mfa-bypass=false", "collectb.pack-mint.enabled=true",
-		"collectb.pack-mint.interval=PT24H", "collectb.pack-transfer.enabled=false" })
+		"collectb.pack-mint.interval=PT24H", "collectb.pack-transfer.enabled=false",
+		"collectb.pack-burn.enabled=false" })
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
 class PackRefundMfaIT {
