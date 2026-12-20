@@ -89,6 +89,7 @@ These principles recur throughout the source and are collected here so they can 
 | Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
 | Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
+| Contract interface (B-06) | Drafted, awaiting the owner’s review: [blockchain-contract-spec.md](blockchain-contract-spec.md). Nothing is compiled or deployed. |
 | Card metadata (CAT-09) | Decided, not yet built. The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. |
 
 ## 2. Domain model

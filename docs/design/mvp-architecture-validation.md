@@ -218,6 +218,8 @@ Decisions taken with the recommended option under the owner's standing permissio
 
 ### Decision D-04 (2026-12-12): what is anchored on-chain
 
+*Contract interface and anchor spec (B-06): [blockchain-contract-spec.md](blockchain-contract-spec.md), drafted, awaiting the owner’s review.*
+
 **Decided by the owner in chat (recommended option B).**
 
 | Question | Decision |
