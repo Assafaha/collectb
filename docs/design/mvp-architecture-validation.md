@@ -406,6 +406,8 @@ To revisit with PK-60 (real provider fees, payout capabilities) and PK-06 (legal
 
 Consequences for other tasks: the contract interface (B-06) needs a one-time reveal that freezes metadata, and the hash format (D-04, A-10) needs a per-ADC salt kept off-chain and out of every sealed-pack API, event, log and export. PK-32 (sealed state and open flow), PK-33 (transfer) and PK-34 (mint batch) build on this.
 
+**Card metadata (CAT-09), decided by the owner on 2026-12-20, not built.** The "real metadata" revealed on open is a file the platform generates: one per card, from the approved template, when the card is issued, including its serial number. It follows the ERC-721 metadata shape (name, description, image, attributes), is stored write-once through `MediaStoragePort` and hashed server-side (SHA-256 over RFC 8785 canonical JSON, as in D-04). Brands no longer enter a metadata URI or hash, and both fields leave the template. The file is public over HTTPS once the card is revealed, holds no personal data, and neither it nor its address may be reachable or guessable while the pack is sealed. Left to planning: which module owns generation and the per-card address and hash, what happens to `metadataSchemaVersion`, and how the file hash relates to the salted issuance hash.
+
 ### Decision PK-05 (2026-12-05): refunds and chargebacks
 
 **Decided by the owner in chat.** Base rule from the pack flow discussion: a refund is allowed only for a **sealed** pack still owned by the **original buyer**; it is a safeguard, never a normal path. After opening or transfer it is not offered.
