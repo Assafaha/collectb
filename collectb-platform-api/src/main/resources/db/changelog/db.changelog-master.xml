@@ -22,6 +22,7 @@
 	<include file="changes/018-pack-mint-stuck.xml" relativeToChangelogFile="true"/>
 	<include file="changes/019-blockchain-send-count.xml" relativeToChangelogFile="true"/>
 	<include file="changes/020-pack-transfer-chain.xml" relativeToChangelogFile="true"/>
+	<include file="changes/021-pack-burn-chain.xml" relativeToChangelogFile="true"/>
 	<!-- Demo data last: it provisions edition serials, so the 008 tables must exist. -->
 	<include file="changes/007-seed-catalog-demo.xml" relativeToChangelogFile="true"/>
 	<include file="changes/012-seed-adc-demo.xml" relativeToChangelogFile="true"/>

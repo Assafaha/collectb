@@ -1283,3 +1283,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-19 - Guides stay in step with the portals (DOC-03)
 - The definition of done now says a change to a user-facing flow updates its guide and on-screen help in the same pull request, and a new UI card names the guide it touches.
 - The code reviewer's checklist checks it. Documentation and agent instructions only; no code, so no tests run.
+
+## 2026-12-20 - Tokens of a refunded pack are burned (PK-34c)
+- A refund voided the cards but left their tokens live. A job now burns all of a pack's tokens in one transaction, retries until the chain confirms (new key only after FAILED), and logs `pack_burn_stuck` once after an hour. The refund itself does not wait.
+- Reconciliation now recognises the platform's own burns; a flagged token of a refunded pack is burned too. No operator retry screen.
+- New changeset 021 instead of editing 008/016, as PK-34b did, so local databases need no reset.
+- Verified with the backend suite, including the new `PackBurnIT` on the sandbox chain. No real chain adapter or contract burn role yet (B-06).

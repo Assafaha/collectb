@@ -361,8 +361,13 @@ public class BlockchainReconciler {
 		Object[] t = found.get();
 		UUID tokenId = (UUID) t[0];
 		String mismatch = event.type().equals("TRANSFER") ? transferMismatch(event, tokenId)
+				: event.type().equals("BURN") ? burnMismatch(event, tokenId)
 				: mismatch(event, (String) t[1], (String) t[2], (String) t[3], (Long) t[4], (Integer) t[5]);
 		if (UNDECIDED.equals(mismatch)) {
+			// an earlier delivery (a REVERTED one) may have been matched; it has to be judged again
+			if (event.disposition().equals("MATCHED")) {
+				setDisposition(event, "NEW", null);
+			}
 			// stays NEW and goes to the back of rematch's queue, so waiting events cannot fill its batch
 			jdbc.sql("UPDATE blockchain_event SET last_seen_at = clock_timestamp() WHERE event_id = :id")
 					.param("id", event.eventId()).update();
@@ -391,8 +396,6 @@ public class BlockchainReconciler {
 	 * reverted, and is unexpected once neither is so.
 	 */
 	private String transferMismatch(EventRow e, UUID tokenId) {
-		record Candidate(String state, boolean seen, boolean current) {
-		}
 		var candidates = jdbc.sql("""
 				SELECT r.transfer_state, EXISTS (SELECT 1 FROM blockchain_transfer_hash h
 				           WHERE h.request_key = r.request_key AND h.tx_hash = :tx),
@@ -401,25 +404,46 @@ public class BlockchainReconciler {
 				WHERE i.token_id = :token AND r.from_address = :from AND r.to_address = :to
 				""").param("token", tokenId).param("from", e.from()).param("to", e.to()).param("tx", e.tx())
 				.query((rs, n) -> new Candidate(rs.getString(1), rs.getBoolean(2), rs.getBoolean(3))).list();
+		return judge(e, candidates, "UNEXPECTED_TRANSFER", "CONFIRMED_TRANSFER_REVERTED");
+	}
+
+	/** The same for a burn (PK-34c), matched by token and transaction: who held the token does not matter. */
+	private String burnMismatch(EventRow e, UUID tokenId) {
+		var candidates = jdbc.sql("""
+				SELECT r.burn_state, EXISTS (SELECT 1 FROM blockchain_burn_hash h
+				           WHERE h.request_key = r.request_key AND h.tx_hash = :tx),
+				       coalesce(r.tx_hash = :tx, false)
+				FROM blockchain_burn_item i JOIN blockchain_burn r USING (request_key)
+				WHERE i.token_id = :token
+				""").param("token", tokenId).param("tx", e.tx())
+				.query((rs, n) -> new Candidate(rs.getString(1), rs.getBoolean(2), rs.getBoolean(3))).list();
+		return judge(e, candidates, "UNEXPECTED_BURN", "CONFIRMED_BURN_REVERTED");
+	}
+
+	/** A request that could explain an event: its state, and whether it was ever or is now in the event's transaction. */
+	private record Candidate(String state, boolean seen, boolean current) {
+	}
+
+	private static String judge(EventRow e, List<Candidate> candidates, String unexpected, String revertedCode) {
 		if (candidates.isEmpty()) {
-			return "UNEXPECTED_TRANSFER";
+			return unexpected;
 		}
 		boolean reverted = e.state().equals("REVERTED") || e.disposition().equals("MISMATCH");
 		if (candidates.stream().anyMatch(r -> r.current() && r.state().equals("CONFIRMED"))) {
-			return reverted ? "CONFIRMED_TRANSFER_REVERTED" : null;
+			return reverted ? revertedCode : null;
 		}
 		if (reverted || candidates.stream().anyMatch(Candidate::seen)) {
 			return null;
 		}
 		boolean open = candidates.stream().anyMatch(r -> !r.state().equals("CONFIRMED") && !r.state().equals("FAILED"));
-		return open || !e.state().equals("CONFIRMED") ? UNDECIDED : "UNEXPECTED_TRANSFER";
+		return open || !e.state().equals("CONFIRMED") ? UNDECIDED : unexpected;
 	}
 
 	/** The reason the event does not fit the record, or null. */
 	private static String mismatch(EventRow e, String wallet, String mintState, String txHash, Long block, Integer log) {
 		boolean sameTransaction = e.tx().equals(txHash);
 		if (!e.type().equals("MINT")) {
-			return e.type().equals("BURN") ? "UNEXPECTED_BURN" : "UNEXPECTED_TRANSFER";
+			return "UNEXPECTED_TRANSFER";
 		}
 		if (e.state().equals("REVERTED")) {
 			return sameTransaction && mintState.equals("CONFIRMED") ? "CONFIRMED_MINT_REVERTED" : null;

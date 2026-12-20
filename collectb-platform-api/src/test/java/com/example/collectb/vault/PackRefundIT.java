@@ -68,7 +68,8 @@ import com.example.collectb.pack.PackRecordForger;
 /** PK-35: an administrator takes back a sealed pack the buyer still holds, once, and the money goes back once. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
 		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=true", "collectb.pack-mint.interval=PT24H",
-		"collectb.blockchain.reconciliation.enabled=false", "collectb.blockchain.sandbox.block-time=PT0S", "collectb.pack-transfer.enabled=false" })
+		"collectb.blockchain.reconciliation.enabled=false", "collectb.blockchain.sandbox.block-time=PT0S", "collectb.pack-transfer.enabled=false",
+		"collectb.pack-burn.enabled=false" })
 @ExtendWith(OutputCaptureExtension.class)
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)

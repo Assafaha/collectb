@@ -28,6 +28,7 @@ import com.example.collectb.blockchain.model.MintView;
 import com.example.collectb.blockchain.model.ProofHash;
 import com.example.collectb.blockchain.model.TokenRef;
 import com.example.collectb.blockchain.model.TransactionHash;
+import com.example.collectb.blockchain.model.BurnView;
 import com.example.collectb.blockchain.model.TransferView;
 import com.example.collectb.blockchain.model.WalletAddress;
 import com.example.collectb.blockchain.provider.ChainProvider;
@@ -84,6 +85,7 @@ public class BlockchainService implements BlockchainPort {
 	private final ChainProvider provider;
 	private final int requiredConfirmations;
 	private final BlockchainTransfers transfers;
+	private final BlockchainBurns burns;
 
 	/**
 	 * @param requiredConfirmations N of decision D-03, stored with a new mint until the chain's own answer says
@@ -99,6 +101,19 @@ public class BlockchainService implements BlockchainPort {
 		}
 		this.requiredConfirmations = requiredConfirmations;
 		this.transfers = new BlockchainTransfers(jdbc, tx, provider, requiredConfirmations);
+		this.burns = new BlockchainBurns(jdbc, tx, provider, requiredConfirmations);
+	}
+
+	@Override
+	public BurnView submitBurn(Collection<UUID> adcIds, String idempotencyKey) {
+		notInTransaction();
+		return burns.submit(adcIds, key(idempotencyKey));
+	}
+
+	@Override
+	public Optional<BurnView> findBurn(String idempotencyKey) {
+		notInTransaction();
+		return burns.find(key(idempotencyKey));
 	}
 
 	@Override
