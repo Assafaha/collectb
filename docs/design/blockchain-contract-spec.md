@@ -1,6 +1,6 @@
 # On-chain contract and anchor specification (B-06)
 
-**Status: proposed, awaiting the owner's review. No deployment task starts before approval.**
+**Status: the owner accepted the six decisions of §13 on 2026-12-20. The owner's review of the whole spec is still required before any deployment task.**
 The interfaces are in [contracts/ICollectb.sol](contracts/ICollectb.sol). They have not been compiled, and nothing is deployed.
 Builds on D-03, D-04, D-05, PK-04, PK-34 to PK-34c and CAT-09 in [mvp-architecture-validation.md](mvp-architecture-validation.md).
 
@@ -154,11 +154,11 @@ transfer and approval reverts; double reveal; pause and role denial; the adapter
 duplicate request correctly; sealed token order independent of draw position; checkpoint proof vectors matching the Java code; gas
 at 100 items; independent security review before mainnet.
 
-## 13. Decisions for the owner
+## 13. Decisions (accepted by the owner, 2026-12-20)
 
-The interfaces already assume the recommendation in each row.
+The owner accepted the recommendation in every row, and the interfaces assume them.
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 |---|---|---|
 | 1 | Upgradeable contract? | No: redeploy if needed. A proxy's upgrade key could rewrite the proof. |
 | 2 | Holder transfers later? | Blocked now, with a one-way admin switch for a future self-custody option. Enabling it would end off-chain `FROZEN`, let a holder split a sealed pack, and needs the D-05 legal review first. Alternative: blocked for good. |

@@ -1297,3 +1297,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-20 - Contract interface and anchor spec drafted (B-06)
 - Proposed two contracts (cards, checkpoints) in `docs/design/contracts/ICollectb.sol` with `blockchain-contract-spec.md`: all-or-nothing batches of at most 100 (the port allows 500), replay-safe request ids, one reveal per token, no proxy.
 - Six decisions are listed for the owner; the design docs only link the draft until it is reviewed. The Solidity was not compiled and nothing is deployed.
+
+## 2026-12-20 - Owner accepted the B-06 decisions
+- No upgrade proxy; holder transfers blocked behind a one-way switch; a burn skips an already burned token; the reveal anchors the metadata file hash; batches of at most 100; 2-of-3 multisig admin key.
+- Recorded in the spec and design docs. Documentation only; the review of the whole spec before deployment is still open.
