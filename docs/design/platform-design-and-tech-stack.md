@@ -89,7 +89,7 @@ These principles recur throughout the source and are collected here so they can 
 | Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
 | Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
-| Contract interface (B-06) | Drafted, awaiting the owner’s review: [blockchain-contract-spec.md](blockchain-contract-spec.md). Nothing is compiled or deployed. |
+| Contract interface (B-06) | [blockchain-contract-spec.md](blockchain-contract-spec.md): a non-upgradeable ERC-721 card contract and a separate checkpoint registry. Holders cannot move tokens themselves (a one-way admin switch could allow it later). Batches of at most 100; a burn skips an already burned token; the reveal also anchors the metadata file hash; the admin key is a 2-of-3 multisig. Nothing is compiled or deployed, and the whole spec still needs the owner’s review before deployment. |
 | Card metadata (CAT-09) | Decided, not yet built. The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. |
 
 ## 2. Domain model
@@ -203,7 +203,7 @@ The recommended model is to keep the current Digital Passport as the collector-f
 
 | Layer | Should Contain | Should Not Contain |
 |---|---|---|
-| Smart Contract / On-chain token | Contract address, token ID, current owner wallet, mint transaction, immutable issuance hash, initial passport snapshot hash, and optional checkpoint events. | Full TCG metadata, artwork, collector identity, marketplace logic, full Digital Passport content, private custody mapping, or operational recovery workflow details. |
+| Smart Contract / On-chain token | Contract address, token ID, current owner wallet, mint transaction, immutable issuance hash, initial passport snapshot hash, metadata URI (a generic placeholder until revealed) and, after reveal, the metadata file hash. Passport checkpoints sit in a separate registry contract. | Full TCG metadata, artwork, collector identity, marketplace logic, full Digital Passport content, private custody mapping, or operational recovery workflow details. |
 | BlockchainToken table | Internal reference to the on-chain token, chain, contract address, token ID, owner wallet mirror, mint transaction hash, token status, and reconciliation metadata. | Collector profile details, full passport payload, card artwork, or brand catalog payloads. |
 | DigitalPassport table | Current passport pointer, latest version number, latest snapshot URI, latest snapshot hash, authenticity status, and passport operational status. | Historical snapshot payloads or direct blockchain state that should be reconciled by the Blockchain Service. |
 | DigitalPassportVersion table | Immutable version records, snapshot URI, snapshot hash, change reason, creation actor, creation time, and optional checkpoint reference. | Mutable current-state fields that belong on the DigitalPassport row. |
@@ -418,7 +418,7 @@ The BlockchainToken is the ERC-721 representation of the issued ADC on the selec
 | tokenStatus | Off-chain operational state | Internal state used by the Blockchain Service to track whether the token is pending, minted, transfer pending, transferred, frozen, recovered, or failed. |
 | lastReconciledAt | Off-chain operational state | Timestamp of the last successful reconciliation between internal token state and observed blockchain state. |
 
-Open design decision: decide whether passport hash updates are written directly to contract storage, emitted only as blockchain events, or batched as periodic registry checkpoints. For the ADC platform, the recommended approach is to keep the original issuance proof immutable and anchor later Digital Passport versions through checkpoint events or registry roots, rather than overwriting token metadata.
+Decided (D-04, B-06): later passport hashes are batched as periodic registry checkpoints; see [blockchain-contract-spec.md](blockchain-contract-spec.md). The original discussion: whether passport hash updates are written directly to contract storage, emitted only as blockchain events, or batched as periodic registry checkpoints. For the ADC platform, the recommended approach is to keep the original issuance proof immutable and anchor later Digital Passport versions through checkpoint events or registry roots, rather than overwriting token metadata.
 
 #### Blockchain Event
 
@@ -1110,7 +1110,7 @@ Spring Authorization Server with OAuth2, OpenID Connect, MFA, and SSO. Supported
 ### 6.6 Blockchain, custody, and storage
 
 - **Polygon** — low fees, mature ecosystem, Ethereum compatibility, broad NFT adoption.
-- **ERC-721** — for unique collectibles: one ADC = one token.
+- **ERC-721** — for unique collectibles: one ADC = one token. No upgrade proxy; minter, transfer, burn, reveal and pause roles, with the admin key held by a 2-of-3 multisig and the operator key in a KMS (B-06).
 - **Custody** — custodial ownership for most collectors. *Fireblocks:* enterprise-grade, HSM-backed, multi-party computation, recovery support. *BitGo:* large ecosystem, insured custody offerings.
 - **Storage** — do not store images on-chain. Amazon S3 holds card artwork, videos, animation assets, and high-resolution media; CloudFront or Cloudflare delivers them globally.
 
