@@ -61,8 +61,8 @@ Each artwork row points at `s3://collectb-dev-media/brands/<brand>/media/<id>/<f
 cannot upload files, so `DevSeedMediaUploader` puts every bundled image (`resources/dev-seed/<file>.png`)
 there at startup, only in the development profile with `collectb.media.storage.type=s3` and that bucket (the
 MinIO in `docker-compose.yml`); it skips if the object exists and never blocks startup. With the default local
-storage the rows exist but the image is not uploaded. The portal does not render images yet. The metadata URI
-is a placeholder (`https://example.com/...`); generating real metadata is task CAT-09.
+storage the rows exist but the image is not uploaded. The portal does not render images yet. Cards get their metadata
+file (CAT-09) when a pack is filled; the seeded templates carry no metadata fields.
 
 Notes:
 - Passwords are stored as Argon2id hashes (`{argon2}` prefix); the plaintext above is only what you

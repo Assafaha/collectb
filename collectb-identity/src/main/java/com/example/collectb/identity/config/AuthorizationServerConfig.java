@@ -161,6 +161,8 @@ public class AuthorizationServerConfig {
 				.requestMatchers(HttpMethod.GET, "/api/v1/brands/**").permitAll()
 				// the public catalog: published content only, by construction of PublishedCatalogService
 				.requestMatchers(HttpMethod.GET, "/api/v1/catalog/**").permitAll()
+				// a card's metadata file: the controller serves it only for an issued card whose pack is open (CAT-09)
+				.requestMatchers(HttpMethod.GET, "/api/v1/card-metadata/*").permitAll()
 				// Administrator JSON API (manage brands + brand user access), consumed by the
 				// Angular admin-portal's admin/brands routes: requires the browser session login
 				// (formLogin below, via the PKCE flow's /login step) and one of the privileged

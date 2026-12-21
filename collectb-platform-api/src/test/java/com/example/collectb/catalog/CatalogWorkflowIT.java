@@ -92,10 +92,9 @@ class CatalogWorkflowIT {
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"templateCode":"CHARIZARD-HOLO","displayName":"Charizard Holographic",
-								 "editionSize":1000,"metadataSchemaVersion":"1.0",
-								 "metadataUri":"s3://brand-assets/charizard.json","metadataHash":"%s",
+								 "editionSize":1000,
 								 "mediaAssetId":"%s","traits":{"element":"fire","finish":"holographic"}}
-								""".formatted(HEX_HASH, mediaAssetId)))
+								""".formatted(mediaAssetId)))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.publishStatus").value("DRAFT"))
 				.andExpect(jsonPath("$.traits.element").value("fire"))

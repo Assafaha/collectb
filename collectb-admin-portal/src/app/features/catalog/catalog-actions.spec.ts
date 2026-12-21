@@ -11,7 +11,7 @@ const collection = (status: string): CatalogCollection => ({
 
 const template = (status: string): CatalogTemplate => ({
   templateId: 't1', collectionId: 'c1', mediaAssetId: null, templateCode: 'T', displayName: 'Template', rarityId: null, rarity: null,
-  editionSize: 10, metadataSchemaVersion: '1.0', metadataUri: 'https://x', metadataHash: null, traits: null,
+  editionSize: 10, traits: null,
   publishStatus: status, createdByUserId: 'author', updatedByUserId: 'editor', reviewedByUserId: null,
   reviewedAt: null, reviewComment: null, createdAt: '', updatedAt: '',
 });

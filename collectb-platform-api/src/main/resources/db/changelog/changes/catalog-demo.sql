@@ -46,7 +46,7 @@ values
        ('66666666-0000-0000-0000-000000000006', '11111111-1111-1111-1111-111111111111', 'Secret Rare', 6);
 
 insert into collectible_template (template_id, collection_id, media_asset_id, template_code, display_name, rarity_id,
-                                  edition_size, metadata_schema_version, metadata_uri, metadata_hash, publish_status,
+                                  edition_size, publish_status,
                                   traits, created_by_user_id, updated_by_user_id, reviewed_by_user_id, reviewed_at,
                                   review_comment, created_at, updated_at)
 select '44444444-4444-4444-4444-444444444444',
@@ -56,9 +56,6 @@ select '44444444-4444-4444-4444-444444444444',
        'Charizard (4/102)',
        '66666666-0000-0000-0000-000000000004',
        1000,
-       '1.0',
-       'https://example.com/dev-seed/charizard-cel25c-004.json',
-       null,
        'PUBLISHED',
        '{"Type": "Fire", "Stage": "Stage 2", "HP": "120", "Illustrator": "Mitsuhiro Arita", "Card number": "4/102"}'::jsonb,
        author.user_id, author.user_id, reviewer.user_id, now(), 'Seeded sample, approved for manual testing.',
@@ -162,7 +159,7 @@ from (values
 where u.email = 'Satoshi@example.com';
 
 insert into collectible_template (template_id, collection_id, media_asset_id, template_code, display_name, rarity_id,
-                                  edition_size, metadata_schema_version, metadata_uri, metadata_hash, publish_status,
+                                  edition_size, publish_status,
                                   traits, created_by_user_id, updated_by_user_id, reviewed_by_user_id, reviewed_at,
                                   review_comment, created_at, updated_at)
 select cast(p.template_id as uuid),
@@ -175,9 +172,6 @@ select cast(p.template_id as uuid),
        p.name,
        (select r.rarity_id from rarity r where r.brand_id = '11111111-1111-1111-1111-111111111111' and r.name = p.rarity),
        p.edition_size,
-       '1.0',
-       'https://example.com/dev-seed/kanto/' || lpad(cast(p.dex as text), 3, '0') || '.json',
-       null,
        'PUBLISHED',
        jsonb_build_object('Type', p.type, 'Stage', p.stage, 'HP', cast(p.hp as text), 'Pokedex number', cast(p.dex as text)),
        author.user_id, author.user_id, reviewer.user_id, now(), 'Seeded sample, approved for manual testing.',

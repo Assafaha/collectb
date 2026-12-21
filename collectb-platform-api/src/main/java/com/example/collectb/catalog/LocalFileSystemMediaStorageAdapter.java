@@ -69,7 +69,40 @@ public class LocalFileSystemMediaStorageAdapter implements MediaStoragePort {
 			throw new IllegalArgumentException("maxBytes must be positive");
 		}
 		String key = MediaObjectKeys.forBrand(brandId, objectName);
-		Path target = locate(brandId, key);
+		return write(brandId, key, contentType, content, maxBytes);
+	}
+
+	@Override
+	public StoredObject storePrivate(UUID brandId, String objectName, String contentType, InputStream content,
+			long maxBytes) {
+		if (content == null) {
+			throw new IllegalArgumentException("content is required");
+		}
+		if (maxBytes <= 0) {
+			throw new IllegalArgumentException("maxBytes must be positive");
+		}
+		return write(brandId, MediaObjectKeys.forBrandPrivate(brandId, objectName), contentType, content, maxBytes);
+	}
+
+	@Override
+	public byte[] readPrivate(UUID brandId, String objectKey, long maxBytes) {
+		MediaObjectKeys.requireOwnedByPrivate(brandId, objectKey);
+		Path path = root.resolve(objectKey).normalize();
+		if (!path.startsWith(root) || !isRegularFile(path)) {
+			throw new MediaObjectNotFoundException("No object " + objectKey);
+		}
+		try {
+			if (Files.size(path) > maxBytes) {
+				throw new MediaStorageException("Object is larger than " + maxBytes + " bytes", null);
+			}
+			return Files.readAllBytes(path);
+		} catch (IOException ex) {
+			throw new MediaStorageException("Failed to read object", ex);
+		}
+	}
+
+	private StoredObject write(UUID brandId, String key, String contentType, InputStream content, long maxBytes) {
+		Path target = locateAny(brandId, key);
 		Path temp = null;
 		try {
 			requireNearestExistingAncestorInsideRoot(target.getParent());
@@ -153,6 +186,19 @@ public class LocalFileSystemMediaStorageAdapter implements MediaStoragePort {
 	/** {@code local:/brands/...}: identifies the object without revealing where the server keeps it. */
 	private static URI opaqueUri(String objectKey) {
 		return URI.create("local:/" + objectKey);
+	}
+
+	/** Like {@link #locate} but also accepts a key in the private area. */
+	private Path locateAny(UUID brandId, String objectKey) {
+		if (objectKey != null && objectKey.contains("/private/")) {
+			MediaObjectKeys.requireOwnedByPrivate(brandId, objectKey);
+			Path path = root.resolve(objectKey).normalize();
+			if (!path.startsWith(root)) {
+				throw new InvalidMediaObjectKeyException("Not a valid media object key");
+			}
+			return path;
+		}
+		return locate(brandId, objectKey);
 	}
 
 	/** Validates the key for the brand and resolves it strictly inside the storage root. */

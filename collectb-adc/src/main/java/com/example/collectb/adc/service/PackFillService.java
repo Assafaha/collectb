@@ -29,12 +29,14 @@ public class PackFillService {
 	private final SealedPackReader sealed;
 	private final EditionAllocationService editions;
 	private final OwnershipLedgerService ownership;
+	private final CardMetadataService cardMetadata;
 
 	public PackFillService(SealedPackReader sealed, EditionAllocationService editions,
-			OwnershipLedgerService ownership) {
+			OwnershipLedgerService ownership, CardMetadataService cardMetadata) {
 		this.sealed = sealed;
 		this.editions = editions;
 		this.ownership = ownership;
+		this.cardMetadata = cardMetadata;
 	}
 
 	/** For the checks before payment is taken. The result reveals contents: never show or log it. */
@@ -59,6 +61,7 @@ public class PackFillService {
 			Adc adc = Adc.pending(item.templateId(), (UUID) pack[1], buyerCollectorId, item.serial());
 			em.persist(adc);
 			em.flush();
+			cardMetadata.reserve(adc.getAdcId(), adc.getBrandId()); // the card's public token, from birth (CAT-09)
 			editions.attachFromPack(item.templateId(), item.serial(), packId, adc.getAdcId());
 			ownership.openInitial(adc.getAdcId(), buyerCollectorId, null, now);
 			em.createNativeQuery("INSERT INTO pack_adc (pack_id, position, adc_id) VALUES (:p, :o, :a)")

@@ -68,9 +68,8 @@ class CatalogMfaEnforcementIT {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
 						{"templateCode":"MFA-T","displayName":"MFA Template","editionSize":10,
-						 "metadataSchemaVersion":"1.0","metadataUri":"s3://brand-assets/mfa.json",
-						 "metadataHash":"%s","mediaAssetId":null,"traits":{"element":"fire"}}
-						""".formatted(HEX_HASH)))
+						 "mediaAssetId":null,"traits":{"element":"fire"}}
+						"""))
 				.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "templateId");
 		String templateUrl = collectionUrl + "/templates/" + templateId;
 

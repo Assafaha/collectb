@@ -51,15 +51,6 @@ public class CollectibleTemplate {
 	@Column(name = "edition_size", nullable = false)
 	private int editionSize;
 
-	@Column(name = "metadata_schema_version", nullable = false)
-	private String metadataSchemaVersion;
-
-	@Column(name = "metadata_uri", nullable = false)
-	private String metadataUri;
-
-	@Column(name = "metadata_hash")
-	private String metadataHash;
-
 	@JdbcTypeCode(SqlTypes.JSON)
 	@Column(name = "traits", columnDefinition = "jsonb")
 	private Map<String, String> traits;
@@ -93,17 +84,13 @@ public class CollectibleTemplate {
 	}
 
 	public CollectibleTemplate(UUID collectionId, UUID mediaAssetId, String templateCode, String displayName,
-			Rarity rarity, int editionSize, String metadataSchemaVersion, String metadataUri, String metadataHash,
-			Map<String, String> traits, UUID actorId) {
+			Rarity rarity, int editionSize, Map<String, String> traits, UUID actorId) {
 		this.collectionId = collectionId;
 		this.mediaAssetId = mediaAssetId;
 		this.templateCode = templateCode;
 		this.displayName = displayName;
 		this.rarity = rarity;
 		this.editionSize = editionSize;
-		this.metadataSchemaVersion = metadataSchemaVersion;
-		this.metadataUri = metadataUri;
-		this.metadataHash = metadataHash;
 		this.traits = traits == null ? null : Map.copyOf(traits);
 		this.publishStatus = TemplateStatus.DRAFT;
 		this.createdByUserId = actorId;
@@ -123,16 +110,12 @@ public class CollectibleTemplate {
 	}
 
 	public void update(UUID mediaAssetId, String templateCode, String displayName, Rarity rarity, int editionSize,
-			String metadataSchemaVersion, String metadataUri, String metadataHash, Map<String, String> traits,
-			UUID actorId) {
+			Map<String, String> traits, UUID actorId) {
 		this.mediaAssetId = mediaAssetId;
 		this.templateCode = templateCode;
 		this.displayName = displayName;
 		this.rarity = rarity;
 		this.editionSize = editionSize;
-		this.metadataSchemaVersion = metadataSchemaVersion;
-		this.metadataUri = metadataUri;
-		this.metadataHash = metadataHash;
 		this.traits = traits == null ? null : Map.copyOf(traits);
 		this.updatedByUserId = actorId;
 	}
@@ -155,9 +138,6 @@ public class CollectibleTemplate {
 
 	public Rarity getRarityLevel() { return rarity; }
 	public int getEditionSize() { return editionSize; }
-	public String getMetadataSchemaVersion() { return metadataSchemaVersion; }
-	public String getMetadataUri() { return metadataUri; }
-	public String getMetadataHash() { return metadataHash; }
 	public Map<String, String> getTraits() { return traits == null ? null : Map.copyOf(traits); }
 	public TemplateStatus getPublishStatus() { return publishStatus; }
 	public UUID getCreatedByUserId() { return createdByUserId; }

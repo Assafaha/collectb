@@ -90,7 +90,42 @@ public class S3MediaStorageAdapter implements MediaStoragePort {
 		if (maxBytes <= 0) {
 			throw new IllegalArgumentException("maxBytes must be positive");
 		}
-		String key = MediaObjectKeys.forBrand(brandId, objectName);
+		return put(MediaObjectKeys.forBrand(brandId, objectName), contentType, content, maxBytes);
+	}
+
+	@Override
+	public StoredObject storePrivate(UUID brandId, String objectName, String contentType, InputStream content,
+			long maxBytes) {
+		if (content == null) {
+			throw new IllegalArgumentException("content is required");
+		}
+		if (maxBytes <= 0) {
+			throw new IllegalArgumentException("maxBytes must be positive");
+		}
+		return put(MediaObjectKeys.forBrandPrivate(brandId, objectName), contentType, content, maxBytes);
+	}
+
+	@Override
+	public byte[] readPrivate(UUID brandId, String objectKey, long maxBytes) {
+		String key = MediaObjectKeys.requireOwnedByPrivate(brandId, objectKey);
+		GetObjectRequest request = GetObjectRequest.builder().bucket(bucket).key(prefix + key).build();
+		try (ResponseInputStream<GetObjectResponse> in = s3.getObject(request)) {
+			byte[] bytes = in.readNBytes((int) Math.min(maxBytes, Integer.MAX_VALUE - 1) + 1);
+			if (bytes.length > maxBytes) {
+				throw new MediaStorageException("Object is larger than " + maxBytes + " bytes", null);
+			}
+			return bytes;
+		} catch (S3Exception ex) {
+			if (ex.statusCode() == 404) {
+				throw new MediaObjectNotFoundException("No object " + key);
+			}
+			throw new MediaStorageException("Failed to read object", ex);
+		} catch (IOException | SdkException ex) {
+			throw new MediaStorageException("Failed to read object", ex);
+		}
+	}
+
+	private StoredObject put(String key, String contentType, InputStream content, long maxBytes) {
 		Path temp = null;
 		try {
 			temp = Files.createTempFile("collectb-upload-", ".tmp");

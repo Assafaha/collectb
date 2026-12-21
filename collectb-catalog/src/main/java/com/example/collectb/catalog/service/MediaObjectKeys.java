@@ -6,6 +6,8 @@ import java.util.regex.Pattern;
 /**
  * Brand-scoped object keys, shared by every {@link MediaStoragePort} adapter. A key always has exactly the form
  * {@code brands/{brandId}/media/{uuid}/{name}}, which excludes traversal and cross-brand access by construction.
+ * Files the platform writes for itself (the card metadata files) use {@code .../private/...} instead; those keys are never
+ * a media asset and are never delivered through the public media path.
  */
 public final class MediaObjectKeys {
 
@@ -23,14 +25,30 @@ public final class MediaObjectKeys {
 		return "brands/" + brandId + "/media/" + UUID.randomUUID() + "/" + objectName;
 	}
 
+	/** A new unique key in the brand's private area, for files the platform writes itself. */
+	public static String forBrandPrivate(UUID brandId, String objectName) {
+		requireBrand(brandId);
+		requireName(objectName);
+		return "brands/" + brandId + "/private/" + UUID.randomUUID() + "/" + objectName;
+	}
+
+	/** Like {@link #requireOwnedBy} but for a key in the private area. */
+	public static String requireOwnedByPrivate(UUID brandId, String objectKey) {
+		return require(brandId, objectKey, "private");
+	}
+
 	/** Returns the key unchanged if it is well formed and belongs to the brand, otherwise throws. */
 	public static String requireOwnedBy(UUID brandId, String objectKey) {
+		return require(brandId, objectKey, "media");
+	}
+
+	private static String require(UUID brandId, String objectKey, String area) {
 		requireBrand(brandId);
 		if (objectKey == null) {
 			throw new InvalidMediaObjectKeyException("objectKey is required");
 		}
 		String[] parts = objectKey.split("/", -1);
-		boolean wellFormed = parts.length == 5 && parts[0].equals("brands") && parts[2].equals("media")
+		boolean wellFormed = parts.length == 5 && parts[0].equals("brands") && parts[2].equals(area)
 				&& isUuid(parts[1]) && isUuid(parts[3]) && isValidName(parts[4]);
 		if (!wellFormed) {
 			throw new InvalidMediaObjectKeyException("Not a valid media object key");

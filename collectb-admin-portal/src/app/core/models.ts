@@ -93,9 +93,6 @@ export interface CatalogTemplate {
   /** The rarity's name, for display. */
   rarity: string | null;
   editionSize: number;
-  metadataSchemaVersion: string;
-  metadataUri: string;
-  metadataHash: string | null;
   traits: Record<string, string> | null;
   publishStatus: string;
   createdByUserId: string;
@@ -112,9 +109,6 @@ export interface CatalogTemplateRequest {
   displayName: string;
   rarityId: string | null;
   editionSize: number;
-  metadataSchemaVersion: string;
-  metadataUri: string;
-  metadataHash: string | null;
   mediaAssetId: string | null;
   traits: Record<string, string> | null;
 }
