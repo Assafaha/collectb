@@ -30,6 +30,24 @@ public interface MediaStoragePort {
 	 */
 	StoredObject store(UUID brandId, String objectName, String contentType, InputStream content, long maxBytes);
 
+	/**
+	 * Like {@link #store} but in the brand's private area: a file the platform writes for itself, never a media
+	 * asset and never delivered through the public media path. Written once.
+	 */
+	default StoredObject storePrivate(UUID brandId, String objectName, String contentType, InputStream content,
+			long maxBytes) {
+		throw new UnsupportedOperationException("This storage has no private area");
+	}
+
+	/**
+	 * The bytes of a private object, at most {@code maxBytes}.
+	 *
+	 * @throws MediaObjectNotFoundException if the object does not exist
+	 */
+	default byte[] readPrivate(UUID brandId, String objectKey, long maxBytes) {
+		throw new UnsupportedOperationException("This storage has no private area");
+	}
+
 	/** Size and location of the object, or empty if it does not exist. Does not compute the checksum. */
 	Optional<StoredObject> stat(UUID brandId, String objectKey);
 

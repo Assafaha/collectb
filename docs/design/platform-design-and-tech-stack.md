@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2026-12-20.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2026-12-21.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -90,7 +90,7 @@ These principles recur throughout the source and are collected here so they can 
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
 | Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
 | Contract interface (B-06) | Drafted, awaiting the owner’s review: [blockchain-contract-spec.md](blockchain-contract-spec.md). Nothing is compiled or deployed. |
-| Card metadata (CAT-09) | Decided, not yet built. The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. |
+| Card metadata (CAT-09) | Built (2026-12-21). The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. A card is not minted until its file exists. Served at `/api/v1/card-metadata/{token}`; the same 404 for anything not yet public. |
 
 ## 2. Domain model
 
@@ -135,7 +135,7 @@ The most important design decision is to separate the product concept from the t
 
 - Brand: the licensed IP owner, publisher, or rights holder that controls product identity, commercial authorization, collectible governance, brand users, approval rules, and the right to create official collections on the platform.
 - Collection: a brand-managed release, set, season, campaign, or product drop that groups related collectible templates under one release context, including release timing, publishing status, eligibility rules, and commercial governance.
-- Collectible Template: the reusable blueprint for a collectible type before issuance. It defines the card or item identity, rarity, edition size, media asset reference, trait model, publishing status, and validation rules used before ADCs can be minted. The platform generates each card’s metadata file from it at issuance (CAT-09, not yet built: today a template still carries a brand-supplied metadata URI).
+- Collectible Template: the reusable blueprint for a collectible type before issuance. It defines the card or item identity, rarity, edition size, media asset reference, trait model, publishing status, and validation rules used before ADCs can be minted. The platform generates each card’s metadata file from it at issuance (CAT-09): brands enter no metadata URI, hash or schema version.
 - Media Asset: the platform object that represents the artwork, image, video, animation, thumbnail, or other media file used by a template or passport. It stores media-specific details such as storage URI, CDN URI, asset type, content information, and checksum. It should not own metadataHash; metadata and passport hashes belong to metadata, registry, or passport version objects.
 - ADC / Authenticated Digital Collectible: the specific issued asset created from an approved template. This is the business object owned by a collector and linked to serial number, lifecycle state, Digital Passport, Registry Entry, Ownership Record, Custodial Wallet, and optional Blockchain Token proof.
 - Collector: the platform account that receives, owns, views, verifies, trades, or transfers ADCs. The collector owns account-level information such as profile, account status, preferences, KYC status, and eligibility state, but does not directly own blockchain key material in the MVP.
@@ -347,7 +347,6 @@ The platform intentionally separates BrandApplication from Brand. The BrandAppli
 | displayName | Human-readable collectible name, such as a card or character name. |
 | rarity | Commercial and collector-facing rarity classification. |
 | editionSize | Maximum number of ADC instances that may be issued from this template. |
-| metadataSchemaVersion | Version of the metadata contract used to validate template payloads. |
 
 #### Media Asset
 
@@ -748,7 +747,7 @@ sequenceDiagram
 - A buyer who is suspended, closed or ineligible gets no wallet and nothing is minted for them until reinstated.
 - A mint that cannot progress is flagged as stuck for a platform operator to retry or release.
 - A refund voids the pack at once. Its tokens are burned afterwards, retried until the chain confirms, with an alert when a burn is stuck.
-- Designed and not yet built: the metadata file generated for each card (CAT-09), the one-time reveal of its address and the salt on the chain at opening (until then a token carries only a generic placeholder), and a real payment provider.
+- Designed and not yet built: the one-time reveal of its address and the salt on the chain at opening (until then a token carries only a generic placeholder), and a real payment provider.
 
 ## 5. Identity and access control
 

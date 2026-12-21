@@ -17,7 +17,7 @@ report is in `e2e-report/`.
 
 ## What they cover
 
-- `catalog-smoke.e2e.ts`: sign in, catalog tabs and grids, the seeded template, thumbnail loading and the large image view, the template details dialog (metadata URI).
+- `catalog-smoke.e2e.ts`: sign in, catalog tabs and grids, the seeded template, thumbnail loading and the large image view, the template details dialog.
 - `catalog-workflow.e2e.ts`: create/edit a collection through the dialog, template validation and inline media upload, the author never being offered the review, the reviewer approving the collection, publishing the template and then the collection, and delete with confirmation.
 
 ## Notes

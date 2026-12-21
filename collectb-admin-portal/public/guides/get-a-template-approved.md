@@ -1,6 +1,6 @@
 # Get a template approved
 
-A template defines one collectible: its name, artwork and how many copies can ever exist.
+A template defines one collectible: its name, artwork and how many copies can ever exist. You do not write any metadata file: the platform creates one for each card when it is issued, from the template's name, rarity, traits and artwork, and the collection's description.
 
 You need the **Brand Editor** or **Brand Admin** role. Approving and publishing need a **Brand Admin** who did not write the template.
 
@@ -9,9 +9,8 @@ You need the **Brand Editor** or **Brand Admin** role. Approving and publishing 
 1. Open your brand's **Catalog** tab and select the collection's row. Its templates appear below.
 2. Choose **New template**.
 3. Fill in **Code**, **Display name** and **Edition size**, the fixed number of copies.
-4. Fill in **Metadata schema version** and **Metadata URI** (an `https://` or `s3://` address).
-5. Optionally choose a **Rarity** and artwork. A template without a rarity is never drawn into packs.
-6. Choose **Create template**. It is now `DRAFT`.
+4. Optionally choose a **Rarity**, artwork and traits. A template without a rarity is never drawn into packs.
+5. Choose **Create template**. It is now `DRAFT`.
 
 ## Send it for review
 

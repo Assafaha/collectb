@@ -1,6 +1,5 @@
 package com.example.collectb.catalog.service;
 
-import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -79,16 +78,14 @@ public class CollectibleTemplateService {
 		Collection collection = findCollection(brandId, collectionId);
 		requireCollectionAllowsTemplateChanges(collection);
 		TemplateFields fields = validate(request.templateCode(), request.displayName(),
-				request.editionSize(), request.metadataSchemaVersion(), request.metadataUri(), request.metadataHash(),
-				request.traits());
+				request.editionSize(), request.traits());
 		if (templateRepository.existsByCollectionIdAndTemplateCode(collectionId, fields.code())) {
 			throw new IllegalArgumentException("templateCode already in use for this collection: " + fields.code());
 		}
 		validateMediaAsset(brandId, request.mediaAssetId());
 		UUID actorId = CatalogActor.userId(authentication);
 		CollectibleTemplate template = new CollectibleTemplate(collectionId, request.mediaAssetId(), fields.code(),
-				fields.displayName(), rarity(brandId, request.rarityId()), fields.editionSize(), fields.metadataSchemaVersion(),
-				fields.metadataUri(), fields.metadataHash(), fields.traits(), actorId);
+				fields.displayName(), rarity(brandId, request.rarityId()), fields.editionSize(), fields.traits(), actorId);
 		CollectibleTemplate saved = templateRepository.save(template);
 		log.info("Created template templateId={} collectionId={} brandId={} createdBy={}", saved.getTemplateId(),
 				collectionId, brandId, actorId);
@@ -105,16 +102,14 @@ public class CollectibleTemplateService {
 		CollectibleTemplate template = find(collectionId, templateId);
 		requireStatus(template, TemplateStatus.DRAFT, TemplateStatus.CHANGES_REQUESTED);
 		TemplateFields fields = validate(request.templateCode(), request.displayName(),
-				request.editionSize(), request.metadataSchemaVersion(), request.metadataUri(), request.metadataHash(),
-				request.traits());
+				request.editionSize(), request.traits());
 		if (templateRepository.existsByCollectionIdAndTemplateCodeAndTemplateIdNot(collectionId, fields.code(),
 				templateId)) {
 			throw new IllegalArgumentException("templateCode already in use for this collection: " + fields.code());
 		}
 		validateMediaAsset(brandId, request.mediaAssetId());
 		template.update(request.mediaAssetId(), fields.code(), fields.displayName(),
-				rarity(brandId, request.rarityId()), fields.editionSize(), fields.metadataSchemaVersion(), fields.metadataUri(), fields.metadataHash(),
-				fields.traits(), CatalogActor.userId(authentication));
+				rarity(brandId, request.rarityId()), fields.editionSize(), fields.traits(), CatalogActor.userId(authentication));
 		return templateRepository.save(template);
 	}
 
@@ -143,8 +138,7 @@ public class CollectibleTemplateService {
 		}
 		UUID actorId = CatalogActor.userId(authentication);
 		return templateRepository.save(new CollectibleTemplate(collectionId, source.getMediaAssetId(), code, name,
-				source.getRarityLevel(), source.getEditionSize(), source.getMetadataSchemaVersion(), source.getMetadataUri(),
-				source.getMetadataHash(), source.getTraits(), actorId));
+				source.getRarityLevel(), source.getEditionSize(), source.getTraits(), actorId));
 	}
 
 	@PreAuthorize("hasAuthority('TEMPLATE:SUBMIT_FOR_REVIEW') and " + BRAND_EDIT)
@@ -288,17 +282,9 @@ public class CollectibleTemplateService {
 				.orElseThrow(() -> new IllegalArgumentException("rarity is not available: " + rarityId));
 	}
 
-	private static TemplateFields validate(String code, String name, int editionSize,
-			String metadataSchemaVersion, String metadataUri, String metadataHash, Map<String, String> traits) {
+	private static TemplateFields validate(String code, String name, int editionSize, Map<String, String> traits) {
 		String normalizedCode = required(code, "templateCode", 80);
 		String normalizedName = required(name, "displayName", 200);
-		String normalizedSchema = required(metadataSchemaVersion, "metadataSchemaVersion", 20);
-		String normalizedUri = required(metadataUri, "metadataUri", 2048);
-		validateHttpsUri(normalizedUri);
-		String normalizedHash = optional(metadataHash, "metadataHash", 128);
-		if (normalizedHash != null && !normalizedHash.matches("(?i)[0-9a-f]{64}|[0-9a-f]{128}")) {
-			throw new IllegalArgumentException("metadataHash must be a SHA-256 or SHA-512 hex digest");
-		}
 		if (editionSize <= 0) {
 			throw new IllegalArgumentException("editionSize must be positive");
 		}
@@ -307,25 +293,7 @@ public class CollectibleTemplateService {
 						|| entry.getValue() == null || entry.getValue().isBlank())) {
 			throw new IllegalArgumentException("trait names and values must not be blank");
 		}
-		return new TemplateFields(normalizedCode, normalizedName, editionSize, normalizedSchema,
-				normalizedUri, normalizedHash, traits);
-	}
-
-	private static void validateHttpsUri(String value) {
-		try {
-			URI uri = URI.create(value);
-			String scheme = uri.getScheme();
-			boolean validHttps = "https".equalsIgnoreCase(scheme) && uri.getHost() != null;
-			boolean validS3 = "s3".equalsIgnoreCase(scheme) && uri.getHost() != null;
-			if (!validHttps && !validS3) {
-				throw new IllegalArgumentException("metadataUri must be an absolute HTTPS or S3 URI");
-			}
-		} catch (IllegalArgumentException ex) {
-			if (ex.getMessage() != null && ex.getMessage().startsWith("metadataUri must be an absolute")) {
-				throw ex;
-			}
-			throw new IllegalArgumentException("metadataUri must be a valid absolute HTTPS or S3 URI", ex);
-		}
+		return new TemplateFields(normalizedCode, normalizedName, editionSize, traits);
 	}
 
 	private static String required(String value, String field, int maxLength) {
@@ -339,18 +307,10 @@ public class CollectibleTemplateService {
 		return normalized;
 	}
 
-	private static String optional(String value, String field, int maxLength) {
-		if (value == null || value.isBlank()) {
-			return null;
-		}
-		return required(value, field, maxLength);
-	}
-
 	private static String normalizeComment(String comment) {
 		return comment == null || comment.isBlank() ? null : comment.trim();
 	}
 
-	private record TemplateFields(String code, String displayName, int editionSize,
-			String metadataSchemaVersion, String metadataUri, String metadataHash, Map<String, String> traits) {
+	private record TemplateFields(String code, String displayName, int editionSize, Map<String, String> traits) {
 	}
 }

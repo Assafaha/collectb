@@ -74,7 +74,10 @@ There is no chunking: it would break the all-or-nothing transfer and burn. B-08 
   on the salt and is anchored as `metadataHash`.
 - The URI holds at least 128 random bits, is not derived from the ADC id, token id or serial, cannot be listed, and is
   served only once the pack is opened.
-- The URL is permanent on chain, so it uses a dedicated, stable host name (continuity, D-10).
+- The URL is permanent on chain, so it uses a dedicated, stable host name (continuity, D-10). CAT-09 serves each file at
+  `/api/v1/card-metadata/{token}` (the token is 43 URL-safe characters from 32 random bytes); the host name maps to that
+  route, so the base URL is `https://<metadata host>/api/v1/card-metadata/` plus the token. Every case that is not public
+  is one identical 404.
 - The contract emits ERC-4906 `MetadataUpdate`. A failed reveal is retried under a new key; its call data is already
   public, which is acceptable because the pack is open.
 
@@ -139,13 +142,13 @@ chain only protect against other chain accounts.
 
 **B-07 (issuance)**
 - Not `ISSUED` before `CONFIRMED`. Keep the same salt and hashes across retries. Use only an active wallet and apply the
-  mint re-send policy. Reveal after confirmation (needs CAT-09).
+  mint re-send policy. Reveal after confirmation (CAT-09 is built: the file exists before the mint).
 
 **B-09 (checkpoints)**
 - Depends on A-10. Store checkpoints, leaves and proofs. Keep exactly one checkpoint open at a time, so there are no gaps.
 
 **Sealed-pack reveal (needs its own card)**
-- Triggered by `pack.opened`, key `pack-reveal:{packId}:{attempt}`, retried without end with a stuck alert. Depends on CAT-09.
+- Triggered by `pack.opened`, key `pack-reveal:{packId}:{attempt}`, retried without end with a stuck alert. CAT-09 is built.
 
 ## 12. Tests required before any deployment
 

@@ -54,6 +54,9 @@ public class PackMintService {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 
+	@org.springframework.beans.factory.annotation.Autowired
+	private CardMetadataService cardMetadata;
+
 	@PersistenceContext
 	private EntityManager em;
 
@@ -83,6 +86,14 @@ public class PackMintService {
 			result.add(new OpenAttempt((UUID) r[0], ((Number) r[1]).intValue(), (String) r[2], (String) r[3]));
 		}
 		return result;
+	}
+
+	/**
+	 * Writes any metadata file the pack's cards still lack and says whether every card has one (CAT-09). The caller mints only
+	 * when it does, so a minted card always has its file and hash. Calls the storage, so not inside a transaction.
+	 */
+	public boolean ensureCardFiles(UUID packId) {
+		return cardMetadata.ensureGenerated(packId);
 	}
 
 	/** The collector the pack's ADCs were issued to, whose wallet receives the tokens. */

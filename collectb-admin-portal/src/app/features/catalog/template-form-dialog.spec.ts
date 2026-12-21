@@ -7,8 +7,8 @@ import { TemplateFormDialog } from './template-form-dialog';
 
 const existing: CatalogTemplate = {
   templateId: 't1', collectionId: 'c1', mediaAssetId: 'm1', templateCode: 'CHARIZARD', displayName: 'Charizard',
-  rarityId: 'r1', rarity: 'Holo Rare', editionSize: 1000, metadataSchemaVersion: '1.0', metadataUri: 'https://x/meta.json',
-  metadataHash: null, traits: { Type: 'Fire' }, publishStatus: 'DRAFT', createdByUserId: 'u', updatedByUserId: null,
+  rarityId: 'r1', rarity: 'Holo Rare', editionSize: 1000,
+  traits: { Type: 'Fire' }, publishStatus: 'DRAFT', createdByUserId: 'u', updatedByUserId: null,
   reviewedByUserId: null, reviewedAt: null, reviewComment: null, createdAt: '', updatedAt: '',
 };
 
@@ -55,7 +55,7 @@ describe('TemplateFormDialog', () => {
     await submit();
 
     expect(code.getAttribute('aria-invalid')).toBe('true');
-    expect(form().querySelectorAll('.catalog-field-error')).toHaveLength(3);
+    expect(form().querySelectorAll('.catalog-field-error')).toHaveLength(2);
     expect(store.saveTemplate).not.toHaveBeenCalled();
   });
 
