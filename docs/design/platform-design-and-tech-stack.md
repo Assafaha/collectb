@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2026-12-21.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2026-12-24.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -1048,7 +1048,7 @@ The frontend is split by product experience rather than one framework for every 
 - TypeScript for safe frontend development and shared API contracts.
 - Framer Motion for page transitions, card reveals, vault interactions, rarity effects, and micro-interactions.
 - GSAP for advanced cinematic animations such as pack opening, reveal sequences, and campaign landing pages.
-- Three.js or React Three Fiber for optional 3D card presentation, holographic effects, tilt interactions, and premium collectible showcases.
+- Three.js or React Three Fiber for optional 3D card presentation, holographic effects, tilt interactions, and premium collectible showcases. In use (Three.js): the shop shows each pack as a 3D foil booster, one at a time, that can be ripped open as a preview.
 - Tailwind CSS or a token-based design system for highly customized, brandable visual design.
 - WebSocket or server-sent event support for live drops, ownership updates, limited-edition availability, and future marketplace activity.
 

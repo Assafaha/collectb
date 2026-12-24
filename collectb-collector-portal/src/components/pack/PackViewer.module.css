@@ -1,0 +1,79 @@
+.viewer {
+  display: grid;
+  gap: var(--space-3);
+  height: 100%;
+  grid-template-rows: 1fr auto;
+}
+
+.scene {
+  position: relative;
+  min-height: 0;
+}
+
+.host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* without WebGL: the printed front as a picture */
+.flat {
+  display: grid;
+  position: absolute;
+  inset: var(--space-4);
+  place-items: center;
+}
+
+.flat canvas {
+  max-width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.loading {
+  display: grid;
+  position: absolute;
+  inset: 0;
+  place-items: center;
+  color: var(--stage-text);
+}
+
+.press {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: pointer;
+  /* swipes are ours, scrolling stays the page's, and a double tap does not zoom */
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* inside the edge, where the stage does not cut it off */
+.press:focus-visible {
+  outline-color: var(--stage-text);
+  outline-offset: -4px;
+}
+
+.press[aria-disabled="true"] {
+  cursor: default;
+}
+
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: center;
+  /* room for the button, so the pack does not jump when it appears */
+  min-height: 3.25rem;
+  color: var(--stage-text);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.caption p {
+  margin: 0;
+}

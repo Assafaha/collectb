@@ -9,7 +9,7 @@ import { CollectibleGrid } from "@/components/CollectibleCard";
 import { Pager } from "@/components/Pager";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { getCollection, NotPublicError } from "@/lib/catalog";
-import { formatPrice, getPacks, PACKS_PER_PAGE, packsHref, pageNumber, type PublicPack } from "@/lib/packs";
+import { formatPrice, getPacks, packsHref, pageNumber, type PublicPack } from "@/lib/packs";
 import styles from "../page.module.css";
 
 /** One public collection and its items. These are what exists, not what anyone owns: no serial numbers. */
@@ -104,7 +104,7 @@ function PacksOfCollection({ collectionId }: { collectionId: string }) {
           (pack, index) =>
             pack.collectionId === collectionId && (
               <li key={pack.packId}>
-                <Link href={packsHref(Math.floor(index / PACKS_PER_PAGE) + 1)}>{pack.name}</Link>{" "}
+                <Link href={packsHref(index + 1)}>{pack.name}</Link>{" "}
                 {formatPrice(pack.priceMinor, pack.currency)}
               </li>
             ),
