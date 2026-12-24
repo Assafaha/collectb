@@ -1,12 +1,78 @@
-.list {
+.shop {
   display: grid;
   gap: var(--space-4);
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  padding: 0;
-  list-style: none;
 }
 
-/* keeps Buy from reading as part of the odds list */
-.list button {
-  margin-top: var(--space-4);
+.stage {
+  position: relative;
+  height: clamp(19rem, 46svh, 40rem);
+  padding-bottom: var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--stage);
+}
+
+.turn {
+  display: grid;
+  position: absolute;
+  top: 45%;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
+  border: 1px solid var(--stage-text);
+  border-radius: var(--radius-pill);
+  background: var(--stage-control);
+  color: var(--stage-text);
+  cursor: pointer;
+}
+
+.turn[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.left {
+  left: var(--space-3);
+}
+
+.right {
+  right: var(--space-3);
+}
+
+.right svg {
+  transform: scaleX(-1);
+}
+
+.details > p:first-child {
+  margin: 0;
+}
+
+.details h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+/* for screen readers only */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (min-width: 50rem) {
+  .shop {
+    grid-template-columns: 3fr 2fr;
+    align-items: center;
+    gap: var(--space-8);
+  }
+
+  .stage {
+    height: clamp(24rem, 66svh, 42rem);
+  }
 }

@@ -24,6 +24,11 @@
   --rarity-legendary: light-dark(#855700, #f5b942);
   --foil: linear-gradient(115deg, transparent 20%, #ff5fd2 36%, #5fe8ff 48%, #fff58a 60%, transparent 76%);
 
+  /* the stage a 3D pack stands on: dark in both themes, so the foil has something to shine against */
+  --stage: radial-gradient(ellipse at 50% 42%, #46506a 0%, #1d2230 55%, #0d0f16 100%);
+  --stage-text: #dfe4f0;
+  --stage-control: rgb(10 12 18 / 0.55);
+
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   /* headings and item names; the mock-ups' display face is not shipped yet, so this falls back to the system one */
   --font-display: "Chakra Petch", var(--font-sans);

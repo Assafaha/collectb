@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Packs from "./page";
 import { ApiError } from "@/lib/api";
@@ -8,12 +9,28 @@ const { push, user, checkout, query } = vi.hoisted(() => ({
   push: vi.fn(),
   user: vi.fn(),
   checkout: vi.fn(),
-  query: { value: "" },
+  query: { value: "", changed: () => {} },
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
-  useSearchParams: () => new URLSearchParams(query.value),
+  // as in Next, the address changed through history.replaceState is seen by the page
+  useSearchParams: () =>
+    new URLSearchParams(
+      useSyncExternalStore(
+        (changed) => {
+          query.changed = changed;
+          return () => {};
+        },
+        () => query.value,
+      ),
+    ),
+}));
+// jsdom has no WebGL; the viewer has its own test
+vi.mock("@/components/pack/PackViewer", () => ({
+  default: ({ packs, index, way }: { packs: { name: string }[]; index: number; way: number }) => (
+    <div data-testid="viewer" data-way={way}>{`3D ${packs[index].name}`}</div>
+  ),
 }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: user, logout: vi.fn() }));
 vi.mock("@/lib/shop", () => ({ checkout }));
@@ -41,11 +58,16 @@ const many = (count: number) =>
 describe("Packs", () => {
   beforeEach(() => {
     query.value = "";
+    vi.spyOn(window.history, "replaceState").mockImplementation((_state, _unused, url) => {
+      query.value = String(url).split("?")[1] ?? "";
+      query.changed();
+    });
     user.mockResolvedValue(null);
   });
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     vi.resetAllMocks();
     sessionStorage.clear();
   });
@@ -106,7 +128,7 @@ describe("Packs", () => {
   });
 
   it("offers a visitor sign-in or an account, and remembers the page", async () => {
-    query.value = "page=2";
+    query.value = "page=10";
     answer({ items: many(10) });
     user.mockResolvedValue(null);
     render(<Packs />);
@@ -115,7 +137,7 @@ describe("Packs", () => {
 
     expect(await screen.findByRole("link", { name: "create an account" })).toHaveAttribute("href", "/register");
     expect(screen.getByRole("link", { name: "sign in" })).toHaveAttribute("href", "/sign-in");
-    expect(packsReturn()).toBe("/packs?page=2");
+    expect(packsReturn()).toBe("/packs?page=10");
     expect(push).not.toHaveBeenCalled();
     expect(checkout).not.toHaveBeenCalled();
   });
@@ -130,34 +152,64 @@ describe("Packs", () => {
     expect(screen.getByRole("button", { name: "Buy Origins booster" })).toBeInTheDocument();
   });
 
-  it("shows one page of packs, says where it is and links the others", async () => {
-    query.value = "page=2";
-    answer({ items: many(21) });
+  it("shows one pack at a time and turns either way, round the end", async () => {
+    answer({ items: many(3) });
     render(<Packs />);
 
-    expect(await screen.findByText("Page 2 of 3: packs 10–18 of 21")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Pack 10" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Pack 9" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Pack 19" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Page 2" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("href", "/packs");
-    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", "/packs?page=3");
+    expect(await screen.findByRole("heading", { name: "Pack 1" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Buy/ })).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent("Pack 1 of 3: Pack 1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Next pack" }));
+    expect(screen.getByRole("heading", { name: "Pack 2" })).toBeInTheDocument();
+    expect(await screen.findByText("3D Pack 2")).toHaveAttribute("data-way", "1");
+    expect(query.value).toBe("page=2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous pack" }));
+    fireEvent.click(screen.getByRole("button", { name: "Previous pack" }));
+    expect(screen.getByRole("heading", { name: "Pack 3" })).toBeInTheDocument();
+    expect(screen.getByText("3D Pack 3")).toHaveAttribute("data-way", "-1");
+    expect(screen.getByRole("button", { name: "Buy Pack 3" })).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Next pack" }), { key: "ArrowRight" });
+    expect(screen.getByRole("heading", { name: "Pack 1" })).toBeInTheDocument();
+
+    // Alt+Left is the browser's Back
+    fireEvent.keyDown(screen.getByRole("button", { name: "Next pack" }), { key: "ArrowLeft", altKey: true });
+    expect(screen.getByRole("heading", { name: "Pack 1" })).toBeInTheDocument();
   });
 
-  it("moves focus to the position when the page changes, not on arrival", async () => {
-    answer({ items: many(10) });
-    const view = render(<Packs />);
-    const position = await screen.findByText("Page 1 of 2: packs 1–9 of 10");
-    expect(position).not.toHaveFocus();
+  it("stays on a pack while it is being held, so a refusal is seen", async () => {
+    answer({ items: many(2) });
+    user.mockResolvedValue({ access_token: "t" });
+    let refuse: (reason: Error) => void = () => {};
+    checkout.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    render(<Packs />);
+    fireEvent.click(await screen.findByRole("button", { name: "Buy Pack 1" }));
+    await waitFor(() => expect(checkout).toHaveBeenCalled());
 
-    query.value = "page=2";
-    view.rerender(<Packs />);
+    fireEvent.click(screen.getByRole("button", { name: "Next pack" }));
+    expect(screen.getByRole("heading", { name: "Pack 1" })).toBeInTheDocument();
+    refuse(new ApiError(409, "Sold out"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sold out");
 
-    await waitFor(() => expect(position).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Next pack" }));
+    expect(screen.getByRole("heading", { name: "Pack 2" })).toBeInTheDocument();
+  });
+
+  it("does not carry one pack's message over to the next", async () => {
+    answer({ items: many(2) });
+    render(<Packs />);
+    fireEvent.click(await screen.findByRole("button", { name: "Buy Pack 1" }));
+    await screen.findByRole("link", { name: "create an account" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Next pack" }));
+
+    expect(screen.queryByRole("link", { name: "create an account" })).not.toBeInTheDocument();
   });
 
   it("takes the page along to checkout", async () => {
-    query.value = "page=2";
+    query.value = "page=10";
     answer({ items: many(10) });
     user.mockResolvedValue({ access_token: "t" });
     checkout.mockResolvedValue({ orderId: "o1", status: "HELD" });
@@ -165,24 +217,23 @@ describe("Packs", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Buy Pack 10" }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/checkout?order=o1&page=2"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/checkout?order=o1&page=10"));
   });
 
-  it("shows the last page when the address is past it", async () => {
-    query.value = "page=7";
+  it("shows the last pack when the address is past it", async () => {
+    query.value = "page=70";
     answer({ items: many(10) });
     render(<Packs />);
 
-    expect(await screen.findByText("Page 2 of 2: packs 10–10 of 10")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Next" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Pack 10" })).toBeInTheDocument();
   });
 
-  it("has no page links when everything fits", async () => {
-    answer({ items: many(9) });
+  it("has nothing to turn to when there is one pack", async () => {
+    answer({ items: [pack] });
     render(<Packs />);
 
-    expect(await screen.findByText("9 packs")).toBeInTheDocument();
-    expect(screen.queryByRole("navigation", { name: "Pages" })).not.toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Origins booster" });
+    expect(screen.queryByRole("button", { name: "Next pack" })).not.toBeInTheDocument();
   });
 
   it("says when nothing is on sale", async () => {

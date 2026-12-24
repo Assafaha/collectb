@@ -26,12 +26,26 @@ async function holdOrResume(accessToken: string, packDefinitionId: string): Prom
 
 /** Holds a pack and goes to its checkout. A visitor is asked to sign in or create an account
  * first, and is brought back to this page of the list afterwards. */
-export function BuyButton({ pack, page = 1 }: { pack: PublicPack; page?: number }) {
+export function BuyButton({
+  pack,
+  page = 1,
+  onBusy,
+}: {
+  pack: PublicPack;
+  page?: number;
+  /** Told while a hold is being made, and until it leads to checkout. */
+  onBusy?: (busy: boolean) => void;
+}) {
   const { packId: packDefinitionId, name } = pack;
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  const [busy, showBusy] = useState(false);
   const [error, setError] = useState("");
   const [visitor, setVisitor] = useState(false);
+
+  function setBusy(now: boolean) {
+    showBusy(now);
+    onBusy?.(now);
+  }
 
   async function buy() {
     setBusy(true);
