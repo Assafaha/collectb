@@ -189,14 +189,36 @@ function Start-Api {
 	}
 }
 
+# The lockfile's hash is kept inside node_modules after each install. Dates would not do: git gives the lockfile a new
+# one on every branch switch.
+function Get-LockStamp([string]$Dir) { Join-Path $Dir 'node_modules\.collectb-lock-hash' }
+
+function Get-LockHash([string]$Dir) { (Get-FileHash -LiteralPath (Join-Path $Dir 'package-lock.json') -Algorithm SHA256).Hash }
+
+function Test-PackagesCurrent([string]$Dir) {
+	$stamp = Get-LockStamp $Dir
+	(Test-Path -LiteralPath $stamp) -and ((Get-Content -LiteralPath $stamp -TotalCount 1) -eq (Get-LockHash $Dir))
+}
+
+function Install-Packages([string]$Dir, [string]$Name) {
+	if (Test-PackagesCurrent $Dir) { return }
+	Write-Step "Installing $Name dependencies (npm install)"
+	Push-Location $Dir
+	try { npm install; if ($LASTEXITCODE -ne 0) { throw 'npm install failed' } } finally { Pop-Location }
+	Set-Content -LiteralPath (Get-LockStamp $Dir) -Value (Get-LockHash $Dir) -Encoding ascii
+}
+
 function Start-Portal {
 	param([string]$Dir = $PortalDir, [int]$Port = $PortalPort, [string]$Name = 'portal', [string]$NpmScript = 'start')
-	if (Test-PortOpen '127.0.0.1' $Port) { Write-Host "The $Name already answers on :$Port - leaving it running"; return }
-	if (-not (Test-Path (Join-Path $Dir 'node_modules'))) {
-		Write-Step "Installing $Name dependencies (npm install)"
-		Push-Location $Dir
-		try { npm install; if ($LASTEXITCODE -ne 0) { throw 'npm install failed' } } finally { Pop-Location }
+	if (Test-PortOpen '127.0.0.1' $Port) {
+		Write-Host "The $Name already answers on :$Port - leaving it running"
+		# Not installed here: npm cannot replace files a running server holds open on Windows.
+		if (-not (Test-PackagesCurrent $Dir)) {
+			Write-Warning "The $Name may be missing new packages. Run dev.ps1 -Action stop, then start it again to install them."
+		}
+		return
 	}
+	Install-Packages $Dir $Name
 	New-Item -ItemType Directory -Force $LogDir | Out-Null
 	$log = Join-Path $LogDir (($Name -replace ' ', '-') + '.log')
 	Write-Step "Starting the $Name on :$Port"
