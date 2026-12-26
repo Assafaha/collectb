@@ -46,6 +46,7 @@ platform keeps (§4).
 
 ## 4. Upgrade, pause, freeze
 
+- No royalties (owner decision, D-14, 2026-12-26): the card contract does not provide ERC-2981.
 - No proxy. A fix is a new deployment. A token reference already carries the contract address, so old tokens stay valid.
 - Pause stops mint, transfer (holder transfers of released cards too), release, burn, reveal and anchor. Reads keep working.
 - The metadata freeze is structural: one reveal and no setter.

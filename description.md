@@ -1331,3 +1331,4 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-26 - The platform keeps its power over released cards (D-14)
 - Owner decision: the platform may still move or burn a released card, for exceptions such as theft, fraud or a court order, with two people approving each use.
 - The draft contract already allows it; the two approvals are for the off-chain flow, not built. Documents only.
+- Owner decision, same day: no royalties; the contract does not provide ERC-2981.
