@@ -1317,3 +1317,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - After the 3D pack merge the collector portal failed with "Can't resolve 'three'" in an existing checkout: `scripts/dev.ps1` ran `npm install` only when `node_modules` did not exist. It now installs, for both portals, whenever the hash of `package-lock.json` differs from the one kept in `node_modules/.collectb-lock-hash` after the last install. A hash and not file dates, because git gives the file a new date on every branch switch.
 - A portal that is already running is left alone, with a warning to stop and start it when its packages may be out of date: npm cannot replace files a running server holds open on Windows.
 - Verified: the script's own functions in Windows PowerShell 5.1 against a throwaway npm project (missing, unchanged, only the date changed, new package, no hash yet, failing install, running portal). Every existing checkout installs once more on its next start. NOT done: a full start of the stack with the changed script.
+
+## 2026-12-26 - Per-card release flag in the contract draft (D-14)
+- Owner request. In `docs/design/contracts/ICollectb.sol` the one-way switch for all holder transfers is replaced by `release`, which marks one revealed card and moves it to the collector's wallet; the spec and design docs say the same.
+- The operator can still move or burn a released card, as before. That, the refund-window rule and whether to offer withdrawal at all stay open in D-14.
+- Security review: no critical or high finding. Its points are in the spec: a separate releaser key, checks and a reservation around a withdrawal, rules for `to`, and exceptions for released cards where the spec said the platform is the only mover.
+- Documents only: nothing calls it, and the interface is not compiled (as before).

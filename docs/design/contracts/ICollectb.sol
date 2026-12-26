@@ -34,7 +34,7 @@ interface ICollectbCard {
     event BatchBurned(bytes32 indexed requestId, uint256[] tokenIds);
     event CardRevealed(uint256 indexed tokenId, string uri, bytes32 metadataHash, bytes32 salt);
     event BatchRevealed(bytes32 indexed requestId, uint256 count);
-    event HolderTransfersEnabled();
+    event CardReleased(bytes32 indexed requestId, uint256 indexed tokenId, address indexed to);
 
     error RequestAlreadyApplied(bytes32 requestId); // same id, same operation and content
     error RequestIdConflict(bytes32 requestId); // same id, other operation or content
@@ -44,12 +44,15 @@ interface ICollectbCard {
     error UnknownToken(uint256 tokenId); // never minted, or burned where a live token is needed
     error NotOwnedBy(uint256 tokenId, address expected);
     error AlreadyRevealed(uint256 tokenId);
-    error HolderTransfersDisabled();
+    error NotReleased(uint256 tokenId); // holder transfer or approval of a card still in custody
+    error AlreadyReleased(uint256 tokenId);
+    error NotRevealed(uint256 tokenId);
 
     function MINTER_ROLE() external view returns (bytes32);
     function TRANSFER_ROLE() external view returns (bytes32);
     function BURNER_ROLE() external view returns (bytes32);
     function REVEALER_ROLE() external view returns (bytes32);
+    function RELEASER_ROLE() external view returns (bytes32);
     function PAUSER_ROLE() external view returns (bytes32);
     function MAX_BATCH() external view returns (uint256); // 100
 
@@ -68,8 +71,11 @@ interface ICollectbCard {
 
     function pause() external;
     function unpause() external; // DEFAULT_ADMIN_ROLE
-    function enableHolderTransfers() external; // DEFAULT_ADMIN_ROLE, one way
-    function holderTransfersEnabled() external view returns (bool);
+    /// Marks one revealed card as released and moves it from `from` to `to`, in one step. One way: nothing clears the
+    /// mark. Only a released card accepts the standard ERC-721 transfers and approve from its holder.
+    /// Reverts if `to` is zero, `from` or this contract. The mark is written before a safe transfer to `to`.
+    function release(bytes32 requestId, uint256 tokenId, address from, address to) external; // RELEASER_ROLE
+    function isReleased(uint256 tokenId) external view returns (bool);
 
     function request(bytes32 requestId) external view returns (Request memory);
     function tokenOfAdc(bytes32 adcRef) external view returns (uint256); // 0: none; kept after a burn

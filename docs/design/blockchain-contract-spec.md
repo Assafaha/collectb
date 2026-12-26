@@ -7,19 +7,21 @@ Builds on D-03, D-04, D-05, PK-04, PK-34 to PK-34c and CAT-09 in [mvp-architectu
 ## 1. Scope
 
 Two contracts on Polygon Amoy: `ICollectbCard` (ERC-721, one token per ADC) and `ICollectbRegistry` (passport checkpoints).
-The chain is proof, not the product. The off-chain ledger stays the authority on ownership.
+The chain is proof, not the product. The off-chain ledger stays the authority on ownership, except for a released card
+(§4), whose owner the chain decides.
 
 ## 2. What is on chain
 
 | Where | Data |
 |---|---|
-| Storage | Token id, owner, `adcRef` to token id, issuance and initial passport hashes, URI and metadata hash (after reveal), per request a content digest and block number, pause flag, role grants, checkpoint root, leaf count and block |
-| Events only | Salt, request ids of batches, mint, transfer and burn history |
+| Storage | Token id, owner, released mark per token, `adcRef` to token id, issuance and initial passport hashes, URI and metadata hash (after reveal), per request a content digest and block number, pause flag, role grants, checkpoint root, leaf count and block |
+| Events only | Salt, request ids of batches and releases, mint, transfer, release and burn history |
 | Call data | Everything sent is public from the moment it is broadcast, even if the transaction then fails |
 | Never | Names, emails, collector, brand-user or order ids, KYC data, prices, pack id in clear, custody references, keys, passport content, images |
 | Never while sealed | Template, rarity, serial, salt, real URI, metadata hash |
 
-- Wallet addresses are public and pseudonymous; the cards of one wallet can be linked to each other.
+- Wallet addresses are public and pseudonymous; the cards of one wallet can be linked to each other. A release also
+  publicly links the collector's own wallet to their platform wallet and its cards; tell the collector before they withdraw.
 - A request id is the hash of a key that contains a random UUID.
 - Batch items must be ordered by random ADC id, never by draw slot, or the token order would reveal the slot and its rarity
   odds. **Today's code does not do this:** `PackMintService` sends a pack in draw order. It must change before any real chain (§11).
@@ -28,8 +30,9 @@ The chain is proof, not the product. The off-chain ledger stays the authority on
 
 | Role | Holder | May |
 |---|---|---|
-| `DEFAULT_ADMIN_ROLE` | Offline multisig | Grant and revoke roles, unpause, enable holder transfers. Holds no operating role. |
+| `DEFAULT_ADMIN_ROLE` | Offline multisig | Grant and revoke roles, unpause. Holds no operating role. |
 | Minter, transfer, burner, revealer | Operator key in a KMS or HSM | Run the operations |
+| `RELEASER_ROLE` | A separate key, granted only if withdrawal is offered | Release cards |
 | `CHECKPOINTER_ROLE` | A separate key | Anchor checkpoints |
 | `PAUSER_ROLE` | Operations | Pause |
 
@@ -37,17 +40,28 @@ No key is ever in the repository, a configuration file or the database. On Amoy 
 secret environment variable; the adapter refuses that under `prod`/`production`.
 
 **Limit, stated plainly:** a compromised operator key can move or burn any token. The response is to pause, revoke the role,
-grant a new key and reconcile.
+grant a new key and reconcile. A release cannot be undone: a stolen releaser key can release any revealed card held by any
+wallet to an address of its choice. The only on-chain remedy is `transferBatch` on released cards, so D-14 decides
+whether such a theft can be reversed.
 
 ## 4. Upgrade, pause, freeze
 
 - No proxy. A fix is a new deployment. A token reference already carries the contract address, so old tokens stay valid.
-- Pause stops mint, transfer, burn, reveal and anchor. Reads keep working.
+- Pause stops mint, transfer (holder transfers of released cards too), release, burn, reveal and anchor. Reads keep working.
 - The metadata freeze is structural: one reveal and no setter.
-- No per-token freeze or recovery on chain. `FROZEN` is enforced off chain (the platform is the only mover) and recovery is
-  a platform transfer.
-- While holder transfers are disabled, `approve`, `setApprovalForAll`, `transferFrom` and `safeTransferFrom` revert. Platform
+- No per-token freeze or recovery on chain. `FROZEN` is enforced off chain (the platform is the only mover of an
+  unreleased card) and recovery is a platform transfer. A released card cannot be treated as frozen, wherever it is.
+- **Release is per card (D-14).** Until a token is released, `approve`, `transferFrom` and `safeTransferFrom` on it revert
+  with `NotReleased`, whoever calls and whatever approval exists. `setApprovalForAll` is allowed, because it moves nothing
+  by itself; custody wallets never sign an approval, since it would apply to released cards that return to them. Platform
   moves use the internal transfer; mints use the internal mint, with no receiver callback.
+- `release` marks a revealed card and moves it to the collector's wallet in one transaction. A sealed card cannot be
+  released. The mark is permanent, also if the card later returns to a platform wallet. There is no switch that releases
+  all cards.
+- `release` rejects a `to` that is zero, equal to `from` or the contract itself. It writes the mark first and then makes a
+  safe transfer, so a contract wallet that cannot receive the card makes the whole call revert.
+- `transferBatch` and `burnBatch` still work on a released card, so the operator keeps the power to move or burn it.
+  Whether it should is open in D-14 and must be answered before deployment.
 
 ## 5. Idempotency and retry
 
@@ -55,8 +69,8 @@ grant a new key and reconcile.
 - Digest: `keccak256(abi.encode(<function selector>, <all arguments after requestId>))`. One namespace per contract.
 - Same id and digest: `RequestAlreadyApplied`. **This is success, never a refusal:** the adapter reads
   `request(id).blockNumber`, finds the batch event and reports that result. Same id, other digest: `RequestIdConflict`.
-- A late first transaction cannot apply twice: mint is guarded by `adcRef`, transfer by `from`, reveal by once per token,
-  anchor by `sequence`.
+- A late first transaction cannot apply twice: mint is guarded by `adcRef`, transfer by `from`, reveal and release by once
+  per token, anchor by `sequence`.
 
 ## 6. Batch size
 
@@ -101,6 +115,7 @@ There is no chunking: it would break the all-or-nothing transfer and burn. B-08 
 | `observedEvents` | ERC-721 `Transfer` logs: from zero is a mint, to zero a burn, otherwise a transfer |
 | New `submitReveal`, `findReveal` | `revealBatch` |
 | New `submitCheckpoint`, `findCheckpoint` | `anchor` |
+| New `submitRelease`, `findRelease` (only if D-14 offers withdrawal) | `release` |
 
 The port trusts its caller, as today: callers authorize the ADC, wallet and hashes and derive keys on the server. Roles on
 chain only protect against other chain accounts.
@@ -147,24 +162,34 @@ chain only protect against other chain accounts.
 **B-09 (checkpoints)**
 - Depends on A-10. Store checkpoints, leaves and proofs. Keep exactly one checkpoint open at a time, so there are no gaps.
 
+**Withdrawal to a collector's own wallet (only if D-14 offers it; nothing calls `release` before that)**
+- Who may withdraw and when (refund window, collector status, eligibility) is checked off chain before `release`, with a
+  fresh second factor and proof that the collector controls the destination address.
+- While a release is pending the card is reserved: no refund, in-app transfer or second withdrawal. The checks are
+  repeated before any resend (§10).
+- A released card's owner is read from the chain. Reconciliation matches the release's own `Transfer` log to the release
+  record, and records later transfers as ownership history, instead
+  of flagging `UNEXPECTED_TRANSFER`; vault, passport, exports, refund and in-app transfer follow.
+
 **Sealed-pack reveal (needs its own card)**
 - Triggered by `pack.opened`, key `pack-reveal:{packId}:{attempt}`, retried without end with a stuck alert. CAT-09 is built.
 
 ## 12. Tests required before any deployment
 
 Replay and conflict for every call; all-or-nothing with one bad item; burn including an already burned token; holder
-transfer and approval reverts; double reveal; pause and role denial; the adapter classifying a mined pause revert and a
+transfer and approval reverts for an unreleased card, also with an operator approval; release of a sealed card, a
+second release and a bad or non-receiving `to` revert; no reentrancy through the receiver callback; a released card can be moved by its holder; double reveal; pause and role denial; the adapter classifying a mined pause revert and a
 duplicate request correctly; sealed token order independent of draw position; checkpoint proof vectors matching the Java code; gas
 at 100 items; independent security review before mainnet.
 
 ## 13. Decisions for the owner
 
-The interfaces already assume the recommendation in each row.
+The interfaces already assume the recommendation in each row. All six were accepted on 2026-12-20; row 2 changed since.
 
 | # | Question | Recommendation |
 |---|---|---|
 | 1 | Upgradeable contract? | No: redeploy if needed. A proxy's upgrade key could rewrite the proof. |
-| 2 | Holder transfers later? | Blocked now, with a one-way admin switch for a future self-custody option. Enabling it would end off-chain `FROZEN`, let a holder split a sealed pack, and needs the D-05 legal review first. Alternative: blocked for good. |
+| 2 | Holder transfers later? | Blocked, and released one card at a time by the operator. This replaces the one-way switch for all cards accepted on 2026-12-20 (owner request, 2026-12-26). A released card leaves off-chain `FROZEN`; offering withdrawal still needs D-14 and the D-05 legal review. |
 | 3 | Burn a pack in which one token is already burned? | Skip it and burn the rest. |
 | 4 | Also anchor the metadata file hash at reveal? (PK-04 already publishes the salt then.) | Yes. This goes slightly beyond D-04. |
 | 5 | Batch limit on chain? | 100. |
