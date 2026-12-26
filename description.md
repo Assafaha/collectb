@@ -1323,3 +1323,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The operator can still move or burn a released card, as before. That, the refund-window rule and whether to offer withdrawal at all stay open in D-14.
 - Security review: no critical or high finding. Its points are in the spec: a separate releaser key, checks and a reservation around a withdrawal, rules for `to`, and exceptions for released cards where the spec said the platform is the only mover.
 - Documents only: nothing calls it, and the interface is not compiled (as before).
+
+## 2026-12-26 - No self-custody for now (D-14)
+- Owner decision: collectors cannot withdraw cards for now; it may be enabled after the contract is deployed. `RELEASER_ROLE` is not granted at deployment.
+- Still to settle before deployment, because the contract cannot change afterwards: the operator's power over released cards, and royalties. Documents only.
