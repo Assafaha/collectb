@@ -41,8 +41,8 @@ secret environment variable; the adapter refuses that under `prod`/`production`.
 
 **Limit, stated plainly:** a compromised operator key can move or burn any token. The response is to pause, revoke the role,
 grant a new key and reconcile. A release cannot be undone: a stolen releaser key can release any revealed card held by any
-wallet to an address of its choice. The only on-chain remedy is `transferBatch` on released cards, so D-14 decides
-whether such a theft can be reversed.
+wallet to an address of its choice. The on-chain remedy is `transferBatch` on released cards, which the
+platform keeps (§4).
 
 ## 4. Upgrade, pause, freeze
 
@@ -63,8 +63,9 @@ whether such a theft can be reversed.
 - No self-custody for now (D-14, 2026-12-26). Enabling it later is a multisig grant of `RELEASER_ROLE` plus the off-chain work
   in §11, with no new deployment. The contract itself cannot change, so what it must do with released cards is fixed at
   deployment.
-- `transferBatch` and `burnBatch` still work on a released card, so the operator keeps the power to move or burn it.
-  Whether it should is open in D-14 and must be answered before deployment.
+- `transferBatch` and `burnBatch` still work on a released card, so the operator keeps the power to move or burn it
+  (owner decision, D-14, 2026-12-26). The platform uses it only for exceptions such as theft, fraud or a court order, with two
+  people approving each use. The contract does not enforce that; the off-chain flow must.
 
 ## 5. Idempotency and retry
 
