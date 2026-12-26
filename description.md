@@ -1327,3 +1327,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-26 - No self-custody for now (D-14)
 - Owner decision: collectors cannot withdraw cards for now; it may be enabled after the contract is deployed. `RELEASER_ROLE` is not granted at deployment.
 - Still to settle before deployment, because the contract cannot change afterwards: the operator's power over released cards, and royalties. Documents only.
+
+## 2026-12-26 - The platform keeps its power over released cards (D-14)
+- Owner decision: the platform may still move or burn a released card, for exceptions such as theft, fraud or a court order, with two people approving each use.
+- The draft contract already allows it; the two approvals are for the off-chain flow, not built. Documents only.
+- Owner decision, same day: no royalties; the contract does not provide ERC-2981.
