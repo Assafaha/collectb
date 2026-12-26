@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2026-12-24.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2026-12-26.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -89,7 +89,7 @@ These principles recur throughout the source and are collected here so they can 
 | Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
 | Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
-| Contract interface (B-06) | Drafted, awaiting the owner’s review: [blockchain-contract-spec.md](blockchain-contract-spec.md). Nothing is compiled or deployed. |
+| Contract interface (B-06) | Drafted, awaiting the owner’s review: [blockchain-contract-spec.md](blockchain-contract-spec.md). Nothing is compiled or deployed. Holder transfers are blocked and can be released one card at a time (2026-12-26). Whether collectors may withdraw cards at all is not decided (D-14). |
 | Card metadata (CAT-09) | Built (2026-12-21). The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. A card is not minted until its file exists. Served at `/api/v1/card-metadata/{token}`; the same 404 for anything not yet public. |
 
 ## 2. Domain model
@@ -1278,7 +1278,7 @@ The platform maintains a continuity framework consisting of independent custody 
 - **TBD-CP-01:** Select custody provider (e.g., Fireblocks).
 - **TBD-CP-02:** Define escrow provider and release conditions.
 - **TBD-CP-03:** Define successor operator governance model.
-- **TBD-CP-04:** Define collector self-custody migration strategy.
+- **TBD-CP-04:** Define collector self-custody migration strategy. The draft contract allows releasing one card at a time (§1.5); whether and when to offer it is open (D-14).
 - **TBD-CP-05:** Define long-term metadata storage strategy (S3 only vs. S3 + decentralized storage).
 - **TBD-CP-06:** Define brand step-in rights contract template.
 
