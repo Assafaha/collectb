@@ -32,7 +32,7 @@ The chain is proof, not the product. The off-chain ledger stays the authority on
 |---|---|---|
 | `DEFAULT_ADMIN_ROLE` | Offline multisig | Grant and revoke roles, unpause. Holds no operating role. |
 | Minter, transfer, burner, revealer | Operator key in a KMS or HSM | Run the operations |
-| `RELEASER_ROLE` | A separate key, granted only if withdrawal is offered | Release cards |
+| `RELEASER_ROLE` | A separate key, **not granted at deployment** (no self-custody for now, D-14) | Release cards |
 | `CHECKPOINTER_ROLE` | A separate key | Anchor checkpoints |
 | `PAUSER_ROLE` | Operations | Pause |
 
@@ -60,6 +60,9 @@ whether such a theft can be reversed.
   all cards.
 - `release` rejects a `to` that is zero, equal to `from` or the contract itself. It writes the mark first and then makes a
   safe transfer, so a contract wallet that cannot receive the card makes the whole call revert.
+- No self-custody for now (D-14, 2026-12-26). Enabling it later is a multisig grant of `RELEASER_ROLE` plus the off-chain work
+  in §11, with no new deployment. The contract itself cannot change, so what it must do with released cards is fixed at
+  deployment.
 - `transferBatch` and `burnBatch` still work on a released card, so the operator keeps the power to move or burn it.
   Whether it should is open in D-14 and must be answered before deployment.
 
