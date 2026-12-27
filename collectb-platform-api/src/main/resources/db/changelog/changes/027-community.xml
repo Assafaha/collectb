@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- Community context (collectb-community, CM-00). Taking part is a permission of its own, so it can be taken from a
+	     role without touching anything else. The brand and platform permissions come with their screens. -->
+	<changeSet id="027-01-chat-permission" author="claude">
+		<sql>
+			INSERT INTO permission (permission_id, permission_key, resource_type, action, description) VALUES
+				(gen_random_uuid(), 'CHAT:PARTICIPATE', 'CHAT', 'PARTICIPATE', 'Read and write in brand chat rooms.');
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE r.role_name = 'COLLECTOR' AND p.permission_key = 'CHAT:PARTICIPATE';
+		</sql>
+	</changeSet>
+
+</databaseChangeLog>

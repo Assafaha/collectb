@@ -1,5 +1,6 @@
 package com.example.collectb.brand.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,8 @@ public interface BrandRepository extends JpaRepository<Brand, UUID> {
 	List<String> findAllNames();
 
 	Page<Brand> findByLicenseStatus(BrandLicenseStatus licenseStatus, Pageable pageable);
+
+	List<Brand> findByLicenseStatusInOrderByNameAscBrandIdAsc(Collection<BrandLicenseStatus> licenseStatuses);
 
 	Optional<Brand> findByBrandIdAndLicenseStatus(UUID brandId, BrandLicenseStatus licenseStatus);
 }

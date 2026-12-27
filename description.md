@@ -1376,3 +1376,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - A collector chooses a unique nickname on the Account page (`PUT /api/v1/collectors/me/nickname`), changeable every 30 days. The display name is prefilled with a real name at sign-up, so it is never shown to others.
 - Each nickname keeps one row for good, so claiming one is a single atomic statement; a given-up name stays with its last owner for 90 days. Brand names (through `ReservedNicknamePort`) and platform words are refused with the same answer as a taken name.
 - New changelog 026 is appended, so a local database needs no reset. Verified by `CollectorNicknameIT`, including simultaneous claims, and portal tests.
+
+## 2026-12-27 - Community module and rooms (CM-02)
+- New `collectb-community` without sibling dependencies; `ChatBrandPolicy` and `ChatParticipantPolicy` are answered by adapters in platform-api. A room follows its brand's licence (open, read-only, none); nothing is stored for a room until somebody writes.
+- Only collectors with `CHAT:PARTICIPATE`, an active account and no birth date under 13 may enter, checked in the database on every request. The brand and platform permissions come with their screens (CM-08, CM-09).
+- Off by default (`collectb.community.enabled`), on in development. Verified by `ChatRoomIT` and `ChatSwitchTest`.

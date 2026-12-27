@@ -27,6 +27,7 @@
 	<include file="changes/023-collector-code.xml" relativeToChangelogFile="true"/>
 	<include file="changes/024-card-gift.xml" relativeToChangelogFile="true"/>
 	<include file="changes/026-collector-nickname.xml" relativeToChangelogFile="true"/>
+	<include file="changes/027-community.xml" relativeToChangelogFile="true"/>
 	<!-- Demo data last: it provisions edition serials, so the 008 tables must exist. -->
 	<include file="changes/007-seed-catalog-demo.xml" relativeToChangelogFile="true"/>
 	<include file="changes/012-seed-adc-demo.xml" relativeToChangelogFile="true"/>

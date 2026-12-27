@@ -1,0 +1,60 @@
+package com.example.collectb.community;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
+
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** Collectors and brands for the chat tests. */
+final class ChatTestSupport {
+
+	static final String ROOMS = "/api/v1/community/rooms";
+
+	record Account(String token, UUID userId, UUID collectorId, String nickname) {
+		String bearer() {
+			return "Bearer " + token;
+		}
+	}
+
+	private final MockMvc mockMvc;
+	private final JdbcTemplate jdbc;
+
+	ChatTestSupport(MockMvc mockMvc, JdbcTemplate jdbc) {
+		this.mockMvc = mockMvc;
+		this.jdbc = jdbc;
+	}
+
+	/** A collector who has only signed up. */
+	Account newcomer() throws Exception {
+		String email = "chat-" + UUID.randomUUID() + "@example.com";
+		String response = mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"email": "%s", "displayName": "Secret Realname", "password": "Abc12345!"}
+						""".formatted(email))).andExpect(status().isCreated()).andReturn().getResponse()
+				.getContentAsString();
+		UUID userId = jdbc.queryForObject("SELECT user_id FROM platform_user WHERE email = ?", UUID.class, email);
+		return new Account(response.split("\"accessToken\":\"")[1].split("\"")[0], userId,
+				jdbc.queryForObject("SELECT collector_id FROM collector WHERE user_id = ?", UUID.class, userId), null);
+	}
+
+	void age(Account account, int years) {
+		jdbc.update("UPDATE collector SET birth_date = current_date - make_interval(years => ?), "
+				+ "age_confirmed_at = now() WHERE collector_id = ?", years, account.collectorId());
+	}
+
+	void setStatus(Account account, String status) {
+		jdbc.update("UPDATE collector SET account_status = ? WHERE collector_id = ?", status, account.collectorId());
+	}
+
+	UUID brand(String licence) {
+		UUID brandId = UUID.randomUUID();
+		String name = "Chat " + brandId;
+		jdbc.update("INSERT INTO brand (brand_id, brand_code, name, license_status, created_by_user_id) "
+				+ "SELECT ?, ?, ?, ?, user_id FROM platform_user LIMIT 1", brandId, name, name, licence);
+		return brandId;
+	}
+}
