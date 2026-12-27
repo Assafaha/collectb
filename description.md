@@ -1367,6 +1367,11 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Collector portal: "Send this card" in a card's details, a new Offers section under Profile with a count in the menu, and the collector code on Account. A card on offer reads "Offered"; a received one reads "Confirming" until the chain agrees.
 - On-screen help explains each step; no guide describes the collector portal, so none changed. The ux review's suggestions are applied. Verified with Vitest, lint, the production build and a live run with two collectors.
 
+## 2026-12-27 - Community design: a chat room for each brand (CM-00)
+- Owner request. Decided in chat: any signed-in collector may take part, under a new unique nickname (never the display name); the brand moderates its own room and the platform every room; posting from age 13.
+- Design in `docs/design/community-chat.md`: a new `collectb-community` module, polling before live connections, message numbers that follow commit order, and safety rules because adults and teenagers share rooms. The owner accepted the six smaller proposals the same day. Off in production until a lawyer has looked at it.
+- Checked against the code by the architect agent and its findings fixed. Documents only; nothing is built.
+
 ## 2026-12-27 - My collection is grouped by brand
 - Owner decision: a collector's items from several brands are no longer mixed in one grid. Each brand has its own section with its name and item count, newest item first, and the brand of the newest item comes first. The rarity filter works across the sections; a brand with no match is left out and the others keep their order.
 - `GET /api/v1/collectors/me/adcs` now returns `brandName`, whatever the brand's license status, so an owned item keeps its brand after the brand stops being public. The item detail uses it instead of the public brand route.
