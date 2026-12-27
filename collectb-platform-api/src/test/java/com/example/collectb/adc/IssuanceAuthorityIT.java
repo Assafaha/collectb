@@ -139,7 +139,7 @@ class IssuanceAuthorityIT {
 		assertThat(issuers(brand)).isZero();
 
 		// control: the same grant by someone else goes through
-		assertThat(status(post("/api/v1/brands/" + brand + "/users"), body, userId("reviewer@example.com")))
+		assertThat(status(post("/api/v1/brands/" + brand + "/users"), body, userId("breviewer1@example.com")))
 				.isEqualTo(201);
 		assertThat(issuers(brand)).isEqualTo(1);
 	}

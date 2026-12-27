@@ -20,13 +20,14 @@ environment therefore starts with no users at all, so it needs its own first-adm
 
 ## Platform users
 
-All four users share the same password.
+All five users share the same password.
 
 | Email | Password | Display name | Actor type | Role (scope) | Notes |
 |---|---|---|---|---|---|
 | `admin@example.com` | `abc123` | Assaf Aharoni | `PLATFORM_ADMIN` | `PLATFORM_ADMIN` (platform-wide) | Root seed user. Can manage brands and identity, read any collector (`COLLECTOR_PROFILE:READ_ANY`), and suspend, reinstate or close collectors (`COLLECTOR_PROFILE:SUSPEND_ANY`, `COLLECTOR_PROFILE:CLOSE_ANY`). |
-| `Satoshi@example.com` | `abc123` | Satoshi | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. Email has a capital `S`. |
-| `reviewer@example.com` | `abc123` | Brand Reviewer | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Second brand admin, so content created or last edited by Satoshi can be reviewed by someone else (the creator/last editor can never approve their own work). |
+| `breviewer2@example.com` | `abc123` | breviewer2 | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. Author of the sample catalog and packs. |
+| `breviewer1@example.com` | `abc123` | breviewer1 | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. Approved the sample catalog and packs. |
+| `assaf@example.com` | `abc123` | assaf | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. With several brand admins, content one creates or last edits can be reviewed by another (never by its creator or last editor). |
 | `omri@example.com` | `abc123` | Omri Harari | `COLLECTOR` | `COLLECTOR` (own account) | Has a collector profile: account `ACTIVE`, eligibility `ELIGIBLE`, KYC and onboarding `NOT_STARTED`. A confirmed birth date and place (US, NY), so the purchase age and place checks pass. |
 
 ## Sample catalog (Pokemon brand)
@@ -34,7 +35,7 @@ All four users share the same password.
 Also development-only (context `dev-seed`, `007-seed-catalog-demo.xml` + `catalog-demo.sql`): one
 `PUBLISHED` collection `CELEBRATIONS-25` with one `PUBLISHED` template `CHARIZARD-004` (Charizard 4/102,
 `Holo Rare`, edition size 1000) and its artwork, so the portal has content without creating it by hand.
-It was authored by Satoshi and approved by `reviewer@example.com`, matching the independent-review rule.
+It was authored by `breviewer2@example.com` and approved by `breviewer1@example.com`, matching the independent-review rule.
 The fixed ids are in the SQL.
 
 A second `PUBLISHED` collection, `KANTO-DEMO`, holds 60 `PUBLISHED` templates for building packs. It is an

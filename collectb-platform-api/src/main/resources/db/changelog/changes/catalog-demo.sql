@@ -1,5 +1,5 @@
 -- Development sample catalog for the seeded Pokemon brand (see 007-seed-catalog-demo.xml).
--- Written by Satoshi (BRAND_ADMIN) and approved/published after review by the second brand admin,
+-- Written by breviewer2 and approved/published after review by breviewer1 (both BRAND_ADMIN),
 -- so the independent-review rule holds for the seeded data too.
 -- Fixed ids so DevSeedMediaUploader and the tests can find the rows.
 
@@ -19,7 +19,7 @@ select '33333333-3333-3333-3333-333333333333',
        u.user_id,
        now()
 from platform_user u
-where u.email = 'Satoshi@example.com';
+where u.email = 'breviewer2@example.com';
 
 insert into collection (collection_id, brand_id, collection_code, name, description, release_status,
                         created_by_user_id, updated_by_user_id, reviewed_by_user_id, reviewed_at, review_comment,
@@ -33,7 +33,7 @@ select '22222222-2222-2222-2222-222222222222',
        author.user_id, author.user_id, reviewer.user_id, now(), 'Seeded sample, approved for manual testing.',
        now(), now()
 from platform_user author, platform_user reviewer
-where author.email = 'Satoshi@example.com' and reviewer.email = 'reviewer@example.com';
+where author.email = 'breviewer2@example.com' and reviewer.email = 'breviewer1@example.com';
 
 -- The brand's rarity levels, lowest first (PK-24).
 insert into rarity (rarity_id, brand_id, name, sort_order)
@@ -61,7 +61,7 @@ select '44444444-4444-4444-4444-444444444444',
        author.user_id, author.user_id, reviewer.user_id, now(), 'Seeded sample, approved for manual testing.',
        now(), now()
 from platform_user author, platform_user reviewer
-where author.email = 'Satoshi@example.com' and reviewer.email = 'reviewer@example.com';
+where author.email = 'breviewer2@example.com' and reviewer.email = 'breviewer1@example.com';
 
 -- Kanto demo set: 60 templates over six rarity levels, for building packs. Invented demo set, not a real
 -- card release: HP and edition sizes are sample values. Template ids end in the Pokedex number.
@@ -77,7 +77,7 @@ select '22222222-2222-2222-2222-222222222223',
        author.user_id, author.user_id, reviewer.user_id, now(), 'Seeded sample, approved for manual testing.',
        now(), now()
 from platform_user author, platform_user reviewer
-where author.email = 'Satoshi@example.com' and reviewer.email = 'reviewer@example.com';
+where author.email = 'breviewer2@example.com' and reviewer.email = 'breviewer1@example.com';
 
 -- Artwork for the Kanto demo templates: one card scan per template under resources/dev-seed (Base Set, Jungle and
 -- Fossil; Mew is the Wizards Black Star promo). The asset id ends in the Pokedex number. Each checksum and size
@@ -156,7 +156,7 @@ from (values
         ('33333333-0000-0000-0000-000000000151', 'mew-basep-008.png', 'dfe5c54ada05db871c35b04d60f7d78489f1275a1a63cd4fdda7875a34f197f8', 380710)
      ) as a(media_asset_id, file_name, checksum, file_size_bytes),
      platform_user u
-where u.email = 'Satoshi@example.com';
+where u.email = 'breviewer2@example.com';
 
 insert into collectible_template (template_id, collection_id, media_asset_id, template_code, display_name, rarity_id,
                                   edition_size, publish_status,
@@ -239,7 +239,7 @@ from (values
         ('55555555-0000-0000-0000-000000000151', 151, 'Mew', 'Psychic', 'Basic', 60, 'Secret Rare', 10)
      ) as p(template_id, dex, name, type, stage, hp, rarity, edition_size),
      platform_user author, platform_user reviewer
-where author.email = 'Satoshi@example.com' and reviewer.email = 'reviewer@example.com';
+where author.email = 'breviewer2@example.com' and reviewer.email = 'breviewer1@example.com';
 
 -- Seeded templates skip the approval step that normally provisions serials (D-01), so do it here.
 insert into edition_serial (template_id, serial)

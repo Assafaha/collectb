@@ -81,7 +81,7 @@ class RoleCatalogIT {
 
 	@Test
 	void brandAdminAndCollectorCannotCreateRoles() throws Exception {
-		for (String email : new String[] {"Satoshi@example.com", "omri@example.com"}) {
+		for (String email : new String[] {"breviewer2@example.com", "omri@example.com"}) {
 			mockMvc.perform(post("/api/v1/roles").header("Authorization", "Bearer " + login(email))
 							.contentType(MediaType.APPLICATION_JSON).content(body(uniqueName(), "BRAND")))
 					.andExpect(status().isForbidden());

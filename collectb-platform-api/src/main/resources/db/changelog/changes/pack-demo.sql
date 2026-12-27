@@ -1,6 +1,6 @@
 -- Development sample packs for the seeded Pokemon brand (see 014-seed-pack-demo.xml). Different sizes, odds and
--- lifecycle states. Ids end in the pack's number. Written by Satoshi and approved and published by the second brand
--- admin, as the independent-review rule requires.
+-- lifecycle states. Ids end in the pack's number. Written by breviewer2 and approved and published by
+-- breviewer1, as the independent-review rule requires.
 
 -- Without commercial terms a held pack cannot be paid for.
 insert into brand_commercial_terms (terms_id, brand_id, effective_from, hold_minutes, platform_fee_bps,
@@ -37,7 +37,7 @@ from (values
         ('77777777-0000-0000-0000-000000000011', 'Kanto Collector Pack (approved)', '22222222-2222-2222-2222-222222222223', 6, 1299, 'APPROVED', cast(null as int))
      ) as p(id, name, collection_id, card_count, price_minor, status, starts_in_days),
      platform_user author, platform_user reviewer
-where author.email = 'Satoshi@example.com' and reviewer.email = 'reviewer@example.com';
+where author.email = 'breviewer2@example.com' and reviewer.email = 'breviewer1@example.com';
 
 insert into pack_slot (pack_slot_id, pack_definition_id, item_count, slot_order)
 select cast(s.id as uuid), cast(s.pack_id as uuid), s.item_count, s.slot_order
