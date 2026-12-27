@@ -1378,3 +1378,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-27 - Bids decided, with test payments only (TR-00)
 - The owner accepted the remaining bid choices: test payments only, the card charge taken from the seller at cost and shown first, no brand share, the new owner keeps a card whose pack payment is disputed, sellers pass the age and place checks, 10 open bids, US dollars.
 - Who is the seller on the receipt and who handles tax went to the lawyer's list (PK-06), at the owner's request. Documents only.
+
+## 2026-12-27 - Bids and owners' answers (TR-09)
+- New module `collectb-market` and the `market` package in the API: place and withdraw a bid, an inbox worked out from the cards an owner can sell at that moment, answers with one exact card, "Not interested", expiry. Buyers and sellers pass the same account, age and place checks.
+- The seller sends back the amount they were shown; a different charge is refused. The example charge is 2.6% plus 10 cents (`SaleCharge`), to be replaced with the real provider's.
+- `collectb.market.enabled` is on in development only; startup fails if it is set outside development and test. Tested in `BidIT`, including that a sealed pack never shows through.

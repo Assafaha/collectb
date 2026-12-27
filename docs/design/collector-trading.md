@@ -41,9 +41,10 @@ There is no free-text chat: a price and a card are enough to agree, and messages
 ### What must not leak
 
 - A bid never reaches someone because of a card in a **sealed pack**, since that would reveal what is inside. The list of bids is worked out from the cards a collector can sell at that moment.
-- The buyer is **never told how many collectors own the card, or that none do.** With small editions, that would reveal sealed contents too. A bid on any published or retired card gets the same reply.
+- The buyer is **never told how many collectors own the card, or that none do.** With small editions, that would reveal sealed contents too. A bid on any card of the public catalog gets the same reply.
 - Neither side sees the other's name or id. This is not full anonymity: a transfer links two wallets on the public chain.
 - Answering with a sealed, foreign or unknown card always gives the same "not found".
+- An answer whose card cannot be sold any more disappears from the buyer's list without a reason. An answer from before its owner sold the card and got it back does not count.
 - The `bid.opened` event holds ids only, and no log or metric counts recipients.
 
 ## Which cards can move
@@ -66,7 +67,7 @@ A card can be sent or sold only when all of these hold:
 |---|---|
 | `collectb-adc` | `card_reservation`, `card_transfer` (ownership move and chain progress), `card_gift` |
 | `collectb-collector` | The collector code |
-| `collectb-market` (new) | `bid`, `bid_answer`. Depends only on the outbox. |
+| `collectb-market` (new) | `bid`, `bid_answer`, `bid_dismissal` ("Not interested"). No sibling dependencies. |
 | `collectb-commerce` | `trade_order`, seller proceeds. The order stays with the payment, because their states must be saved together. |
 | `collectb-platform-api` | Adapters, endpoints, the job that sends single-card transfers to the chain |
 
@@ -95,7 +96,7 @@ The blockchain module can already move one card. The job around it handles packs
 
 ### When things happen at the same time
 
-Lock order: trade order, its payment attempt, its transaction, the bid, answer or gift, the original purchase order, the pack, the card, the reservation, the open ownership row. Confirming a bid locks the bid and then inserts the trade order. Every state-changing request carries an idempotency key.
+Lock order: trade order, its payment attempt, its transaction, the bid, answer or gift, the original purchase order, the pack, the card, the reservation, the open ownership row. Confirming a bid locks the bid and then inserts the trade order. Placing a bid and withdrawing money carry an idempotency key; every other change names one bid, answer or sale and gives the same result when repeated.
 
 | Case | Result |
 |---|---|
@@ -121,7 +122,7 @@ All under the signed-in collector; no collector id is ever accepted from the cal
 | `GET /collectors/me/gifts`, `POST …/{giftId}/accept`, `/decline`, `/cancel` | Follow and answer gifts |
 | `POST /collectors/me/bids`, `GET`, `POST …/{bidId}/withdraw` | Place and follow bids |
 | `GET /collectors/me/bid-inbox` | Bids for cards I can sell |
-| `POST /collectors/me/bid-inbox/{bidId}/answers`, `POST …/{answerId}/withdraw` | Answer with a card and price |
+| `POST /collectors/me/bid-inbox/{bidId}/answers`, `POST …/answers/{answerId}/withdraw`, `POST …/{bidId}/dismiss` | Answer with a card and price, take it back, or hide the bid |
 | `POST /collectors/me/bids/{bidId}/answers/{answerId}/confirm` | Choose an answer; creates the trade order |
 | `POST /collectors/me/trades/{tradeId}/pay`, `/cancel`, `GET` | Pay and follow |
 
@@ -157,7 +158,7 @@ All answered by the owner on 2026-12-27, except 8.
 | 6 | If a pack payment is disputed, what happens to a card someone else now owns? | **Accepted.** They keep it and the platform bears the loss. With no earnings from sales (3) nothing offsets it, and with no waiting times (4) it is more likely |
 | 7 | Must sellers and gift recipients pass age and place checks? | Recipients only need an active account (**accepted**). Sellers yes (**accepted**) |
 | 8 | Who is the seller on the receipt, and who handles tax? | Open. A question for the lawyer, on the legal card PK-06. Not needed for test payments |
-| 9 | Limits | **Accepted.** 10 open bids per collector, 10 open gifts and 30 gift offers a day per sender, US dollars only |
+| 9 | Limits | **Accepted.** 10 open bids per collector, 10 open gifts and 30 gift offers a day per sender, US dollars only. We also chose: 30 bids a day, prices from $1 to $10,000, and a bid open for 7, 14 or 30 days |
 
 **Sending cards needs only 1, 5 and 7.** Its limits (10 open gifts, 30 offers a day) are values we chose, easy to change.
 
