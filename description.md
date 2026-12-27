@@ -1386,3 +1386,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Post, read and delete one's own messages, after accepting the community rules. Text only, 500 characters; links, e-mail addresses, phone numbers and blocked words are refused, because adults and teenagers share rooms. One message every 3 seconds, 20 in 5 minutes, across all rooms.
 - Every change to a message takes the next number under the room's row lock, so "what changed since N" cannot miss one; a repeated send with the same client id is one message. Others see the nickname only, or "Former collector" after the account is closed.
 - The blocked-words list in `application.properties` is a short start, also used for nicknames; the full one is needed before real users. Verified by `ChatMessageIT` (with simultaneous writers and a reader) and `MessageCheckTest`.
+
+## 2026-12-27 - Community screens in the collector portal (CM-04)
+- "Community" in the menu lists a room per brand; a room shows messages, asks for changes every 4 seconds (15 when quiet, not at all in a hidden tab) and has the box to write in, or the one thing missing before it can be used (birth date, nickname, rules). Collections link to their brand's room.
+- Shown in development, elsewhere only with `NEXT_PUBLIC_COMMUNITY_ENABLED=true`; the nickname form in Account follows the same switch. Verified by `ChatRoom.test`.

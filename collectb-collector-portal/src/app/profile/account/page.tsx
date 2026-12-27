@@ -8,6 +8,7 @@ import { CollectorCode } from "@/components/CollectorCode";
 import { NicknameForm } from "@/components/NicknameForm";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError, getMyCollectorProfile, saveMyDetails, type CollectorProfile } from "@/lib/api";
+import { COMMUNITY_ENABLED } from "@/lib/config";
 import { COUNTRIES, US_REGIONS, countryName } from "@/lib/places";
 import { packsReturn } from "@/lib/returnTo";
 import { useSession } from "@/lib/useSession";
@@ -66,7 +67,7 @@ function DetailsForm({ profile, accessToken, onSaved }: { profile: CollectorProf
   return (
     <form className="card form" onSubmit={submit} aria-label="Your details">
       <h2>Your details</h2>
-      <p className="muted">Packs are sold only to adults, in places where they can be sold. Your birth date is confirmed once and cannot be changed afterwards.</p>
+      <p className="muted">Packs are sold only to adults, in places where they can be sold. Your birth date is confirmed once and cannot be changed afterwards.{COMMUNITY_ENABLED && " Writing in the community is for people aged 13 and over."}</p>
       <label>
         Birth date
         <input type="date" name="birthDate" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} disabled={locked} min="1900-01-01" max={new Date().toLocaleDateString("en-CA")} required />
@@ -133,11 +134,13 @@ export default function Profile() {
             accessToken={session.accessToken}
             onSaved={(profile) => setState({ kind: "ready", profile })}
           />
-          <NicknameForm
-            profile={state.profile}
-            accessToken={session.accessToken}
-            onSaved={(profile) => setState({ kind: "ready", profile })}
-          />
+          {COMMUNITY_ENABLED && (
+            <NicknameForm
+              profile={state.profile}
+              accessToken={session.accessToken}
+              onSaved={(profile) => setState({ kind: "ready", profile })}
+            />
+          )}
           <dl className="card details">
             <dt>Name</dt>
             <dd>{state.profile.displayName}</dd>

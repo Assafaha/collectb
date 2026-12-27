@@ -1,0 +1,147 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChatMessage, RoomDetail } from "@/lib/chat";
+import { ChatRoom, POLL_MS } from "./ChatRoom";
+
+vi.mock("next/navigation", () => {
+  const router = { replace: vi.fn() };
+  return { useRouter: () => router };
+});
+vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn(async () => null), getUserManager: vi.fn() }));
+
+const room: RoomDetail = { brandId: "b", brandName: "Acme", open: true, refusal: null };
+const message = (n: number, more: Partial<ChatMessage> = {}): ChatMessage => ({
+  messageId: `m${n}`,
+  position: n,
+  nickname: "ada",
+  formerCollector: false,
+  mine: false,
+  text: `text ${n}`,
+  createdAt: "2026-12-27T10:00:00Z",
+  deleted: false,
+  ...more,
+});
+
+const calls = vi.fn();
+const answer = (status: number, body?: unknown) =>
+  Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }));
+
+function show(detail: Partial<RoomDetail> = {}, items = [message(1)], more = false) {
+  return render(<ChatRoom initial={{ ...room, ...detail }} history={{ items, cursor: 1, more }} accessToken="t" />);
+}
+
+const write = (text: string) => {
+  fireEvent.change(screen.getByLabelText("Your message"), { target: { value: text } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+};
+
+describe("ChatRoom", () => {
+  beforeEach(() => vi.stubGlobal("fetch", (path: string, init: RequestInit) => calls(init.method, path, init.body)));
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    calls.mockReset();
+  });
+
+  it("asks what changed, adds what is new and takes out what was deleted", async () => {
+    vi.useFakeTimers();
+    calls.mockReturnValueOnce(answer(200, { items: [message(1, { deleted: true, text: null }), message(2)], cursor: 3, more: false }));
+    show();
+    expect(screen.getByText("text 1")).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    expect(calls).toHaveBeenCalledWith("GET", "/api/v1/community/rooms/b/messages?since=1", undefined);
+    expect(screen.queryByText("text 1")).not.toBeInTheDocument();
+    expect(screen.getByText("text 2")).toBeInTheDocument();
+
+    calls.mockReturnValueOnce(answer(200, { items: [], cursor: 3, more: false }));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    expect(calls).toHaveBeenLastCalledWith("GET", "/api/v1/community/rooms/b/messages?since=3", undefined);
+  });
+
+  it("does not ask while the tab is hidden, and asks at once when it is shown again", async () => {
+    vi.useFakeTimers();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    calls.mockImplementation(() => answer(200, { items: [], cursor: 1, more: false }));
+    show();
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS * 5));
+    expect(calls).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(calls).toHaveBeenCalledTimes(1);
+    hidden.mockRestore();
+  });
+
+  it("says why it stopped when the account may not read any more", async () => {
+    vi.useFakeTimers();
+    calls.mockImplementation(() => answer(403, { reason: "ACCOUNT_NOT_ACTIVE" }));
+    show();
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS * 4));
+    expect(screen.getByRole("alert")).toHaveTextContent("Your account is not active");
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the text and the id when an answer was lost, so a retry is one message", async () => {
+    calls.mockReturnValueOnce(Promise.reject(new TypeError("network")));
+    show();
+    write("hello");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+    calls.mockReturnValueOnce(answer(201, message(2, { mine: true, text: "hello" })));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText("hello", { selector: "p" })).toBeInTheDocument();
+    const [first, second] = calls.mock.calls.map(([, , body]) => JSON.parse(body));
+    expect(second).toEqual(first);
+    expect(screen.getByLabelText("Your message")).toHaveValue("");
+  });
+
+  it("explains a refused message and keeps it", async () => {
+    calls.mockReturnValueOnce(answer(400, { reason: "CONTACT_DETAILS" }));
+    show();
+    write("www.x.com");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Links, email addresses and phone numbers are not allowed");
+    expect(screen.getByLabelText("Your message")).toHaveValue("www.x.com");
+  });
+
+  it("asks for the one thing that is missing", async () => {
+    show({ refusal: "BIRTH_DATE_MISSING" });
+    expect(screen.getByRole("link", { name: "add your birth date" })).toHaveAttribute("href", "/profile/account");
+    cleanup();
+    show({ refusal: "NICKNAME_MISSING" });
+    expect(screen.getByRole("link", { name: "choose a nickname" })).toBeInTheDocument();
+    cleanup();
+    show({ refusal: "ROOM_READ_ONLY", open: false });
+    expect(screen.getByText(/read-only/)).toBeInTheDocument();
+    cleanup();
+    show({ refusal: "RULES_NOT_ACCEPTED" });
+    calls.mockReturnValueOnce(answer(204)).mockReturnValueOnce(answer(200, room));
+    fireEvent.click(screen.getByRole("button", { name: "Accept and join in" }));
+    expect(await screen.findByLabelText("Your message")).toBeInTheDocument();
+  });
+
+  it("lets people delete only their own messages, after asking", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    calls.mockReturnValueOnce(answer(204));
+    show({}, [message(1), message(2, { mine: true })]);
+    const button = screen.getByRole("button", { name: /^Delete/ });
+    fireEvent.click(button);
+    expect(calls).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByText("text 2")).not.toBeInTheDocument());
+    expect(calls).toHaveBeenCalledWith("DELETE", "/api/v1/community/rooms/b/messages/m2", undefined);
+    confirm.mockRestore();
+  });
+
+  it("shows older messages above, and hides the name of a closed account", async () => {
+    calls.mockReturnValueOnce(answer(200, { items: [message(1, { nickname: null, formerCollector: true })], cursor: 9, more: false }));
+    show({}, [message(5)], true);
+    fireEvent.click(screen.getByRole("button", { name: "Show older messages" }));
+    expect(await screen.findByText("Former collector")).toBeInTheDocument();
+    expect(calls).toHaveBeenCalledWith("GET", "/api/v1/community/rooms/b/messages?before=5", undefined);
+    expect(screen.getAllByRole("article")[0]).toHaveTextContent("text 1");
+    expect(screen.queryByRole("button", { name: "Show older messages" })).not.toBeInTheDocument();
+  });
+});

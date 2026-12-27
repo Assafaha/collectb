@@ -1,6 +1,6 @@
 # Community: a chat room for each brand
 
-Drafted 2026-12-27. **Nothing is built.** The owner asked for community features, starting with a chat room for each brand, and settled the choices below in chat.
+Drafted 2026-12-27. **Built: CM-01 to CM-04**, a room that works in development: nickname, rooms, posting, reading, deleting one's own messages and the collector portal's screens. Reports, blocking, moderation, the brand and platform screens and clean-up are not built, and it is off in production until they are. The owner asked for community features, starting with a chat room for each brand, and settled the choices below in chat.
 
 ## Decided (CM-00, 2026-12-27)
 
@@ -115,9 +115,9 @@ Nicknames are joined in `collectb-platform-api` when a page of messages is built
 
 | Table | Holds |
 |---|---|
-| `chat_room` | One row per brand (unique `brand_id`): slow mode, closed by the platform or not, and `last_change`. Created on first use |
+| `chat_room` | One row per brand (`brand_id` is the key): `last_change` and `last_position`; later slow mode and closed by the platform or not. Created by the first message |
 | `chat_message` | Room, author (a collector, or a brand with the user who wrote it), text up to 500 characters, time, state, `position` and `change_no`, the client's own message id |
-| `chat_participant` | One row per collector: rules accepted and when. Also the row that posting and restrictions lock |
+| `chat_participant` | One row per collector, made when they accept the rules: which version and when. Also the row that posting and restrictions lock, so restricting somebody who never accepted must create it |
 | `chat_restriction` | Mute or ban: collector, room (empty means every room), reason, by whom, until when, lifted or not |
 | `chat_block` | Who does not want to see whom |
 | `chat_report` | Message, reporter, reason, outcome. One per reporter and message |
@@ -185,6 +185,8 @@ A message, room or brand the caller may not see gives the same 404.
 | `CHAT_ROOM:MODERATE` | Brand Admin, for their brand only | Moderate and write as the brand |
 | `CHAT:MODERATE_ANY` | Platform Admin | Every room, and platform-wide bans |
 
+Only `CHAT:PARTICIPATE` exists so far; the others come with the screens that use them (CM-06, CM-08, CM-09).
+
 - The two brand permissions are not enough alone: the brand scope is always checked too. `brandScopeAuthorizationService` compares role names, so each check lists the roles it allows.
 - `/api/v1/admin/**` also requires `PLATFORM_BRAND:MANAGE` or `PLATFORM_IDENTITY:MANAGE`. Platform Admin has them; a separate moderator role later would need that rule widened.
 - Platform-wide bans need the same step-up as other platform administration (M-04). Moderating single messages does not, so that it stays fast.
@@ -201,16 +203,18 @@ Chat stays **switched off in production** (`collectb.community.enabled`, off by 
 
 1. **A lawyer has looked at it.** Taking part from 13 raises children's privacy and online-safety rules that differ by country; in parts of the EU the age for a child's own consent is above 13. Also to ask: duties to report illegal content, how removals must be explained, and what to do with an account whose owner says they are under 13. Today sign-up accepts such an account.
 2. **Someone answers reports.** Child-safety and threat reports need a named person and a response time.
-3. **Community rules** are published, and accepted before the first post.
+3. **Community rules** are published, and accepted before the first post. A first text is in the collector portal (`ChatRules.tsx`); the lawyer should see it.
+4. **The blocked-words list is complete.** Today it is ten English words in `application.properties`.
+5. The API's `collectb.community.enabled` and the portal's `NEXT_PUBLIC_COMMUNITY_ENABLED` are both set.
 
 ## Work breakdown
 
 | # | Task | After |
 |---|---|---|
-| CM-01 | Nickname: rules, reserved names, history, API and Account page | |
-| CM-02 | `collectb-community` module: tables, rooms, ports and adapters, permissions, off switch | |
-| CM-03 | Post, read, delete my own, accept the rules; numbering, limits, word and contact check, "Former collector", with race and leak tests | 1, 2 |
-| CM-04 | Collector portal: rooms list, room, accepting the rules | 3 |
+| CM-01 (built) | Nickname: rules, reserved names, history, API and Account page | |
+| CM-02 (built) | `collectb-community` module: tables, rooms, ports and adapters, permissions, off switch | |
+| CM-03 (built) | Post, read, delete my own, accept the rules; numbering, limits, word and contact check, "Former collector", with race and leak tests | 1, 2 |
+| CM-04 (built) | Collector portal: rooms list, room, accepting the rules | 3 |
 | CM-05 | Report and block, automatic hiding, routing of urgent reports; their buttons in the room | 4 |
 | CM-06 | Moderation API: remove, release, restore, mute, ban, slow mode, log, decisions and appeals, with the ban race test | 5 |
 | CM-07 | Collector portal: community decisions and asking for another look | 6 |
