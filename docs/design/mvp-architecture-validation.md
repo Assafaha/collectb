@@ -24,7 +24,7 @@
 - Keep rich metadata, passport snapshots, registry records, custody mapping, and history off-chain. Use the blockchain for independently verifiable issuance, authenticity, ownership, and provenance proof.
 - Model a Digital Passport as a current profile backed by immutable, versioned snapshots.
 - Make issuance idempotent and asynchronous across custody/blockchain boundaries, with pending/failure states, reconciliation, and audit history.
-- Defer marketplace, auctions, complex trading, AI recommendations, multi-chain support, and advanced fraud detection until core issuance, custody, ownership, verification, and registry flows work.
+- Defer marketplace, auctions, complex trading, AI recommendations, multi-chain support, and advanced fraud detection until core issuance, custody, ownership, verification, and registry flows work. The owner has since asked for two narrow exceptions (2026-12-27), sending a card and bidding for one; both are proposals: [collector-trading.md](collector-trading.md).
 - Only a Brand with an ACTIVE license may create or publish collections, issue ADCs, register passports, or mint; Brand creation follows an approved application, never open self-service (see "Brand onboarding and approval").
 - Design so ownership, verification, and exports survive the operator: collector assets are segregated from company assets and verification must work without the commercial platform (see "Platform continuity requirements").
 
@@ -457,6 +457,8 @@ Design consequences already taken: the seller is stored on every transaction (PK
 | **PayPal / Braintree** | The acceptable use policy restricts gambling (lotteries, contests, sweepstakes) and virtual currency or credits that can be monetized; PayPal's policy defines digital currency to include NFTs. No standalone NFT ban was found. | Chance-based and tokenized content make this the riskiest of the large providers. Useful later as an extra payment method, not as the first provider. |
 | **Merchant-of-record services (e.g. Paddle)** | No policy text naming NFTs or digital collectibles was found. Several comparable services (Polar, Creem) list NFT and crypto products as prohibited. Paddle's policy restricts marketplaces that let non-Paddle sellers sell. | Unlikely to fit: we have brands as sellers and tokenized goods. |
 | **Specialist high-risk processors** | Vendor and third-party claims (unverified): higher rates (for example about 3% plus 25 cents against about 2.6% plus 10 cents for standard accounts) and rolling reserves of up to about 10%; some NFT-focused guides advise keeping at least two acquiring relationships. | Fallback if the mainstream providers decline; weaker brand-payout and platform features, higher cost. |
+
+**Do not send the description below as it stands (2026-12-27).** It says there is no resale at launch, and the owner has now asked for bids between collectors ([collector-trading.md](collector-trading.md)).
 
 **Recommendation**
 1. **Approach Stripe first** with a precise written description of the business: a primary sale of a sealed pack of digital collectibles with fixed price, contents shown in makeup, platform as seller, custodial wallets, no cash-out, no resale at launch (resale deferred). Ask directly whether this is allowed, restricted or declined, and ask for prior approval in writing. Do not start any production integration before the answer.

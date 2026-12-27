@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2026-12-26.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2026-12-27.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -43,6 +43,8 @@ MVP means Minimum Viable Product. For this platform, the MVP should be the small
 The first MVP will not include a full marketplace, auctions, complex trading, AI recommendations, multi-chain support, or advanced fraud detection. These capabilities are intentionally deferred until the core ADC issuance, custody, ownership, verification, and registry flows are proven.
 
 **Exception (decided 2026-12-05):** primary pack sales are in the MVP. A collector buys a sealed pack from a brand; the cards are created and minted only after the payment is confirmed, and a sealed pack can be transferred. Resale, listings and trading stay deferred.
+
+**Requested by the owner (2026-12-27), designed, not built:** a collector can send one card to another collector, and can bid for a single card that others own. The open choices, and the legal and payment questions that keep bids off in production, are in [collector-trading.md](collector-trading.md). Listings, auctions and swaps stay deferred.
 
 ### 1.3 Architecture style and core decisions
 
@@ -91,6 +93,7 @@ These principles recur throughout the source and are collected here so they can 
 | Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
 | Contract interface (B-06) | Drafted, awaiting the owner’s review: [blockchain-contract-spec.md](blockchain-contract-spec.md). Nothing is compiled or deployed. Holder transfers are blocked and can be released one card at a time (2026-12-26). No self-custody for now (D-14, 2026-12-26): the release role is not granted at deployment; it may be enabled later. The platform keeps the power to move or burn a released card, for exceptions only, with two approvals. The contract has no royalties. |
 | Card metadata (CAT-09) | Built (2026-12-21). The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. A card is not minted until its file exists. Served at `/api/v1/card-metadata/{token}`; the same 404 for anything not yet public. |
+| Sending and bidding for single cards | Requested by the owner (2026-12-27); a proposal with open decisions: [collector-trading.md](collector-trading.md). Nothing is built. |
 
 ## 2. Domain model
 

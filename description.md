@@ -1332,3 +1332,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Owner decision: the platform may still move or burn a released card, for exceptions such as theft, fraud or a court order, with two people approving each use.
 - The draft contract already allows it; the two approvals are for the off-chain flow, not built. Documents only.
 - Owner decision, same day: no royalties; the contract does not provide ERC-2981.
+
+## 2026-12-27 - Design for sending a card and bidding for one (TR-00)
+- Owner request: a collector can send a card from their collection to another collector, and can bid for a single card, since brands sell only packs. Design and mock-ups: `docs/design/collector-trading.md` and `.html`. Nothing is built.
+- Sending is recommended first: it proves reserving and moving one card without money. Bids stay on the mock provider until the lawyer and the payment provider answer, because resale can also affect pack sales.
+- Architect review changed the draft: ownership-first for single cards is a new decision, a card must wait for the unconfirmed transfer of its pack, and the trade order belongs in commerce.
+- Nine product choices are proposed and wait for the owner. Mock-ups checked in a browser at phone and desktop width; documents only, so no test suite was run.
