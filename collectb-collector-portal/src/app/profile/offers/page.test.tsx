@@ -127,12 +127,14 @@ describe("Offers", () => {
       fireEvent.click(screen.getByRole("button", { name: "Ask for more" }));
       const price = screen.getByLabelText("Your price in US dollars");
       fireEvent.change(price, { target: { value: "20" } });
-      expect(screen.getByRole("button", { name: "Offer your card" })).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Offer your card" }));
+      expect(screen.getByRole("alert")).toHaveTextContent("$24.00 or more");
+      expect(answerBid).not.toHaveBeenCalled();
       fireEvent.change(price, { target: { value: "30" } });
       expect(screen.getByText("$29.12")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Offer no. 12 for $30.00" }));
 
-      expect(await screen.findByText(/it is sold once they have paid/)).toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.getByText(/it is sold once they have paid/)).toHaveFocus());
       expect(answerBid).toHaveBeenCalledWith("test-token", "b1", "a12", 3000, 2912);
     });
 
@@ -140,6 +142,8 @@ describe("Offers", () => {
       vi.mocked(getMarket).mockResolvedValue(market([], [asked]));
       render(<OffersPage />);
       fireEvent.click(await screen.findByRole("button", { name: "Not interested in the bid for Emberfox" }));
+      expect(dismissBid).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Hide" }));
       expect(await screen.findByText(/The buyer is not told/)).toBeInTheDocument();
       expect(dismissBid).toHaveBeenCalledWith("test-token", "b1");
     });

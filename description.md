@@ -1434,3 +1434,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Each card in Collections has its own page with "Bid for this card". Offers now shows bids for the collector's cards, their own bids with the cards offered, cards they offered to sell, and the money from sales with a pretend withdrawal. A chosen card is paid for at `/checkout/card?trade=`. The seller sees the card charge and what they receive before offering.
 - Where bidding is switched off none of it shows: the endpoints are absent, and `GET /api/v1/catalog/bidding` tells the page of a visitor.
 - The help is on the screens themselves; no guide describes this flow. Vitest, lint and the production build pass.
+
+## 2026-12-27 - Review fixes for bids and sales (TR-09 to TR-13)
+- Code and security review: a card whose pack is refunded while its sale runs is no longer sold (checked again before the money is taken and before the card moves), and its cards leave the lists. Declined payments now count towards the 10 unpaid cards a day. An answer whose card is gone no longer hides the bid from its owner. Stuck sales count in the reconciliation report.
+- UX review: the outcome of a press takes the focus and comes into view, disabled buttons look disabled, "Buy" says it only reserves, hiding a bid asks first, and running bids come before bids to answer.
+- Before real payments: a rule for a sale refunded after the seller withdrew, payment screening, a second check when withdrawing, and a daily limit on answers.
+- Four Java crash logs that were committed by mistake on 2026-12-15 are gone.

@@ -142,6 +142,43 @@ class TradeIT extends MarketScenario {
 	}
 
 	@Test
+	void declinedPaymentsCountAsUnpaidToo() throws Exception {
+		Sale sale = agreed(2400);
+		for (int i = 0; i < 10; i++) {
+			UUID trade = started(sale, MockScenario.FAILURE);
+			deliverPayments();
+			assertThat(stateOf(trade)).isEqualTo("FAILED");
+		}
+		confirm(bob, sale).andExpect(status().isConflict())
+				.andExpect(content().string("You left too many cards unpaid today. Try again tomorrow."));
+	}
+
+	@Test
+	void aPackRefundedBeforeTheMoneyIsTakenCostsTheBuyerNothing() throws Exception {
+		Sale sale = agreed(2400);
+		UUID early = started(sale, MockScenario.SUCCESS);
+		refundPack();
+		deliverPayments();
+		assertThat(stateOf(early)).isEqualTo("FAILED");
+		assertThat(payment(early)).isEqualTo("VOIDED");
+		// and nobody is asked to buy or sell it any more
+		mine(bob).andExpect(jsonPath("$.items[0].answers").isEmpty());
+		placed(carol, 2600);
+		inbox(alice).andExpect(jsonPath("$.bids").isEmpty());
+	}
+
+	@Test
+	void aPackRefundedAfterTheMoneyIsTakenSendsItBack() throws Exception {
+		Sale sale = agreed(2500);
+		UUID late = started(sale, MockScenario.SUCCESS);
+		payments.drainEvents().forEach(router::onProviderEvent);
+		refundPack();
+		deliverPayments();
+		assertThat(stateOf(late)).isEqualTo("REFUNDED");
+		assertThat(holder(sale.card())).isEqualTo(alice.collectorId());
+	}
+
+	@Test
 	void aFailedPaymentEndsTheSale() throws Exception {
 		Sale sale = agreed(2400);
 		UUID trade = started(sale, MockScenario.FAILURE);
@@ -283,6 +320,14 @@ class TradeIT extends MarketScenario {
 	}
 
 	// ---- helpers ----
+
+	private void refundPack() {
+		UUID attempt = jdbc.queryForObject("""
+				SELECT a.attempt_id FROM payment_attempt a JOIN purchase_order o ON o.transaction_id = a.transaction_id
+				WHERE o.order_id = ?
+				""", UUID.class, order.orderId());
+		router.onProviderEvent(payments.forge("pack-refund", attempt, PaymentEventType.REFUNDED, 499, "USD"));
+	}
 
 	private String proceeds(Collector seller) throws Exception {
 		return text(as(seller, get(ME + "/proceeds")).andExpect(status().isOk()));

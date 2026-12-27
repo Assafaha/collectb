@@ -16,6 +16,7 @@ import com.example.collectb.cardtransfer.CardTransferred;
 import com.example.collectb.commerce.model.TradeOrder;
 import com.example.collectb.commerce.service.BuyerNotEligibleException;
 import com.example.collectb.commerce.service.CheckoutBuyerPolicy;
+import com.example.collectb.commerce.service.SoldPackQueryService;
 import com.example.collectb.commerce.service.TradeCardPort;
 import com.example.collectb.commerce.service.TradeNotAllowedException;
 import com.example.collectb.market.service.BidService;
@@ -30,14 +31,16 @@ class TradeCardAdapter implements TradeCardPort {
 	private final CardTransferService transfers;
 	private final BidService bids;
 	private final OutboxWriter outbox;
+	private final SoldPackQueryService sales;
 
 	TradeCardAdapter(CheckoutBuyerPolicy traders, CardReservationService reservations, CardTransferService transfers,
-			BidService bids, OutboxWriter outbox) {
+			BidService bids, OutboxWriter outbox, SoldPackQueryService sales) {
 		this.traders = traders;
 		this.reservations = reservations;
 		this.transfers = transfers;
 		this.bids = bids;
 		this.outbox = outbox;
+		this.sales = sales;
 	}
 
 	@Override
@@ -46,11 +49,21 @@ class TradeCardAdapter implements TradeCardPort {
 		requireTrader(trade.buyerCollectorId(), "BUYER_NOT_ALLOWED");
 		requireTrader(trade.sellerCollectorId(), "SELLER_NOT_ALLOWED");
 		try {
+			requirePackPaid(trade);
 			reservations.requireMovable(Purpose.SALE, trade.tradeId());
 		}
 		catch (CardNotFoundException | CardNotMovableException e) {
 			throw new TradeNotAllowedException("CARD_NOT_MOVABLE");
 		}
+	}
+
+	/** A card whose pack was refunded stays where it is. Locks the pack's sale, so it comes before the card. */
+	private void requirePackPaid(TradeOrder trade) {
+		reservations.requireHeld(trade.adcId(), trade.sellerCollectorId()).ifPresent(pack -> {
+			if (sales.fulfilledSale(pack).isEmpty()) {
+				throw CardNotMovableException.held();
+			}
+		});
 	}
 
 	private void requireTrader(UUID collectorId, String reason) {
@@ -69,6 +82,7 @@ class TradeCardAdapter implements TradeCardPort {
 		bids.complete(trade.tradeId());
 		CardTransfer transfer;
 		try {
+			requirePackPaid(trade);
 			transfer = transfers.transfer(Purpose.SALE, trade.tradeId(), trade.buyerCollectorId());
 		}
 		catch (CardNotFoundException | CardNotMovableException e) {

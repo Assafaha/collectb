@@ -125,9 +125,10 @@ public class BidService {
 	 * Open bids of others for these cards, best price first, without those this collector answered or put aside.
 	 *
 	 * @param templateIds only of cards the collector can sell now: a bid shown for any other would reveal a sealed one
+	 * @param goneAnswerIds answers whose card their owner can no longer sell; they may answer with another
 	 */
 	@Transactional(readOnly = true)
-	public List<Bid> waitingFor(UUID collectorId, Collection<UUID> templateIds) {
+	public List<Bid> waitingFor(UUID collectorId, Collection<UUID> templateIds, Collection<UUID> goneAnswerIds) {
 		if (templateIds.isEmpty()) {
 			return List.of();
 		}
@@ -135,9 +136,9 @@ public class BidService {
 				 AND b.template_id IN (:t) AND b.buyer_collector_id <> :c
 				AND NOT EXISTS (SELECT 1 FROM bid_dismissal d WHERE d.bid_id = b.bid_id AND d.collector_id = :c)
 				AND NOT EXISTS (SELECT 1 FROM bid_answer a WHERE a.bid_id = b.bid_id AND a.seller_collector_id = :c
-					AND a.status IN ('OFFERED', 'CHOSEN'))
+					AND a.status IN ('OFFERED', 'CHOSEN') AND NOT a.answer_id = ANY (:gone))
 				ORDER BY b.price_minor DESC, b.created_at, b.bid_id LIMIT :limit
-				""").param("t", templateIds).param("c", collectorId).param("limit", LIST_LIMIT).query(BidService::bid)
+				""").param("t", templateIds).param("c", collectorId).param("gone", goneAnswerIds.toArray(UUID[]::new)).param("limit", LIST_LIMIT).query(BidService::bid)
 				.list();
 	}
 

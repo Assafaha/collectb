@@ -8,14 +8,15 @@ import type { Run } from "./MarketOffers";
 /** What the collector earned by selling cards. Nothing is shown to someone who never sold one. */
 export function Earnings({ proceeds, token, busy, run }: { proceeds: Proceeds; token: string; busy?: string; run: Run }) {
   // kept until it worked, so trying again after a lost answer cannot pay twice
-  const key = useRef<string>(undefined);
+  const attempt = useRef<{ after: string; key: string }>(undefined);
   if (proceeds.availableMinor + proceeds.heldMinor === 0 && proceeds.payouts.length === 0) return null;
   const money = (minor: number) => formatPrice(minor, proceeds.currency);
 
   async function withdraw() {
-    key.current ??= crypto.randomUUID();
-    await withdrawProceeds(token, key.current);
-    key.current = undefined;
+    // a payout that has arrived since answers the earlier try, so the next one is new
+    const after = proceeds.payouts[0]?.payoutId ?? "";
+    if (attempt.current?.after !== after) attempt.current = { after, key: crypto.randomUUID() };
+    await withdrawProceeds(token, attempt.current.key);
   }
 
   return (

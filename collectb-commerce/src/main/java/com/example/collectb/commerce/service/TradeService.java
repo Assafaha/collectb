@@ -466,6 +466,10 @@ public class TradeService {
 	}
 
 	/** Someone is told when money, or a card that is paid for, has been in the wrong place for long. */
+	long countStuck(Instant before) {
+		return tx.execute(status -> trades.countStuck(before));
+	}
+
 	private static void alertIfStuck(TradeOrder trade) {
 		if (trade.updatedAt().isBefore(Instant.now().minus(ALERT_AFTER))) {
 			log.error("ALERT trade-stuck tradeId={} status={} payment={} since={}", trade.tradeId(), trade.status(),

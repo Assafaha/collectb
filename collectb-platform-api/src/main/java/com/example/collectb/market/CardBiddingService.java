@@ -4,9 +4,11 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -147,9 +149,24 @@ public class CardBiddingService {
 
 	/** Leaves out answers whose card its seller can no longer sell, without saying so to the buyer. */
 	private List<BidAnswer> holding(Collection<BidAnswer> answers) {
-		Map<UUID, SellableCard> free = sellable.among(answers.stream().map(BidAnswer::adcId).distinct().toList());
+		Map<UUID, SellableCard> free = sellableAmong(answers.stream().map(BidAnswer::adcId).distinct().toList());
 		return answers.stream().filter(answer -> answer.status() == BidAnswer.Status.CHOSEN || holds(answer, free))
 				.toList();
+	}
+
+	private List<SellableCard> sellableOf(UUID owner) {
+		return paidFor(sellable.heldBy(owner));
+	}
+
+	private Map<UUID, SellableCard> sellableAmong(Collection<UUID> adcIds) {
+		return paidFor(sellable.among(adcIds).values()).stream()
+				.collect(Collectors.toMap(SellableCard::adcId, Function.identity()));
+	}
+
+	/** Leaves out cards whose pack was refunded: they stay where they are. */
+	private List<SellableCard> paidFor(Collection<SellableCard> found) {
+		Set<UUID> paid = sales.paidAmong(found.stream().map(SellableCard::packId).filter(Objects::nonNull).distinct().toList());
+		return found.stream().filter(card -> card.packId() == null || paid.contains(card.packId())).toList();
 	}
 
 	/** A card sold and bought back is held anew: an answer from before does not count. */
@@ -174,12 +191,16 @@ public class CardBiddingService {
 	@Transactional(readOnly = true)
 	public Inbox inboxOf(UUID userId) {
 		UUID seller = collector(userId);
-		Map<UUID, List<SellableCard>> held = sellable.heldBy(seller).stream()
+		Map<UUID, List<SellableCard>> held = sellableOf(seller).stream()
 				.collect(Collectors.groupingBy(SellableCard::templateId));
+		List<OwnAnswer> answers = own(bids.answersBy(seller));
+		List<UUID> gone = answers.stream()
+				.filter(own -> own.answer().status() == BidAnswer.Status.OFFERED && !own.available())
+				.map(own -> own.answer().answerId()).toList();
 		return new Inbox(
-				bids.waitingFor(seller, held.keySet()).stream()
+				bids.waitingFor(seller, held.keySet(), gone).stream()
 						.map(bid -> new IncomingBid(bid, held.get(bid.templateId()))).toList(),
-				own(bids.answersBy(seller)));
+				answers);
 	}
 
 	@Transactional(readOnly = true)
@@ -188,7 +209,7 @@ public class CardBiddingService {
 	}
 
 	private List<OwnAnswer> own(List<BidAnswer> answers) {
-		Map<UUID, SellableCard> free = sellable.among(answers.stream()
+		Map<UUID, SellableCard> free = sellableAmong(answers.stream()
 				.filter(answer -> answer.status() == BidAnswer.Status.OFFERED).map(BidAnswer::adcId).distinct().toList());
 		Set<UUID> sold = bids.completedAmong(answers.stream()
 				.filter(answer -> answer.status() == BidAnswer.Status.CHOSEN).map(BidAnswer::bidId).toList());
@@ -217,7 +238,11 @@ public class CardBiddingService {
 		}
 		requirePaidFor(packId);
 		Optional<BidAnswer> standing = bids.standingAnswer(bidId, seller);
-		if (standing.isPresent()) {
+		if (standing.isPresent() && standing.get().status() == BidAnswer.Status.OFFERED && !own(standing.get()).available()) {
+			// its card was sold elsewhere or promised to someone: this one takes its place
+			bids.withdrawAnswer(standing.get().answerId());
+		}
+		else if (standing.isPresent()) {
 			if (standing.get().adcId().equals(adcId) && standing.get().priceMinor() == priceMinor) {
 				return own(standing.get());
 			}
@@ -302,8 +327,7 @@ public class CardBiddingService {
 	@Transactional
 	public void dismiss(UUID userId, UUID bidId) {
 		UUID owner = collector(userId);
-		Set<UUID> held = sellable.heldBy(owner).stream().map(SellableCard::templateId).collect(Collectors.toSet());
-		bids.waitingFor(owner, held).stream().filter(bid -> bid.bidId().equals(bidId)).findFirst()
+		inboxOf(userId).bids().stream().filter(bid -> bid.bid().bidId().equals(bidId)).findFirst()
 				.orElseThrow(MarketException::bidNotFound);
 		bids.dismiss(bidId, owner);
 	}

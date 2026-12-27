@@ -89,6 +89,11 @@ class BidIT extends MarketScenario {
 		// as if it had been sold and bought back since
 		jdbc.update("UPDATE ownership_record SET valid_from = now() WHERE adc_id = ? AND valid_to IS NULL", card);
 		mine(bob).andExpect(jsonPath("$.items[0].answers").isEmpty());
+		// the old answer is not in the way of a new one
+		inbox(alice).andExpect(jsonPath("$.bids.length()").value(1));
+		answer(alice, bid, card, 2400, 2328).andExpect(status().isOk());
+		mine(bob).andExpect(jsonPath("$.items[0].answers.length()").value(1));
+		inbox(alice).andExpect(jsonPath("$.bids").isEmpty());
 	}
 
 	@Test

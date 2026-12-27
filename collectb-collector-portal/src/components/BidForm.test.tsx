@@ -37,7 +37,7 @@ describe("BidForm", () => {
   });
 
   async function enter(price: string) {
-    fireEvent.change(await screen.findByLabelText("Your price in US dollars"), { target: { value: price } });
+    fireEvent.change(await screen.findByLabelText(/^Your price in US dollars/), { target: { value: price } });
     fireEvent.click(screen.getByRole("button", { name: "Place bid" }));
   }
 
@@ -64,6 +64,12 @@ describe("BidForm", () => {
     expect(placeBid).not.toHaveBeenCalled();
     await enter("5");
     expect(await screen.findByText("Only adults can buy and sell cards.")).toBeInTheDocument();
+  });
+
+  it("says so when the bids cannot be read", async () => {
+    vi.mocked(getMyBids).mockRejectedValue(new Error("offline"));
+    render(<BidForm templateId="t1" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load your bids.");
   });
 
   it("asks a visitor to sign in, and shows nothing where bidding is off", async () => {

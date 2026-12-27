@@ -78,7 +78,8 @@ public class PaymentReconciliationService {
 				failed = true;
 			}
 		}
-		long stuck = orders.countStuck(Instant.now().minus(PurchaseService.ALERT_AFTER_UNCONFIRMED_CAPTURE));
+		Instant longAgo = Instant.now().minus(PurchaseService.ALERT_AFTER_UNCONFIRMED_CAPTURE);
+		long stuck = orders.countStuck(longAgo) + trades.countStuck(longAgo);
 		ReconciliationReport report = new ReconciliationReport(compared, results[Result.APPLIED.ordinal()],
 				results[Result.ORPHAN.ordinal()], results[Result.MISMATCH.ordinal()], stuck, failed);
 		if (report.needsAttention()) {

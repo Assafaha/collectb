@@ -13,6 +13,7 @@ import styles from "./Market.module.css";
 export function BidForm({ templateId }: { templateId: string }) {
   const [token, setToken] = useState<string | null>();
   const [bids, setBids] = useState<Bid[]>();
+  const [failed, setFailed] = useState(false);
   const [invite, setInvite] = useState(false);
   const [price, setPrice] = useState("");
   const [days, setDays] = useState(BID_DAYS[0]);
@@ -27,7 +28,7 @@ export function BidForm({ templateId }: { templateId: string }) {
     getCurrentUser().then(
       (user) => {
         setToken(user?.access_token ?? null);
-        if (user) getMyBids(user.access_token).then(setBids, () => {});
+        if (user) getMyBids(user.access_token).then(setBids, () => setFailed(true));
         else isBiddingOpen().then(setInvite, () => {});
       },
       () => setToken(null),
@@ -72,6 +73,7 @@ export function BidForm({ templateId }: { templateId: string }) {
       </p>
     );
   }
+  if (failed) return <p role="alert">Could not load your bids. Reload the page to bid for this card.</p>;
   if (!token || !bids) return null;
 
   const mine = bids.filter((bid) => bid.card.templateId === templateId && (bid.status === "OPEN" || bid.status === "CONFIRMED"));
@@ -82,29 +84,28 @@ export function BidForm({ templateId }: { templateId: string }) {
       </h2>
       <p className="muted">
         Collectors who own it can offer you theirs. You see each card&apos;s number and price, choose one, and pay only then.
-        We cannot tell you whether anyone has one to sell.
+        We cannot tell you whether anyone has one to sell. You can withdraw your bid until you choose a card.
       </p>
       {placed && (
         <p role="status" ref={done} tabIndex={-1}>
           Your bid of {formatPrice(placed.priceMinor, placed.currency)} is open until{" "}
-          {new Date(placed.expiresAt).toLocaleDateString()}.
+          {new Date(placed.expiresAt).toLocaleDateString()}. When a collector offers you a card, a number appears next to Profile.
         </p>
       )}
       {mine.length > 0 && (
         <p>
           You have {mine.length === 1 ? "a bid" : `${mine.length} bids`} for this card:{" "}
           {mine.map((bid) => formatPrice(bid.priceMinor, bid.currency)).join(", ")}.{" "}
-          <Link href="/profile/offers">See it in Offers</Link>
+          <Link href="/profile/offers">See it in Offers</Link>. To change your price, withdraw it there and bid again.
         </p>
       )}
       <form className="form" onSubmit={submit} aria-label="Bid for this card">
         <label>
-          Your price in US dollars
+          Your price in US dollars ($1 to $10,000)
           <input
             name="price"
             inputMode="decimal"
             autoComplete="off"
-            placeholder="24.00"
             value={price}
             onChange={(e) => setPrice(e.target.value)}
             aria-invalid={!!error}

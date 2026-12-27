@@ -49,11 +49,12 @@ class TradeOrderStore {
 				.param("key", "trade:" + buyerCollectorId).query(Integer.class).single();
 	}
 
-	/** The buyer's sales that ended unpaid in the last 24 hours. */
+	/** The buyer's sales of the last 24 hours that are not paid, running ones and declined payments included. */
 	int unpaidToday(UUID buyerCollectorId) {
 		return jdbc.sql("""
 				SELECT count(*) FROM trade_order WHERE buyer_collector_id = :b
-					AND status IN ('EXPIRED', 'CANCELLED') AND created_at > now() - interval '24 hours'
+					AND (status IN ('RESERVED', 'PAYMENT_PENDING', 'EXPIRED', 'CANCELLED')
+						OR status = 'FAILED' AND payment_status = 'FAILED') AND created_at > now() - interval '24 hours'
 				""").param("b", buyerCollectorId).query(Integer.class).single();
 	}
 
@@ -131,6 +132,20 @@ class TradeOrderStore {
 					OR status IN ('EXPIRED', 'FAILED', 'CANCELLED') AND payment_status IN ('AUTHORIZED', 'CAPTURED')
 				ORDER BY recovered_at NULLS FIRST LIMIT :n
 				""").param("n", limit).query(UUID.class).list();
+	}
+
+	/**
+	 * Sales whose money or card has not reached where it belongs since before then, and every delivered sale the provider
+	 * has since refunded.
+	 */
+	long countStuck(Instant before) {
+		return jdbc.sql("""
+				SELECT count(*) FROM trade_order
+				WHERE status = 'COMPLETED' AND payment_status = 'REFUNDED'
+					OR updated_at < :before AND (status IN ('PAID', 'REFUND_PENDING')
+						OR status = 'PAYMENT_PENDING' AND capture_requested_at IS NOT NULL
+						OR status IN ('EXPIRED', 'FAILED', 'CANCELLED') AND payment_status IN ('AUTHORIZED', 'CAPTURED'))
+				""").param("before", at(before)).query(Long.class).single();
 	}
 
 	void stampRecovery(UUID tradeId) {

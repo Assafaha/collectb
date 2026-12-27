@@ -100,9 +100,11 @@ Lock order: trade order (its payment is in the same row), the bid, answer or gif
 
 | Case | Result |
 |---|---|
-| A buyer reserves cards and never pays | After 10 unpaid cards in 24 hours no more can be reserved. |
+| A buyer reserves cards and never pays | After 10 unpaid cards in 24 hours, declined payments included, no more can be reserved. |
 | Two buyers choose the same card | The first reservation wins. Answers on other bids are hidden when read and checked again on confirm. |
 | The card is frozen | Before capture the payment is voided; after capture but before the move the buyer is refunded; after the move only the chain transfer waits. |
+| The pack the card came from is refunded | Checked again before the money is taken and before the card moves; the payment is voided or refunded. Its cards leave the lists. |
+| The offered card is sold elsewhere | The old answer no longer counts, and the owner may answer the bid with another copy. |
 | A collector is suspended | Both are checked again before the money is taken. After that the move finishes, and the seller's proceeds are held. |
 | Time runs out while the provider is taking the money | The card stays reserved until the provider gives a final answer, as for packs today. |
 | A gift is accepted late | Expiry is checked in the same transaction, so a slow clean-up job cannot let it through. |

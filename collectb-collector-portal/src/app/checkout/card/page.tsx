@@ -36,10 +36,11 @@ export default function CardCheckoutPage() {
   );
 }
 
+const BACK = "You were not charged. If your bid still has time left, it is open again.";
 const ENDED: Partial<Record<Trade["status"], string>> = {
-  EXPIRED: "The time to pay ran out, so the card is no longer reserved. You were not charged.",
-  FAILED: "The sale did not go through. You were not charged.",
-  CANCELLED: "You cancelled. You were not charged.",
+  EXPIRED: `The time to pay ran out, so the card is no longer reserved. ${BACK}`,
+  FAILED: `The sale did not go through. ${BACK}`,
+  CANCELLED: `You did not buy the card. ${BACK}`,
   REFUND_PENDING: "The card could not be handed over. Your money is being returned.",
   REFUNDED: "The card could not be handed over. Your money was returned.",
 };
@@ -121,7 +122,7 @@ function Checkout() {
               Pay {price}
             </button>
             <button className="button" type="button" disabled={busy} onClick={() => act(cancelTrade)}>
-              Cancel
+              Don&apos;t buy this card
             </button>
           </div>
         </>

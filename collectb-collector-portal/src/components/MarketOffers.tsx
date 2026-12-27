@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { artworkUrl } from "@/lib/api";
 import {
   answerBid,
@@ -58,6 +58,9 @@ function BidToAnswer({ bid, rate, token, busy, run }: { bid: IncomingBid; rate: 
   const [adcId, setAdcId] = useState(bid.cards[0].adcId);
   const [asking, setAsking] = useState(false);
   const [typed, setTyped] = useState("");
+  const [refused, setRefused] = useState(false);
+  const [hiding, setHiding] = useState(false);
+  const hint = useId();
   // the list is read again now and then, and the picked card may have gone
   const picked = bid.cards.find((card) => card.adcId === adcId) ?? bid.cards[0];
   const priceMinor = asking ? parsePrice(typed) : bid.priceMinor;
@@ -72,7 +75,7 @@ function BidToAnswer({ bid, rate, token, busy, run }: { bid: IncomingBid; rate: 
       facts={
         <>
           <p>
-            <strong>{money(bid.priceMinor)}</strong> offered
+            Bid: <strong>{money(bid.priceMinor)}</strong>
           </p>
           <p className="muted">Open until {until(bid.expiresAt)}</p>
         </>
@@ -83,6 +86,7 @@ function BidToAnswer({ bid, rate, token, busy, run }: { bid: IncomingBid; rate: 
         aria-label={`Answer the bid for ${name}`}
         onSubmit={(event) => {
           event.preventDefault();
+          setRefused(!enough);
           if (!enough) return;
           run(bid.bidId, () => answerBid(token, bid.bidId, picked.adcId, priceMinor, priceMinor - charge), "Offered. If the buyer chooses your card, it is sold once they have paid.");
         }}
@@ -104,10 +108,14 @@ function BidToAnswer({ bid, rate, token, busy, run }: { bid: IncomingBid; rate: 
         {asking && (
           <label>
             Your price in US dollars
-            <input inputMode="decimal" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus required aria-invalid={!!typed && !enough} />
+            <input inputMode="decimal" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus aria-invalid={refused && !enough} aria-describedby={hint} />
           </label>
         )}
-        {asking && typed && !enough && <p className={styles.error}>Enter {money(bid.priceMinor)} or more, up to $10,000.</p>}
+        {asking && (
+          <p id={hint} className={refused && !enough ? styles.error : "muted"} role={refused && !enough ? "alert" : undefined}>
+            {money(bid.priceMinor)} or more, up to $10,000.
+          </p>
+        )}
         {enough && (
           <dl className={styles.sums}>
             <dt>Price</dt>
@@ -118,21 +126,39 @@ function BidToAnswer({ bid, rate, token, busy, run }: { bid: IncomingBid; rate: 
             <dd className={styles.total}>{money(priceMinor - charge)}</dd>
           </dl>
         )}
-        <button className="button button--primary" type="submit" disabled={!!busy || !enough}>
+        <button className="button button--primary" type="submit" disabled={!!busy}>
           {busy === bid.bidId ? "Working…" : enough ? `Offer no. ${picked.serial} for ${money(priceMinor)}` : "Offer your card"}
         </button>
         <button className="button" type="button" disabled={!!busy} onClick={() => setAsking(!asking)}>
           {asking ? `Accept ${money(bid.priceMinor)} instead` : "Ask for more"}
         </button>
-        <button
-          className="button"
-          type="button"
-          disabled={!!busy}
-          aria-label={`Not interested in the bid for ${name}`}
-          onClick={() => run(bid.bidId, () => dismissBid(token, bid.bidId), "The bid is hidden. The buyer is not told.")}
-        >
-          Not interested
-        </button>
+        {hiding ? (
+          <p>
+            Hide this bid? You cannot bring it back.{" "}
+            <button
+              className={styles.quiet}
+              type="button"
+              autoFocus
+              disabled={!!busy}
+              onClick={() => run(bid.bidId, () => dismissBid(token, bid.bidId), "The bid is hidden. The buyer is not told.")}
+            >
+              Hide
+            </button>{" "}
+            <button className={styles.quiet} type="button" onClick={() => setHiding(false)}>
+              Keep
+            </button>
+          </p>
+        ) : (
+          <button
+            className={styles.quiet}
+            type="button"
+            disabled={!!busy}
+            aria-label={`Not interested in the bid for ${name}`}
+            onClick={() => setHiding(true)}
+          >
+            Not interested
+          </button>
+        )}
       </form>
     </Row>
   );
@@ -141,7 +167,9 @@ function BidToAnswer({ bid, rate, token, busy, run }: { bid: IncomingBid; rate: 
 /** Bids this collector made that are still running, with the cards offered for each. */
 export function MyBids({ market, token, busy, run }: Props) {
   const router = useRouter();
-  const running = market.bids.filter((bid) => bid.status === "OPEN" || bid.status === "CONFIRMED");
+  const running = market.bids.filter((bid) => bid.status === "OPEN" || bid.status === "CONFIRMED")
+    // a card that waits to be paid for comes first: its time is running
+    .sort((a, b) => Number(b.status === "CONFIRMED") - Number(a.status === "CONFIRMED"));
   if (running.length === 0) return null;
 
   const pay = (tradeId: string) => router.push(`/checkout/card?trade=${tradeId}`);
@@ -171,7 +199,7 @@ export function MyBids({ market, token, busy, run }: Props) {
             ) : (
               <>
                 <p className="muted">
-                  {bid.answers.length === 0 ? "No cards offered yet. " : "Choose the card you want. "}
+                  {bid.answers.length === 0 ? "No cards offered yet. " : "Buy reserves a card for 10 minutes while you pay. You are not charged before that. "}
                   Open until {until(bid.expiresAt)}
                 </p>
                 {bid.answers.length > 0 && (
@@ -238,7 +266,7 @@ export function MyAnswers({ market, token, busy, run }: Props) {
                 <p className="muted">
                   {answer.available
                     ? "Waiting for the buyer."
-                    : "The buyer cannot see this now, because the card cannot be sold at the moment."}
+                    : "The buyer cannot see this, because you cannot sell this card now."}
                 </p>
                 <div className={offers.actions}>
                   <button

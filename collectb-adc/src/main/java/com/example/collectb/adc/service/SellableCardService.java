@@ -22,12 +22,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SellableCardService {
 
-	/** @param heldSince when this owner got the card; anything they said about it earlier no longer counts */
-	public record SellableCard(UUID adcId, UUID ownerCollectorId, UUID templateId, long serial, Instant heldSince) {
+	/**
+	 * @param heldSince when this owner got the card; anything they said about it earlier no longer counts
+	 * @param packId    the opened pack it came from, or null; whether that pack is still paid for is not known here
+	 */
+	public record SellableCard(UUID adcId, UUID ownerCollectorId, UUID templateId, long serial, Instant heldSince,
+			UUID packId) {
 	}
 
 	private static final String SELLABLE = """
-			SELECT a.adc_id, o.collector_id, a.template_id, a.serial, o.valid_from
+			SELECT a.adc_id, o.collector_id, a.template_id, a.serial, o.valid_from,
+				(SELECT pa.pack_id FROM pack_adc pa WHERE pa.adc_id = a.adc_id)
 			FROM adc a JOIN ownership_record o ON o.adc_id = a.adc_id AND o.valid_to IS NULL AND o.status = 'ACTIVE'
 			WHERE a.issuance_status = 'ISSUED' AND a.mint_status = 'CONFIRMED' AND a.asset_status = 'ACTIVE'
 				AND NOT EXISTS (SELECT 1 FROM pack_adc pa JOIN pack p ON p.pack_id = pa.pack_id
@@ -62,6 +67,7 @@ public class SellableCardService {
 
 	private static SellableCard card(ResultSet r, int n) throws SQLException {
 		return new SellableCard(r.getObject(1, UUID.class), r.getObject(2, UUID.class), r.getObject(3, UUID.class),
-				r.getLong(4), r.getObject(5, OffsetDateTime.class).toInstant());
+				r.getLong(4), r.getObject(5, OffsetDateTime.class).toInstant(),
+				r.getObject(6, UUID.class));
 	}
 }

@@ -53,7 +53,7 @@ describe("Card checkout", () => {
   it("says what happened to the money when there is no sale", async () => {
     vi.mocked(cancelTrade).mockResolvedValue({ ...reserved, status: "CANCELLED" });
     render(<CardCheckoutPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Don't buy this card" }));
     expect(await screen.findByText(/You were not charged/)).toBeInTheDocument();
     cleanup();
 

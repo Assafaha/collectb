@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { CollectibleCard } from "@/components/CollectibleCard";
@@ -52,6 +52,12 @@ function Offers() {
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  const outcome = useRef<HTMLParagraphElement>(null);
+
+  // the pressed button is gone or far down the page, so the outcome takes the focus and comes into view
+  useEffect(() => {
+    if (error || done) outcome.current?.focus();
+  }, [error, done]);
 
   const load = useCallback(() => {
     if (!token) return;
@@ -123,8 +129,16 @@ function Offers() {
 
   return (
     <>
-      {error && <p role="alert">{error}</p>}
-      {done && <p role="status">{done}</p>}
+      {error && (
+        <p role="alert" ref={outcome} tabIndex={-1}>
+          {error}
+        </p>
+      )}
+      {done && (
+        <p role="status" ref={outcome} tabIndex={-1}>
+          {done}
+        </p>
+      )}
       {marketFailed && <p role="alert">Could not load your bids. Reload the page to try again.</p>}
       {incoming.length + outgoing.length + running === 0 && !marketFailed && (
         <EmptyState title="No offers waiting">
@@ -142,8 +156,8 @@ function Offers() {
       )}
       {incoming.length > 0 && (
         <>
-          <h2>Offered to you</h2>
-          <p className="muted">These cards are free. Accept the ones you want.</p>
+          <h2>Free cards sent to you</h2>
+          <p className="muted">Accept the ones you want.</p>
           <ul className={styles.list}>
             {incoming.map((gift) => (
               <Offer key={gift.giftId} gift={gift}>
@@ -160,8 +174,8 @@ function Offers() {
       )}
       {market && (
         <>
-          <BidsForMyCards market={market} token={token} busy={busy} run={run} />
           <MyBids market={market} token={token} busy={busy} run={run} />
+          <BidsForMyCards market={market} token={token} busy={busy} run={run} />
           <MyAnswers market={market} token={token} busy={busy} run={run} />
         </>
       )}
