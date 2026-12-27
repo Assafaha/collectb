@@ -123,6 +123,11 @@ h1 {
   border-color: var(--color-text-muted);
 }
 
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .button--primary {
   background: var(--color-accent);
   border-color: var(--color-accent);

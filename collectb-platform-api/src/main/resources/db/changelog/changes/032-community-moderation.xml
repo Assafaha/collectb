@@ -6,7 +6,7 @@
 		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
 
 	<!-- CM-06: moderation. The brand permission is only half of the check: the brand scope is always checked too. -->
-	<changeSet id="029-01-chat-moderation-permission" author="claude">
+	<changeSet id="032-01-chat-moderation-permission" author="claude">
 		<sql>
 			INSERT INTO permission (permission_id, permission_key, resource_type, action, description) VALUES
 				(gen_random_uuid(), 'CHAT_ROOM:MODERATE', 'CHAT_ROOM', 'MODERATE', 'Moderate the chat room of an assigned brand.'),
@@ -19,7 +19,7 @@
 		</sql>
 	</changeSet>
 
-	<changeSet id="029-02-chat-moderation" author="claude">
+	<changeSet id="032-02-chat-moderation" author="claude">
 		<sql>
 			CREATE TABLE chat_restriction (
 				restriction_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

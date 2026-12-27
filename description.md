@@ -1412,8 +1412,48 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The seed was edited in place (pre-release rule), so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.
 - Verified with the full backend suite; a new test signs in as `assaf@example.com` and checks the Pokemon role.
 
+## 2026-12-27 - No platform earnings on sales between collectors (TR-00)
+- The owner decided that the platform takes nothing when one collector buys a card from another (choice 3 of the bid design). Mock-ups and documents changed; nothing is built.
+- Still open in that choice: a brand share, and who pays the payment provider's charge for each sale.
+
+## 2026-12-27 - No waiting times for sales between collectors (TR-00)
+- The owner decided that a card can be sold at any time after its pack was bought, and that the seller can withdraw the money whenever they want (choice 4; this replaces the proposed 14 days for each). Documents and mock-ups only.
+- Recorded risk: cards bought with a stolen payment card can be sold and the money withdrawn before the chargeback. To be revisited before real payments.
+
+## 2026-12-27 - Bids decided, with test payments only (TR-00)
+- The owner accepted the remaining bid choices: test payments only, the card charge taken from the seller at cost and shown first, no brand share, the new owner keeps a card whose pack payment is disputed, sellers pass the age and place checks, 10 open bids, US dollars.
+- Who is the seller on the receipt and who handles tax went to the lawyer's list (PK-06), at the owner's request. Documents only.
+
+## 2026-12-27 - Bids and owners' answers (TR-09)
+- New module `collectb-market` and the `market` package in the API: place and withdraw a bid, an inbox worked out from the cards an owner can sell at that moment, answers with one exact card, "Not interested", expiry. Buyers and sellers pass the same account, age and place checks.
+- The seller sends back the amount they were shown; a different charge is refused. The example charge is 2.6% plus 10 cents (`SaleCharge`), to be replaced with the real provider's.
+- `collectb.market.enabled` is on in development only; startup fails if it is set outside development and test. Tested in `BidIT`, including that a sealed pack never shows through.
+
+## 2026-12-27 - Payments for sales between collectors (TR-10)
+- `trade_order` in Commerce holds one sale of one card with its one payment, apart from the pack purchase tables, so pack payments are unchanged. `TradeService` follows the purchase rules: authorize, check again, capture, hand over; void or refund when that fails; recovery and reconciliation for lost reports.
+- `PaymentEventRouter` is now the one entrance for provider reports. Mock provider only. Tested with TR-11 in `TradeIT`.
+
+## 2026-12-27 - Choose an answer, pay, get the card (TR-11)
+- The buyer picks one answer, which reserves the card for 10 minutes; after payment the card changes owner, the bid closes and the chain follows through the TR-04 job. If the card cannot move any more, the buyer is refunded and the bid opens again.
+- At most 10 unpaid reservations in 24 hours, so nobody can block other people's cards. Neither side learns who the other is. Tested in `TradeIT`: two buyers at once, time running out, failed, late, lost, repeated and reordered reports, a card frozen and a seller suspended before and after the money is taken.
+
+## 2026-12-27 - Seller proceeds and pretend withdrawal (TR-12)
+- A seller's balance is every completed sale not paid out yet: the price less the card charge, available at once. Withdrawing takes all of it, once, with an idempotency key. Money that went back to the buyer, or that the provider contradicts, is held; a suspended account's money waits.
+- Only the mock provider can pay out, so no money moves. Tested in `TradeIT`, including two withdrawals at once.
+
+## 2026-12-27 - Bids in the collector portal (TR-13)
+- Each card in Collections has its own page with "Bid for this card". Offers now shows bids for the collector's cards, their own bids with the cards offered, cards they offered to sell, and the money from sales with a pretend withdrawal. A chosen card is paid for at `/checkout/card?trade=`. The seller sees the card charge and what they receive before offering.
+- Where bidding is switched off none of it shows: the endpoints are absent, and `GET /api/v1/catalog/bidding` tells the page of a visitor.
+- The help is on the screens themselves; no guide describes this flow. Vitest, lint and the production build pass.
+
+## 2026-12-27 - Review fixes for bids and sales (TR-09 to TR-13)
+- Code and security review: a card whose pack is refunded while its sale runs is no longer sold (checked again before the money is taken and before the card moves), and its cards leave the lists. Declined payments now count towards the 10 unpaid cards a day. An answer whose card is gone no longer hides the bid from its owner. Stuck sales count in the reconciliation report.
+- UX review: the outcome of a press takes the focus and comes into view, disabled buttons look disabled, "Buy" says it only reserves, hiding a bid asks first, and running bids come before bids to answer.
+- Before real payments: a rule for a sale refunded after the seller withdrew, payment screening, a second check when withdrawing, and a daily limit on answers.
+- Four Java crash logs that were committed by mistake on 2026-12-15 are gone.
+
 ## 2026-12-27 - Moderation API for brand chat (CM-06)
 - Brand Admins moderate their own room, platform admins every room: remove, release, close reports, mute, ban, lift, slow mode and a log that is written once. Only the platform restores, answers appeals and restricts somebody in all rooms, which needs a fresh second factor. No screens yet.
 - Rules settled while building: the brand never learns of threat, child-safety or nickname reports; what the platform has undone the brand cannot do again over the same message; the person is told the reason, never the moderator's note.
-- Posting reads mutes and bans after taking the lock that every mute and ban takes, so nothing gets in once a ban is there; tested for one room and for all. Changelogs 027 and 028 were edited in place (pre-release rule) and 029 is new, so a local database must be recreated: `scripts/dev.ps1 -ResetDb`.
+- Posting reads mutes and bans after taking the lock that every mute and ban takes, so nothing gets in once a ban is there; tested for one room and for all. Changelogs 027 and 028 were edited in place (pre-release rule) and 032 is new, so a local database must be recreated: `scripts/dev.ps1 -ResetDb`.
 - Security and code review found no way into another brand's room, but ways around the platform's last word (banning over a restored message, lifting and banning again during an appeal, muting again after a mute that had run out was reversed) and a leak of platform-removed text through the brand's log. All fixed with tests, as were an appeal answered twice at once, restrictions beyond the first 100, and a gap in the portal's history after an old message is restored.

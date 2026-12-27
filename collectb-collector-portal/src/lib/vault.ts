@@ -64,7 +64,7 @@ export function itemState(item: VaultItem): ItemState {
   if (assetStatus !== "ACTIVE") return { badge: "Retired", text: "No longer active", tone: "stopped" };
   if (ownershipStatus !== "ACTIVE") return { badge: "Transfer pending", text: "Transfer pending", tone: "wait" };
   if (item.reserved) {
-    return { badge: "Offered", text: "Offered to another collector. It is yours until they accept.", tone: "wait" };
+    return { badge: "Offered", text: "Promised to another collector. It is yours until they accept it, or pay for it.", tone: "wait" };
   }
   if (item.transferConfirming) {
     return { badge: "Confirming", text: "Yours. You can send it on once the transfer is confirmed.", tone: "wait" };

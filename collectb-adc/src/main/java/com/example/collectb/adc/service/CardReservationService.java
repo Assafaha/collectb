@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class CardReservationService {
 
 	public enum Purpose {
-		GIFT
+		GIFT, SALE
 	}
 
 	@PersistenceContext
@@ -64,6 +64,25 @@ public class CardReservationService {
 				""").setParameter("id", reservationId).setParameter("a", adcId).setParameter("c", collectorId)
 				.setParameter("p", purpose.name()).setParameter("r", referenceId).executeUpdate();
 		return reservationId;
+	}
+
+	/**
+	 * Checks that the card reserved for this could still be moved by the collector who reserved it, and locks it.
+	 *
+	 * @throws CardNotFoundException   the reservation has ended, or its collector no longer holds the card
+	 * @throws CardNotMovableException the card cannot move now
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void requireMovable(Purpose purpose, UUID referenceId) {
+		List<?> rows = em.createNativeQuery("""
+				SELECT adc_id, collector_id, reservation_id FROM card_reservation
+				WHERE purpose = :p AND reference_id = :r AND status = 'ACTIVE'
+				""").setParameter("p", purpose.name()).setParameter("r", referenceId).getResultList();
+		if (rows.isEmpty()) {
+			throw new CardNotFoundException();
+		}
+		Object[] row = (Object[]) rows.get(0);
+		lockMovable((UUID) row[0], (UUID) row[1], (UUID) row[2]);
 	}
 
 	/** Frees the card again. Does nothing if the reservation has ended already. */

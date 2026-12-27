@@ -19,7 +19,8 @@ import com.example.collectb.commerce.repository.PurchaseOrderRepository;
 
 /**
  * Compares the provider's records with ours (PK-36), for reports that never came: what the provider says is applied as
- * if it had reported it, and {@link PurchaseService} does what follows. A payment we cannot explain is reported and
+ * if it had reported it, and {@link PurchaseService} or {@link TradeService} does what
+ * follows. A payment we cannot explain is reported and
  * never touched: it may not be ours. Safe to repeat and to run on several instances. Internal.
  */
 @Service
@@ -27,21 +28,23 @@ public class PaymentReconciliationService {
 
 	private static final Logger log = LoggerFactory.getLogger(PaymentReconciliationService.class);
 
-	private enum Result {
+	enum Result {
 		AGREES, APPLIED, ORPHAN, MISMATCH
 	}
 
 	private final PurchaseOrderRepository orders;
 	private final PurchaseService purchases;
+	private final TradeService trades;
 	private final ObjectProvider<PaymentPort> paymentPort;
 	private final TransactionTemplate tx;
 	private final Duration lookback;
 
-	public PaymentReconciliationService(PurchaseOrderRepository orders, PurchaseService purchases,
+	public PaymentReconciliationService(PurchaseOrderRepository orders, PurchaseService purchases, TradeService trades,
 			ObjectProvider<PaymentPort> paymentPort, TransactionTemplate tx,
 			@Value("${collectb.commerce.reconciliation.lookback:P8D}") Duration lookback) {
 		this.orders = orders;
 		this.purchases = purchases;
+		this.trades = trades;
 		this.paymentPort = paymentPort;
 		this.tx = tx;
 		this.lookback = lookback;
@@ -75,7 +78,8 @@ public class PaymentReconciliationService {
 				failed = true;
 			}
 		}
-		long stuck = orders.countStuck(Instant.now().minus(PurchaseService.ALERT_AFTER_UNCONFIRMED_CAPTURE));
+		Instant longAgo = Instant.now().minus(PurchaseService.ALERT_AFTER_UNCONFIRMED_CAPTURE);
+		long stuck = orders.countStuck(longAgo) + trades.countStuck(longAgo);
 		ReconciliationReport report = new ReconciliationReport(compared, results[Result.APPLIED.ordinal()],
 				results[Result.ORPHAN.ordinal()], results[Result.MISMATCH.ordinal()], stuck, failed);
 		if (report.needsAttention()) {
@@ -88,6 +92,9 @@ public class PaymentReconciliationService {
 	}
 
 	private Result compare(PaymentPort port, PaymentPort.ProviderRecord record) {
+		if (record.merchantReference() != null && trades.owns(record.merchantReference())) {
+			return trades.compare(port, record);
+		}
 		String provider = port.providerName();
 		UUID orderId = tx.execute(status -> orders
 				.findIdByPayment(provider, record.providerRef(), record.merchantReference()).orElse(null));

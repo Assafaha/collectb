@@ -11,6 +11,11 @@ public class CardNotMovableException extends RuntimeException {
 		return new CardNotMovableException("This card is already offered to someone.");
 	}
 
+	/** For a card its owner wants to sell: on offer to someone, still being confirmed, or held. */
+	public static CardNotMovableException busy() {
+		return new CardNotMovableException("This card cannot be sold right now.");
+	}
+
 	static CardNotMovableException confirming() {
 		return new CardNotMovableException("This card is still being confirmed. You can send it once that is done.");
 	}
