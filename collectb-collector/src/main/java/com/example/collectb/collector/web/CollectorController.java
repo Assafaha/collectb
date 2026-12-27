@@ -20,16 +20,21 @@ import com.example.collectb.collector.service.CollectorActor;
 import com.example.collectb.collector.service.CollectorNotFoundException;
 import com.example.collectb.collector.service.CollectorService;
 import com.example.collectb.collector.service.CollectorStatusTransitionException;
+import com.example.collectb.collector.service.InvalidNicknameException;
 import com.example.collectb.collector.service.InvalidProfileDetailsException;
 import com.example.collectb.collector.service.InvalidStatusChangeReasonException;
+import com.example.collectb.collector.service.NicknameRefusedException;
+import com.example.collectb.collector.service.NicknameService;
 
 @RestController
 public class CollectorController {
 
 	private final CollectorService collectorService;
+	private final NicknameService nicknames;
 
-	public CollectorController(CollectorService collectorService) {
+	public CollectorController(CollectorService collectorService, NicknameService nicknames) {
 		this.collectorService = collectorService;
+		this.nicknames = nicknames;
 	}
 
 	/** The authenticated collector's own profile. No id is accepted, so no other collector is reachable. */
@@ -47,6 +52,14 @@ public class CollectorController {
 			Authentication authentication) {
 		return CollectorProfileResponse.forOwner(collectorService.declareDetails(
 				CollectorActor.userId(authentication), request.birthDate(), request.country(), request.region()));
+	}
+
+	/** Chooses or changes the authenticated collector's public nickname (CM-01). */
+	@PutMapping("/api/v1/collectors/me/nickname")
+	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:WRITE')")
+	public CollectorProfileResponse nickname(@RequestBody NicknameRequest request, Authentication authentication) {
+		return CollectorProfileResponse
+				.forOwner(nicknames.choose(CollectorActor.userId(authentication), request.nickname()));
 	}
 
 	/** Admin read of any collector. Authorization runs before the lookup, so ids cannot be probed. */
@@ -105,6 +118,16 @@ public class CollectorController {
 
 	@ExceptionHandler(BirthDateLockedException.class)
 	public ResponseEntity<String> handleBirthDateLocked(BirthDateLockedException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
+	}
+
+	@ExceptionHandler(InvalidNicknameException.class)
+	public ResponseEntity<String> handleInvalidNickname(InvalidNicknameException ex) {
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
+	}
+
+	@ExceptionHandler(NicknameRefusedException.class)
+	public ResponseEntity<String> handleNicknameRefused(NicknameRefusedException ex) {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
 	}
 

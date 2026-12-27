@@ -1371,3 +1371,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Owner request. Decided in chat: any signed-in collector may take part, under a new unique nickname (never the display name); the brand moderates its own room and the platform every room; posting from age 13.
 - Design in `docs/design/community-chat.md`: a new `collectb-community` module, polling before live connections, message numbers that follow commit order, and safety rules because adults and teenagers share rooms. The owner accepted the six smaller proposals the same day. Off in production until a lawyer has looked at it.
 - Checked against the code by the architect agent and its findings fixed. Documents only; nothing is built.
+
+## 2026-12-27 - Public nickname for collectors (CM-01)
+- A collector chooses a unique nickname on the Account page (`PUT /api/v1/collectors/me/nickname`), changeable every 30 days. The display name is prefilled with a real name at sign-up, so it is never shown to others.
+- Each nickname keeps one row for good, so claiming one is a single atomic statement; a given-up name stays with its last owner for 90 days. Brand names (through `ReservedNicknamePort`) and platform words are refused with the same answer as a taken name.
+- New changelog 026 is appended, so a local database needs no reset. Verified by `CollectorNicknameIT`, including simultaneous claims, and portal tests.

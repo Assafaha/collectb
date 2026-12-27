@@ -46,6 +46,9 @@ export interface CollectorProfile {
   ageConfirmedAt?: string | null;
   country?: string | null;
   region?: string | null;
+  /** The public name in the community; null until chosen. */
+  nickname?: string | null;
+  nicknameChangeableFrom?: string | null;
 }
 
 export function getMyCollectorProfile(accessToken: string): Promise<CollectorProfile> {
@@ -69,6 +72,20 @@ export async function saveMyDetails(accessToken: string, details: CollectorDetai
   if (!response.ok) {
     const reason = response.status === 400 || response.status === 409 ? await response.text() : "";
     throw new ApiError(response.status, reason || "Could not save your details. Please try again.");
+  }
+  return (await response.json()) as CollectorProfile;
+}
+
+/** Chooses or changes the public nickname. A 400 or 409 body is a sentence for the collector. */
+export async function saveMyNickname(accessToken: string, nickname: string): Promise<CollectorProfile> {
+  const response = await fetch("/api/v1/collectors/me/nickname", {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ nickname }),
+  });
+  if (!response.ok) {
+    const reason = response.status === 400 || response.status === 409 ? await response.text() : "";
+    throw new ApiError(response.status, reason || "Could not save your nickname. Please try again.");
   }
   return (await response.json()) as CollectorProfile;
 }
