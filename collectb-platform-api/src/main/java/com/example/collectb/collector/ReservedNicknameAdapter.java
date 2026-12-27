@@ -21,6 +21,9 @@ public class ReservedNicknameAdapter implements ReservedNicknamePort {
 	private static final Set<String> WHOLE = Set.of("admin", "administrator", "support", "staff", "team", "mod",
 			"system", "helpdesk", "formercollector");
 
+	/** A nickname with this many digits may be a phone number. */
+	private static final int PHONE_DIGITS = 7;
+
 	private final BrandNameDirectory brands;
 	private final MessageCheck words;
 
@@ -32,11 +35,26 @@ public class ReservedNicknameAdapter implements ReservedNicknamePort {
 	@Override
 	public boolean isReserved(String nickname) {
 		String plain = plain(nickname);
-		String letters = plain.replaceAll("[0-9]", "");
-		return INSIDE.stream().anyMatch(plain::contains) || WHOLE.contains(letters)
-				|| words.hasBlockedWord(nickname.replaceAll("[0-9_]+", " "))
-				|| brands.names().stream().map(ReservedNicknameAdapter::plain)
-						.anyMatch(brand -> !brand.isEmpty() && (brand.equals(plain) || brand.equals(letters)));
+		if (plain.replaceAll("[^0-9]", "").length() >= PHONE_DIGITS
+				|| words.hasBlockedWord(nickname.replaceAll("[0-9_]+", " "))) {
+			return true;
+		}
+		// as written, without digits, and with digits read as the letters they look like
+		Set<String> readings = Set.copyOf(List.of(plain, plain.replaceAll("[0-9]", ""),
+				asLetters(plain.replaceAll("[0-9]+$", ""))));
+		return readings.stream().anyMatch(name -> INSIDE.stream().anyMatch(name::contains) || WHOLE.contains(name))
+				|| brands.names().stream().map(ReservedNicknameAdapter::plain).filter(brand -> !brand.isEmpty())
+						.anyMatch(brand -> readings.stream().anyMatch(name -> speaksFor(brand, name)));
+	}
+
+	/** "Pokemon", "Pokemon_Support" and "team_pokemon", but not a fan's "pokemon_fan". */
+	private static boolean speaksFor(String brand, String name) {
+		return name.equals(brand)
+				|| WHOLE.stream().anyMatch(role -> name.equals(brand + role) || name.equals(role + brand));
+	}
+
+	private static String asLetters(String name) {
+		return name.replace('0', 'o').replace('1', 'i').replace('3', 'e').replace('4', 'a').replace('5', 's');
 	}
 
 	/** Lower case, without accents and without anything but letters and digits: "Pokémon" and "Poke_mon" are the same. */

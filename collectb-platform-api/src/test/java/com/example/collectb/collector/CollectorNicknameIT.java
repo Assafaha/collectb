@@ -64,8 +64,12 @@ class CollectorNicknameIT {
 				.content("{\"nickname\":\"" + nickname + "\"}"));
 	}
 
+	/** Letters only: a nickname with many digits is refused. */
 	private static String unique() {
-		return "N" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+		StringBuilder name = new StringBuilder("N");
+		UUID.randomUUID().toString().replace("-", "").substring(0, 12).chars()
+				.map(c -> Character.isDigit(c) ? c - '0' + 'k' : c).forEach(name::appendCodePoint);
+		return name.toString();
 	}
 
 	private void changedDaysAgo(Account account, int days) {
@@ -140,13 +144,15 @@ class CollectorNicknameIT {
 		jdbc.update("INSERT INTO brand (brand_id, brand_code, name, license_status, created_by_user_id) "
 				+ "VALUES (gen_random_uuid(), ?, ?, 'DRAFT', ?)", brand.toUpperCase(), brand, ada.userId());
 		for (String name : new String[] { brand, brand.toLowerCase(), "Br_" + brand.substring(2), "admin", "Admin_1",
-				"CollectB_help", "the_official_one" }) {
+				"CollectB_help", "the_official_one", brand + "_Team", "team" + brand, "Adm1n", "C0llectb", "0501234567",
+				"050_123_4567" }) {
 			choose(ada, name).andExpect(status().isConflict()).andExpect(content().string(UNAVAILABLE));
 		}
 		for (String name : new String[] { "", "ab", "a".repeat(21), "two words", "Pok\u00e9fan", "\u0430dam", "a-b-c",
 				"<b>x</b>" }) {
 			choose(ada, name).andExpect(status().isBadRequest());
 		}
+		choose(ada, brand + "_fan").andExpect(status().isOk());
 	}
 
 	@Test
