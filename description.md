@@ -1354,3 +1354,6 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-27 - Single-card transfers on the chain (TR-04)
 - `CardTransferOrchestrator` follows the pack-transfer pattern (`collectb.card-transfer.enabled`, on in development): idempotent keys, a new key only after a recorded failure, one `card_transfer_stuck` alert, and it waits for a frozen card or a suspended recipient.
 - The demo cards got tokens on the pretend chain, so they can be sent too. New changelogs 022 to 025 are appended, so a local database needs no reset. Tested with the gift flow in `CardGiftIT`.
+
+## 2026-12-27 - Collector code (TR-05)
+- Each collector has a random 12-character code (about 59 bits), made when first asked for and replaceable; the old one stops working at once. It is the only way to name another collector. Tested in `CollectorCodeIT`.
