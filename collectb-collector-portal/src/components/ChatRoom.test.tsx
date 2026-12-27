@@ -190,9 +190,16 @@ describe("ChatRoom", () => {
     expect(screen.getByText(/call your local emergency number/)).toBeInTheDocument();
     calls.mockReturnValueOnce(answer(204));
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
-    expect(await screen.findByText("Thank you. Your report was sent.")).toBeInTheDocument();
+    expect(await screen.findByText(/Your report was sent. You may still see the message/)).toBeInTheDocument();
     expect(calls).toHaveBeenCalledWith("POST", "/api/v1/community/rooms/b/messages/m1/report", '{"reason":"THREAT"}');
     expect(screen.getByLabelText("Your message")).toHaveValue("half");
+    expect(screen.getByRole("article")).toHaveTextContent("Reported");
+
+    const open = screen.getByRole("button", { name: /^Report or block/ });
+    fireEvent.click(open);
+    fireEvent.keyDown(screen.getByLabelText("What is wrong with it?"), { key: "Escape" });
+    expect(screen.queryByRole("form", { name: "Report or block" })).not.toBeInTheDocument();
+    expect(open).toHaveFocus();
   });
 
   it("blocks before it reports, and still reports when the message is gone", async () => {
@@ -212,7 +219,7 @@ describe("ChatRoom", () => {
     show({}, [message(1), message(2, { nickname: "bob" }), message(3, { nickname: "cy" })]);
     const block = async (name: string) => {
       fireEvent.click(screen.getByText(name).closest("article")!.querySelector("button")!);
-      await act(async () => fireEvent.click(screen.getByRole("button", { name: `Only block ${name}` })));
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Block without reporting" })));
     };
     calls.mockReturnValueOnce(answer(204)).mockReturnValueOnce(new Promise((resolve) => (slow = resolve)));
     await block("ada");
@@ -235,7 +242,7 @@ describe("ChatRoom", () => {
 
     calls.mockReturnValueOnce(answer(204)).mockReturnValueOnce(answer(200, { items: [message(2, { nickname: "bob" })], cursor: 7, more: false }));
     fireEvent.click(screen.getAllByRole("button", { name: /^Report or block/ })[0]);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Only block ada" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Block without reporting" })));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(screen.queryByText("text 1")).not.toBeInTheDocument();
 

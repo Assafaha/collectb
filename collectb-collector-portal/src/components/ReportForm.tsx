@@ -14,7 +14,13 @@ const REASONS: [ReportReason, string][] = [
   ["OTHER", "Something else"],
 ];
 
-const BLOCKED = (name: string | null) => `You blocked ${name}. You can undo it on your Account page.`;
+/** What was done, and the sentence that says so. */
+export interface Outcome {
+  text: string;
+  reported: boolean;
+  blocked: boolean;
+}
+
 const NOT_BLOCKED = "The message is gone already, so its author could not be blocked.";
 
 /** Reporting one message, or not wanting to see its author any more. */
@@ -28,8 +34,7 @@ export function ReportForm({
   message: ChatMessage;
   brandId: string;
   token: { current: string };
-  /** What happened, as a sentence; and whether messages of the author have to go. */
-  onDone: (outcome: string, blocked: boolean) => void;
+  onDone: (outcome: Outcome) => void;
   onCancel: () => void;
 }) {
   const [reason, setReason] = useState<ReportReason | "">("");
@@ -73,11 +78,8 @@ export function ReportForm({
       // the block first: the report may hide the message
       const blocked = alsoBlock && (await block());
       await reportMessage(token.current, brandId, message.messageId, reason);
-      onDone(
-        "Thank you. Your report was sent." +
-          (blocked ? ` ${BLOCKED(name)}` : alsoBlock ? ` ${NOT_BLOCKED}` : ""),
-        blocked,
-      );
+      const then = blocked ? `You blocked ${name}.` : alsoBlock ? NOT_BLOCKED : "You may still see the message.";
+      onDone({ text: `Thank you. Your report was sent. ${then}`, reported: true, blocked });
     });
   }
 
@@ -85,13 +87,13 @@ export function ReportForm({
     if (!window.confirm(`Block ${name}? You will not see their messages in any room. They are not told.`)) return;
     run(async () => {
       const blocked = await block();
-      onDone(blocked ? BLOCKED(name) : NOT_BLOCKED, blocked);
+      onDone({ text: blocked ? `You blocked ${name}.` : NOT_BLOCKED, reported: false, blocked });
     });
   }
 
   return (
-    <form ref={form} className="card form" onSubmit={report} aria-label="Report a message">
-      <h2>Report a message</h2>
+    <form ref={form} className="card form" onSubmit={report} onKeyDown={(event) => event.key === "Escape" && !busy && onCancel()} aria-label="Report or block">
+      <h2>Report or block</h2>
       <blockquote className={styles.quote} dir="auto">
         {message.text}
       </blockquote>
@@ -114,6 +116,7 @@ export function ReportForm({
         <input type="checkbox" checked={alsoBlock} onChange={(event) => setAlsoBlock(event.target.checked)} />
         Also block {name}
       </label>
+      <p className="muted">If you block them, you will not see their messages in any room. They are not told.</p>
       {error && (
         <p role="alert" className={styles.error}>
           {error}
@@ -123,7 +126,7 @@ export function ReportForm({
         Send report
       </button>
       <button className="button" type="button" onClick={onlyBlock} disabled={busy}>
-        Only block {name}
+        Block without reporting
       </button>
       <button className="button" type="button" onClick={onCancel} disabled={busy}>
         Cancel

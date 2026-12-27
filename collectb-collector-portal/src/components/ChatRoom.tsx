@@ -18,7 +18,7 @@ import {
 } from "@/lib/chat";
 import { leaveIfSignedOut } from "@/lib/useSession";
 import { ChatRules } from "./ChatRules";
-import { ReportForm } from "./ReportForm";
+import { ReportForm, type Outcome } from "./ReportForm";
 import styles from "./ChatRoom.module.css";
 
 export const POLL_MS = 4_000;
@@ -56,7 +56,10 @@ export function ChatRoom({
   const [offline, setOffline] = useState(false);
   const [unseen, setUnseen] = useState(false);
   const [reporting, setReporting] = useState<ChatMessage | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Outcome | null>(null);
+  /** Messages reported during this visit. */
+  const [reported, setReported] = useState<ReadonlySet<string>>(new Set());
+  const [blockedSomebody, setBlockedSomebody] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   /** Distance from the end to keep when older messages are put in above. */
@@ -207,13 +210,23 @@ export function ChatRoom({
     }
   }
 
-  function doneReporting(messageId: string, outcome: string | null, blocked: boolean) {
+  function doneReporting(messageId: string, outcome: Outcome) {
     // another one may have been opened while this was being sent
     setReporting((now) => (now?.messageId === messageId ? null : now));
     setNotice(outcome);
-    if (blocked) reload();
+    if (outcome.reported) setReported((before) => new Set(before).add(messageId));
+    if (outcome.blocked) {
+      setBlockedSomebody(true);
+      reload();
+    }
     // the button that was pressed is gone
     if (reporting?.messageId === messageId) list.current?.focus();
+  }
+
+  function cancelReporting(messageId: string) {
+    setReporting(null);
+    // back to where the form was opened, unless the message is gone by now
+    (document.getElementById(`report-${messageId}`) ?? list.current)?.focus();
   }
 
   async function remove(message: ChatMessage) {
@@ -239,7 +252,7 @@ export function ChatRoom({
               {loadingOlder ? "Loading…" : "Show older messages"}
             </button>
           )}
-          {messages.length === 0 && <p className="muted">No messages yet.{room.refusal === null && " Say hello."}</p>}
+          {messages.length === 0 && <p className="muted">{blockedSomebody ? "No messages to show." : `No messages yet.${room.refusal === null ? " Say hello." : ""}`}</p>}
           {messages.map((message) => (
             <article key={message.messageId} className={message.mine ? styles.mine : styles.message}>
               <header>
@@ -248,8 +261,10 @@ export function ChatRoom({
                 <time className="muted" dateTime={message.createdAt}>
                   {when(message.createdAt)}
                 </time>
+                {reported.has(message.messageId) && <span className="muted"> Reported</span>}
                 {!message.mine && (
                   <button
+                    id={`report-${message.messageId}`}
                     className={styles.action}
                     type="button"
                     onClick={() => {
@@ -280,7 +295,17 @@ export function ChatRoom({
       </div>
       {offline && <p role="status">No connection. Trying again…</p>}
       {problem && <p role="alert">{problem}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {notice && (
+        <p role="status">
+          {notice.text}
+          {notice.blocked && (
+            <>
+              {" "}
+              <Link href="/profile/account#blocked">Undo it on your Account page</Link>
+            </>
+          )}
+        </p>
+      )}
       {reporting && (
         <div className={styles.writing}>
           <ReportForm
@@ -288,8 +313,8 @@ export function ChatRoom({
             message={reporting}
             brandId={brandId}
             token={token}
-            onDone={(outcome, blocked) => doneReporting(reporting.messageId, outcome, blocked)}
-            onCancel={() => doneReporting(reporting.messageId, null, false)}
+            onDone={(outcome) => doneReporting(reporting.messageId, outcome)}
+            onCancel={() => cancelReporting(reporting.messageId)}
           />
         </div>
       )}
