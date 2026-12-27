@@ -64,7 +64,7 @@ dl .sum{color:var(--text);font-weight:700;border-top:1px solid var(--border);pad
 <body>
 <div class="wrap">
 <h1>Bids and sending a card</h1>
-<p class="muted">Mock-ups for <a href="collector-trading.md">collector-trading.md</a>. Both collectors, step by step. Nothing here is built. The card is invented, and the 10% fee and 14 days are examples, not decisions.</p>
+<p class="muted">Mock-ups for <a href="collector-trading.md">collector-trading.md</a>. Both collectors, step by step. The card is invented. The platform takes nothing from a sale; the card charge shown is an example.</p>
 <div class="flows" role="group" aria-label="Feature"><button type="button" data-flow="gift">Send a card</button><button type="button" data-flow="bid">Buy a card with a bid</button></div>
 <ol class="steps" id="steps"></ol>
 <p class="caption" id="caption" aria-live="polite"></p>
@@ -95,7 +95,7 @@ const bid=[
  left:app('Profile','Offers',0,`<h3>My bids</h3><div class="box">${card('Any number of 500','<div class="price">$24.00</div>')}<p class="state wait">Waiting for answers</p><p class="small muted">Collectors who can sell this card see your bid until 3 January.</p><div class="act"><button class="plain">Withdraw bid</button></div></div>`),
  right:app('Profile','Offers',1,`<h3>Bids for my cards</h3><div class="box">${card('A collector offers','<div class="price">$24.00</div>')}
  <label>Which one would you sell?<select><option>No. 318 of 500</option><option>No. 12 of 500</option></select></label>
- <dl><dt>Price</dt><dd>$24.00</dd><dt>Platform fee (10%)</dt><dd>−$2.40</dd><dt class="sum">You receive</dt><dd class="sum">$21.60</dd></dl>
+ <dl><dt>Price</dt><dd>$24.00</dd><dt>Card charge</dt><dd>−$0.73</dd><dt class="sum">You receive</dt><dd class="sum">$23.27</dd></dl>
  <div class="act"><button class="primary" ${next}>Sell for $24.00</button><button>Ask another price</button><button class="plain">Not interested</button></div></div>`)},
 {name:'Answers',caption:'An answer names one exact card and one price. When the buyer picks an answer, both sides have agreed to the price.',
  left:app('Profile','Offers',2,`<h3>2 answers to your bid</h3><p class="small muted">Emberfox · you offered $24.00</p>
@@ -108,7 +108,7 @@ const bid=[
  right:app('Profile','Offers',0,`<h3>Bids for my cards</h3><div class="box">${card('No. 318 of 500','<div class="price">$24.00</div>')}<p class="state wait">The buyer is paying</p><p class="small muted">The card is reserved and cannot be sold to anyone else right now.</p></div>`)},
 {name:'Transferred',caption:'Once the payment is confirmed, the card changes owner. The blockchain record follows, and the card reads “Confirming” until it does.',
  left:app('Profile','My collection',0,`${art(true,'Confirming')}<h3>Emberfox</h3><p class="state wait">Yours. The transfer record is being confirmed.</p><dl><dt>Edition</dt><dd>318 of 500</dd><dt>Rarity</dt><dd>Epic</dd><dt>Acquired</dt><dd>27 December 2026 · Bought from a collector</dd></dl>`),
- right:app('Profile','Offers',0,`<h3>Sold</h3><div class="box">${card('No. 318 of 500','<div class="price">$24.00</div>')}<p class="state">Sold on 27 December 2026</p><dl><dt>Platform fee (10%)</dt><dd>−$2.40</dd><dt class="sum">You receive</dt><dd class="sum">$21.60</dd></dl><p class="small muted">Available from 10 January 2027.</p></div>`)}
+ right:app('Profile','Offers',0,`<h3>Sold</h3><div class="box">${card('No. 318 of 500','<div class="price">$24.00</div>')}<p class="state">Sold on 27 December 2026</p><dl><dt class="sum">You receive</dt><dd class="sum">$23.27</dd></dl><p class="small muted">You can withdraw it whenever you want.</p></div>`)}
 ];
 const gift=[
 {name:'Send',caption:'The sender opens a card in My collection, chooses Send and enters the code the other collector gave them.',

@@ -9,6 +9,7 @@ import { CollectibleGrid } from "@/components/CollectibleCard";
 import { Pager } from "@/components/Pager";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { getCollection, NotPublicError } from "@/lib/catalog";
+import { cardHref } from "@/lib/market";
 import { formatPrice, getPacks, packsHref, pageNumber, type PublicPack } from "@/lib/packs";
 import styles from "../page.module.css";
 
@@ -70,7 +71,9 @@ function Items() {
                   <img className={styles.art} src={item.mediaUrl} alt="" loading="lazy" />
                 )}
                 <figcaption>
-                  <strong>{item.displayName}</strong>
+                  <Link className={styles.link} href={cardHref(collectionId, item.templateId)}>
+                    <strong>{item.displayName}</strong>
+                  </Link>
                   <br />
                   <span className="muted">
                     {item.rarity ? `${item.rarity} · ` : ""}edition of {item.editionSize}
