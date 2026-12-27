@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2026-12-26.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2026-12-27.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -43,6 +43,8 @@ MVP means Minimum Viable Product. For this platform, the MVP should be the small
 The first MVP will not include a full marketplace, auctions, complex trading, AI recommendations, multi-chain support, or advanced fraud detection. These capabilities are intentionally deferred until the core ADC issuance, custody, ownership, verification, and registry flows are proven.
 
 **Exception (decided 2026-12-05):** primary pack sales are in the MVP. A collector buys a sealed pack from a brand; the cards are created and minted only after the payment is confirmed, and a sealed pack can be transferred. Resale, listings and trading stay deferred.
+
+**Community (requested by the owner, 2026-12-27), designed, not built:** a chat room for each brand, open to signed-in collectors; posting from age 13. See [community-chat.md](community-chat.md).
 
 ### 1.3 Architecture style and core decisions
 
@@ -91,6 +93,7 @@ These principles recur throughout the source and are collected here so they can 
 | Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
 | Contract interface (B-06) | Drafted, awaiting the owner’s review: [blockchain-contract-spec.md](blockchain-contract-spec.md). Nothing is compiled or deployed. Holder transfers are blocked and can be released one card at a time (2026-12-26). No self-custody for now (D-14, 2026-12-26): the release role is not granted at deployment; it may be enabled later. The platform keeps the power to move or burn a released card, for exceptions only, with two approvals. The contract has no royalties. |
 | Card metadata (CAT-09) | Built (2026-12-21). The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. A card is not minted until its file exists. Served at `/api/v1/card-metadata/{token}`; the same 404 for anything not yet public. |
+| Community chat (CM-00) | Decided 2026-12-27, not built. One text room per active brand. Any signed-in collector reads; posting needs age 13 or over and a unique public nickname, never the display name. The brand moderates its own room and the platform every room. Off in production until legal review. Design and open choices: [community-chat.md](community-chat.md). |
 
 ## 2. Domain model
 
@@ -376,7 +379,8 @@ Design note: media checksums should prove the integrity of files only. Metadata,
 | Field | Explanation |
 |---|---|
 | collectorId | Internal account identifier for the collector. |
-| displayName | Public or platform-facing collector name. |
+| displayName | Name for the collector and for support. It may be a real name, so it is never shown to other collectors. |
+| nickname | Unique public name, chosen by the collector before taking part in the community (planned, CM-00). |
 | accountStatus | Account state such as ACTIVE, SUSPENDED, CLOSED, or UNDER_REVIEW. |
 | kycStatus | Eligibility and compliance state if required for marketplace, trading, or custody operations. |
 
@@ -581,6 +585,7 @@ The platform should define clear service ownership boundaries so that each servi
 | Pack Service | Owns what is sold as a pack. | Pack definitions, slots and rarity odds, frozen template lists, the review lifecycle and whether a pack can still be offered. Owns no pack instances or serials. |
 | Commerce Service | Owns money for primary pack sales. | Checkout holds, payments, transactions, settlement, the brand payout ledger and purchase orchestration, behind a payment provider port. |
 | Trading Service | Owns trade execution and settlement flow. | Coordinates purchase, sale, trade, reservation, payment, settlement, ownership transfer, and transaction status updates. |
+| Community Service (planned, CM-00) | Owns brand chat rooms. | Rooms, messages, reports, blocks, mutes and bans, and the moderation log. Knows nothing about what a collector owns. |
 | Notification Service | Owns user and brand communication. | Sends transactional notifications for issuance, assignment, sale, transfer, recovery, freeze, failed operations, and security-sensitive events across email, push, and in-app channels. |
 | Audit Service | Owns immutable operational and security audit history. | Records business-critical and security-sensitive events, including actor, action type, object reference, timestamp, source service, correlation ID, and investigation metadata for compliance and recovery use cases. |
 

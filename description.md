@@ -1332,3 +1332,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Owner decision: the platform may still move or burn a released card, for exceptions such as theft, fraud or a court order, with two people approving each use.
 - The draft contract already allows it; the two approvals are for the off-chain flow, not built. Documents only.
 - Owner decision, same day: no royalties; the contract does not provide ERC-2981.
+
+## 2026-12-27 - Community design: a chat room for each brand (CM-00)
+- Owner request. Decided in chat: any signed-in collector may take part, under a new unique nickname (never the display name); the brand moderates its own room and the platform every room; posting from age 13.
+- Design in `docs/design/community-chat.md`: a new `collectb-community` module, polling before live connections, message numbers that follow commit order, and safety rules because adults and teenagers share rooms. Six smaller decisions are open. Off in production until a lawyer has looked at it.
+- Checked against the code by the architect agent and its findings fixed. Documents only; nothing is built.
