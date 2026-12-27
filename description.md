@@ -1342,3 +1342,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-27 - Owner decisions on sending a card (TR-01)
 - The owner accepted three TR-00 choices: ownership of a single card moves in the ledger first and the chain follows (this replaces the confirm-first rule), cards from a new pack may be sent at once, and a gift recipient needs only an active account.
 - The other choices concern bids and stay open. Documents only.
+
+## 2026-12-27 - Reserve one card (TR-02)
+- New table `card_reservation` and `CardReservationService` in `collectb-adc`: at most one active promise per card, only for a card that can move, and the ledger refuses to move or close a reserved card for anything else.
+- A card also waits for its pack's unconfirmed chain transfer; moving it first would make that transfer fail for ever. Tested in `OwnershipLedgerIT`.

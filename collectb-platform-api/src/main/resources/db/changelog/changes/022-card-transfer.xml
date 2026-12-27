@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- Moving one card between collectors (TR-02, TR-03; ADC context). Appended, so an existing local database needs no
+	     reset.
+
+	     card_reservation: a card promised to someone. At most one is ACTIVE per card, so a gift and any other promise
+	     exclude each other. It has no timer: whatever made it (reference_id) releases it. -->
+	<changeSet id="022-01-card-reservation" author="claude">
+		<sql><![CDATA[
+			CREATE TABLE card_reservation (
+				reservation_id UUID NOT NULL CONSTRAINT pk_card_reservation PRIMARY KEY,
+				adc_id UUID NOT NULL CONSTRAINT fk_card_reservation_adc REFERENCES adc (adc_id) ON DELETE RESTRICT,
+				collector_id UUID NOT NULL CONSTRAINT fk_card_reservation_collector
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				purpose VARCHAR(20) NOT NULL,
+				reference_id UUID NOT NULL,
+				status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				ended_at TIMESTAMPTZ,
+				CONSTRAINT uq_card_reservation_reference UNIQUE (purpose, reference_id),
+				CONSTRAINT ck_card_reservation_purpose CHECK (purpose IN ('GIFT')),
+				CONSTRAINT ck_card_reservation_status CHECK (status IN ('ACTIVE', 'CONSUMED', 'RELEASED')),
+				CONSTRAINT ck_card_reservation_ended CHECK ((status = 'ACTIVE') = (ended_at IS NULL))
+			);
+			CREATE UNIQUE INDEX uq_card_reservation_active ON card_reservation (adc_id) WHERE status = 'ACTIVE';
+		]]></sql>
+	</changeSet>
+
+	<!-- card_transfer: one move of one card. The ledger has moved when the row is written; chain_status is how far the
+	     chain has followed, as for pack_transfer. A card moves again only after its last transfer is CONFIRMED, so at
+	     most one row per card is open. -->
+	<changeSet id="022-02-card-transfer" author="claude">
+		<sql><![CDATA[
+			CREATE TABLE card_transfer (
+				transfer_id UUID NOT NULL CONSTRAINT pk_card_transfer PRIMARY KEY,
+				adc_id UUID NOT NULL CONSTRAINT fk_card_transfer_adc REFERENCES adc (adc_id) ON DELETE RESTRICT,
+				reservation_id UUID NOT NULL CONSTRAINT fk_card_transfer_reservation
+					REFERENCES card_reservation (reservation_id) ON DELETE RESTRICT,
+				from_collector_id UUID NOT NULL CONSTRAINT fk_card_transfer_from
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				to_collector_id UUID NOT NULL CONSTRAINT fk_card_transfer_to
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				created_at TIMESTAMPTZ NOT NULL,
+				chain_status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+				chain_attempt INTEGER NOT NULL DEFAULT 1,
+				chain_sent_at TIMESTAMPTZ,
+				chain_next_at TIMESTAMPTZ,
+				chain_checked_at TIMESTAMPTZ,
+				stuck_at TIMESTAMPTZ,
+				CONSTRAINT uq_card_transfer_reservation UNIQUE (reservation_id),
+				CONSTRAINT ck_card_transfer_parties CHECK (from_collector_id <> to_collector_id),
+				CONSTRAINT ck_card_transfer_attempt CHECK (chain_attempt >= 1),
+				CONSTRAINT ck_card_transfer_chain_status
+					CHECK (chain_status IN ('PENDING', 'SUBMITTED', 'CONFIRMED', 'FAILED'))
+			);
+			CREATE UNIQUE INDEX uq_card_transfer_open ON card_transfer (adc_id) WHERE chain_status <> 'CONFIRMED';
+			CREATE INDEX ix_card_transfer_adc ON card_transfer (adc_id);
+			-- written once; only the chain progress changes
+			CREATE TRIGGER trg_card_transfer_immutable BEFORE DELETE OR UPDATE OF transfer_id, adc_id, reservation_id,
+					from_collector_id, to_collector_id, created_at ON card_transfer
+				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
+			CREATE TRIGGER trg_card_transfer_no_truncate BEFORE TRUNCATE ON card_transfer
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+		]]></sql>
+	</changeSet>
+</databaseChangeLog>
