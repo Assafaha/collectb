@@ -75,6 +75,13 @@ public class Collector {
 	@Column(name = "region")
 	private String region;
 
+	/** The public name in the community, unique whatever the capitals; null until chosen. */
+	@Column(name = "nickname")
+	private String nickname;
+
+	@Column(name = "nickname_changed_at")
+	private Instant nicknameChangedAt;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -167,6 +174,19 @@ public class Collector {
 		}
 		this.country = country;
 		this.region = region;
+	}
+
+	public String getNickname() {
+		return nickname;
+	}
+
+	public Instant getNicknameChangedAt() {
+		return nicknameChangedAt;
+	}
+
+	public void changeNickname(String nickname, Instant now) {
+		this.nickname = nickname;
+		this.nicknameChangedAt = now;
 	}
 
 	public Instant getCreatedAt() {

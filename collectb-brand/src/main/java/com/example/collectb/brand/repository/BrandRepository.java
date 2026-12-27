@@ -1,11 +1,14 @@
 package com.example.collectb.brand.repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import com.example.collectb.brand.entity.Brand;
 import com.example.collectb.brand.model.BrandLicenseStatus;
@@ -17,7 +20,12 @@ public interface BrandRepository extends JpaRepository<Brand, UUID> {
 
 	boolean existsByName(String name);
 
+	@Query("select b.name from Brand b")
+	List<String> findAllNames();
+
 	Page<Brand> findByLicenseStatus(BrandLicenseStatus licenseStatus, Pageable pageable);
+
+	List<Brand> findByLicenseStatusInOrderByNameAscBrandIdAsc(Collection<BrandLicenseStatus> licenseStatuses);
 
 	Optional<Brand> findByBrandIdAndLicenseStatus(UUID brandId, BrandLicenseStatus licenseStatus);
 }

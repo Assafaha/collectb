@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- Community context (collectb-community, CM-00). Taking part is a permission of its own, so it can be taken from a
+	     role without touching anything else. The brand and platform permissions come with their screens. -->
+	<changeSet id="027-01-chat-permission" author="claude">
+		<sql>
+			INSERT INTO permission (permission_id, permission_key, resource_type, action, description) VALUES
+				(gen_random_uuid(), 'CHAT:PARTICIPATE', 'CHAT', 'PARTICIPATE', 'Read and write in brand chat rooms.');
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE r.role_name = 'COLLECTOR' AND p.permission_key = 'CHAT:PARTICIPATE';
+		</sql>
+	</changeSet>
+
+	<!-- CM-03. Every change to a message takes the next last_change under the room's row lock, so numbers follow the order
+	     of commits and a reader who asks "what changed since N" cannot miss one. A sequence would not give that. -->
+	<changeSet id="027-02-chat-message" author="claude">
+		<sql>
+			CREATE TABLE chat_room (
+				brand_id UUID PRIMARY KEY CONSTRAINT fk_chat_room_brand REFERENCES brand (brand_id) ON DELETE RESTRICT,
+				last_change BIGINT NOT NULL DEFAULT 0,
+				last_position BIGINT NOT NULL DEFAULT 0,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+			);
+
+			-- one row per collector who accepted the rules; posting locks it, which puts one person's posts in turn
+			CREATE TABLE chat_participant (
+				collector_id UUID PRIMARY KEY
+					CONSTRAINT fk_chat_participant_collector REFERENCES collector (collector_id) ON DELETE CASCADE,
+				rules_version INTEGER NOT NULL,
+				rules_accepted_at TIMESTAMPTZ NOT NULL
+			);
+
+			CREATE TABLE chat_message (
+				message_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+				brand_id UUID NOT NULL CONSTRAINT fk_chat_message_room REFERENCES chat_room (brand_id) ON DELETE RESTRICT,
+				author_collector_id UUID
+					CONSTRAINT fk_chat_message_author REFERENCES collector (collector_id) ON DELETE SET NULL,
+				client_message_id UUID NOT NULL,
+				body VARCHAR(500) NOT NULL,
+				state VARCHAR(20) NOT NULL DEFAULT 'VISIBLE'
+					CONSTRAINT ck_chat_message_state CHECK (state IN ('VISIBLE', 'DELETED')),
+				position BIGINT NOT NULL,
+				change_no BIGINT NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL,
+				deleted_at TIMESTAMPTZ,
+				CONSTRAINT ck_chat_message_deleted CHECK ((state = 'DELETED') = (deleted_at IS NOT NULL)),
+				CONSTRAINT uq_chat_message_position UNIQUE (brand_id, position),
+				CONSTRAINT uq_chat_message_change UNIQUE (brand_id, change_no),
+				CONSTRAINT uq_chat_message_client UNIQUE (brand_id, author_collector_id, client_message_id)
+			);
+			CREATE INDEX ix_chat_message_author ON chat_message (author_collector_id, created_at);
+		</sql>
+	</changeSet>
+
+</databaseChangeLog>

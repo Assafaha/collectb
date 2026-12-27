@@ -7,6 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { Pager } from "@/components/Pager";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { getBrandCollections } from "@/lib/catalog";
+import { COMMUNITY_ENABLED } from "@/lib/config";
 import { pageNumber } from "@/lib/packs";
 import styles from "./page.module.css";
 
@@ -57,6 +58,11 @@ function Brands() {
         <section key={brand.brandId} aria-label={brand.name}>
           <h2>{brand.name}</h2>
           {brand.description && <p className="muted">{brand.description}</p>}
+          {COMMUNITY_ENABLED && (
+            <p>
+              <Link href={`/community/${brand.brandId}`}>Chat about {brand.name}</Link>
+            </p>
+          )}
           {collections.length === 0 && <p className="muted">No released collections yet.</p>}
           <ul className={styles.list}>
             {collections.map((collection) => (

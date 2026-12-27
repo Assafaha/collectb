@@ -56,6 +56,7 @@
 		<module>collectb-blockchain</module>
 		<module>collectb-pack</module>
 		<module>collectb-commerce</module>
+		<module>collectb-community</module>
 		<module>collectb-platform-api</module>
 	</modules>
 
@@ -94,6 +95,11 @@
 			<dependency>
 				<groupId>com.example</groupId>
 				<artifactId>collectb-custody</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.example</groupId>
+				<artifactId>collectb-community</artifactId>
 				<version>${project.version}</version>
 			</dependency>
 			<dependency>
