@@ -1,6 +1,6 @@
 -- Development sample packs for the seeded Pokemon brand (see 014-seed-pack-demo.xml). Different sizes, odds and
--- lifecycle states. Ids end in the pack's number. Written by breviewer2 and approved and published by
--- breviewer1, as the independent-review rule requires.
+-- lifecycle states. Ids end in the pack's number. Written by buser2 and approved and published by
+-- buser1, as the independent-review rule requires.
 
 -- Without commercial terms a held pack cannot be paid for.
 insert into brand_commercial_terms (terms_id, brand_id, effective_from, hold_minutes, platform_fee_bps,
@@ -9,7 +9,7 @@ insert into brand_commercial_terms (terms_id, brand_id, effective_from, hold_min
 select '99999999-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', now(), 10, 1500,
        'MONTHLY', 'USD', 2500, 14, u.user_id, now()
 from platform_user u
-where u.email = 'admin@example.com';
+where u.email = 'padmin@example.com';
 
 insert into pack_definition (pack_definition_id, brand_id, collection_id, name, card_count, price_minor, currency,
                              sale_starts_at, status, created_by_user_id, updated_by_user_id, approved_by_user_id,
@@ -37,7 +37,7 @@ from (values
         ('77777777-0000-0000-0000-000000000011', 'Kanto Collector Pack (approved)', '22222222-2222-2222-2222-222222222223', 6, 1299, 'APPROVED', cast(null as int))
      ) as p(id, name, collection_id, card_count, price_minor, status, starts_in_days),
      platform_user author, platform_user reviewer
-where author.email = 'breviewer2@example.com' and reviewer.email = 'breviewer1@example.com';
+where author.email = 'buser2@example.com' and reviewer.email = 'buser1@example.com';
 
 insert into pack_slot (pack_slot_id, pack_definition_id, item_count, slot_order)
 select cast(s.id as uuid), cast(s.pack_id as uuid), s.item_count, s.slot_order

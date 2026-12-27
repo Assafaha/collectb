@@ -58,7 +58,7 @@ class CollectorStatusChangeIT {
 	}
 
 	private String adminToken() throws Exception {
-		return login("admin@example.com", "abc123");
+		return login("padmin@example.com", "abc123");
 	}
 
 	private record Registered(String token, UUID userId, UUID collectorId) {
@@ -137,7 +137,7 @@ class CollectorStatusChangeIT {
 	void callersWithoutThePermissionAreForbiddenAndNothingChanges() throws Exception {
 		Registered target = registerCollector();
 		Registered other = registerCollector();
-		List<String> tokens = List.of(login("breviewer2@example.com", "abc123"), login("breviewer1@example.com", "abc123"),
+		List<String> tokens = List.of(login("buser2@example.com", "abc123"), login("buser1@example.com", "abc123"),
 				other.token(), target.token());
 
 		for (String token : tokens) {
@@ -169,7 +169,7 @@ class CollectorStatusChangeIT {
 		UUID unknown = UUID.randomUUID();
 
 		act(adminToken(), unknown, "suspend").andExpect(status().isNotFound());
-		act(login("breviewer2@example.com", "abc123"), unknown, "suspend").andExpect(status().isForbidden());
+		act(login("buser2@example.com", "abc123"), unknown, "suspend").andExpect(status().isForbidden());
 	}
 
 	@Test
@@ -198,7 +198,7 @@ class CollectorStatusChangeIT {
 	@Test
 	void suspendRecordsActorReasonAndSourceAndMakesTheCollectorIneligibleUntilReinstated() throws Exception {
 		String admin = adminToken();
-		UUID adminId = jdbc.queryForObject("SELECT user_id FROM platform_user WHERE email = 'admin@example.com'",
+		UUID adminId = jdbc.queryForObject("SELECT user_id FROM platform_user WHERE email = 'padmin@example.com'",
 				UUID.class);
 		Registered c = registerCollector();
 

@@ -84,7 +84,7 @@ class ChatRoomIT {
 				.andExpect(result -> assertThat(result.getResponse().getStatus()).isIn(401, 302));
 		String admin = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"email": "admin@example.com", "password": "abc123"}
+						{"email": "padmin@example.com", "password": "abc123"}
 						""")).andReturn().getResponse().getContentAsString()
 				.split("\"accessToken\":\"")[1].split("\"")[0];
 		mockMvc.perform(get(ROOMS + "/" + brand).header("Authorization", "Bearer " + admin))

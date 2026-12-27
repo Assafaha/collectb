@@ -26,5 +26,5 @@ report is in `e2e-report/`.
   collections, templates and media behind; use `dev.ps1 -ResetDb` to clean up.
 - Catalog rules the flow follows: a template can be reviewed/published only after its collection is approved, and a
   collection can be published only after it has a published template.
-- Seeded users: the author is `breviewer2@example.com`, the independent reviewer `breviewer1@example.com` (the creator or
+- Seeded users: the author is `buser2@example.com`, the independent reviewer `buser1@example.com` (the creator or
   last editor can never review their own work).

@@ -1411,3 +1411,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Owner request: the development seed has a new Pokemon brand admin, `assaf@example.com`. `reviewer@example.com` is now `breviewer1@example.com` and `Satoshi@example.com` is now `breviewer2@example.com`, still the author of the sample catalog and packs.
 - The seed was edited in place (pre-release rule), so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.
 - Verified with the full backend suite; a new test signs in as `assaf@example.com` and checks the Pokemon role.
+
+## 2026-12-27 - Seed users: assaf is a collector, admin and brand users renamed
+- Owner request: `assaf@example.com` is now a second collector with a profile and an empty collection, no longer a brand admin. `admin@example.com` is now `padmin@example.com`; `breviewer1` and `breviewer2` are now `buser1` and `buser2`, email and display name.
+- The seed was edited in place, so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.
+- Verified with the full backend suite; the seed user test now checks that `assaf@example.com` is a collector only.

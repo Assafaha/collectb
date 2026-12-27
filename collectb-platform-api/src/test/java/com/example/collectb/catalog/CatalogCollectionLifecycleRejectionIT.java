@@ -324,7 +324,7 @@ class CatalogCollectionLifecycleRejectionIT {
 
 	/** An ACTIVE brand with a BRAND_EDITOR (author) and a BRAND_ADMIN (reviewer). */
 	private Brand newBrand() throws Exception {
-		String adminToken = login("admin@example.com", "abc123");
+		String adminToken = login("padmin@example.com", "abc123");
 		String brandId = createActiveBrand(adminToken);
 		return new Brand(adminToken, brandId, newUser(adminToken, brandId, "BRAND_EDITOR"),
 				newUser(adminToken, brandId, "BRAND_ADMIN"));
