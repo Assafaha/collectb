@@ -1,6 +1,6 @@
 # Community: a chat room for each brand
 
-Drafted 2026-12-27. **Nothing is built.** The owner asked for community features, starting with a chat room for each brand, and settled the four choices below in chat. Six smaller ones are still open (see [Decisions for the owner](#decisions-for-the-owner)).
+Drafted 2026-12-27. **Nothing is built.** The owner asked for community features, starting with a chat room for each brand, and settled the choices below in chat.
 
 ## Decided (CM-00, 2026-12-27)
 
@@ -10,6 +10,12 @@ Drafted 2026-12-27. **Nothing is built.** The owner asked for community features
 | What name do others see? | A new, unique public nickname. Never the display name: sign-up fills it with a real name |
 | Who moderates? | The brand's team in its own room, and the platform in every room |
 | Minimum age to post? | 13 |
+| Is a room on for every active brand? | Yes; the platform can close one |
+| Who may write as the brand? | Brand Admins only, shown as the brand with a badge. The log keeps who wrote it |
+| How long are messages kept? | 12 months; removed ones and their reports 6 months after the decision, longer if the law asks. To confirm with the lawyer |
+| What happens to messages when an account closes? | They stay, under "Former collector"; the person can ask for deletion |
+| Who answers child-safety and threat reports, and how fast? | A named platform admin, within 24 hours |
+| May someone whose birth date says under 13 read? | No. Someone who leaves the date empty can still read |
 
 ## What it adds
 
@@ -26,7 +32,7 @@ Drafted 2026-12-27. **Nothing is built.** The owner asked for community features
 | Signed out | No | No | No |
 | Collector, birth date not given | Yes | No: asked for birth date and nickname first | No |
 | Collector aged 13 or over | Yes | Yes | No |
-| Collector whose birth date says under 13 | Yes (open: decision 6) | No | No |
+| Collector whose birth date says under 13 | No | No | No |
 | Collector suspended, under review or closed | No | No | No |
 | Collector muted in a room | Yes | Not until the mute ends | No |
 | Collector banned from a room | No | No | No |
@@ -197,33 +203,20 @@ Chat stays **switched off in production** (`collectb.community.enabled`, off by 
 2. **Someone answers reports.** Child-safety and threat reports need a named person and a response time.
 3. **Community rules** are published, and accepted before the first post.
 
-## Decisions for the owner
-
-| # | Question | Proposed |
-|---|---|---|
-| 1 | Is a room on for every active brand, or does the brand switch it on? | On for all; the platform can close one |
-| 2 | Who may write as the brand? | Brand Admins only, shown as the brand with a badge. The log keeps who wrote it |
-| 3 | How long are messages kept? | 12 months; removed ones and their reports 6 months after the decision, longer if the law asks. To confirm with the lawyer |
-| 4 | What happens to messages when an account closes? | They stay, under "Former collector"; the person can ask for deletion |
-| 5 | Who answers child-safety and threat reports, and how fast? | A named platform admin, within 24 hours |
-| 6 | May someone whose birth date says under 13 still read? You set 13 for posting only. | No. But someone who leaves the date empty can still read |
-
-Task 1 needs none of them. Tasks 2 to 4 need 1 and 6.
-
 ## Work breakdown
 
 | # | Task | After |
 |---|---|---|
-| 1 | Nickname: rules, reserved names, history, API and Account page | |
-| 2 | `collectb-community` module: tables, rooms, ports and adapters, permissions, off switch | |
-| 3 | Post, read, delete my own, accept the rules; numbering, limits, word and contact check, "Former collector", with race and leak tests | 1, 2 |
-| 4 | Collector portal: rooms list, room, accepting the rules | 3 |
-| 5 | Report and block, automatic hiding, routing of urgent reports; their buttons in the room | 4 |
-| 6 | Moderation API: remove, release, restore, mute, ban, slow mode, log, decisions and appeals, with the ban race test | 5 |
-| 7 | Collector portal: community decisions and asking for another look | 6 |
-| 8 | Brand portal Community tab, and writing as the brand | 6 |
-| 9 | Platform queue, appeals, platform-wide bans, forced nickname change | 6 |
-| 10 | Clean-up of old messages; deletion on request | 3, decisions 3 and 4 |
+| CM-01 | Nickname: rules, reserved names, history, API and Account page | |
+| CM-02 | `collectb-community` module: tables, rooms, ports and adapters, permissions, off switch | |
+| CM-03 | Post, read, delete my own, accept the rules; numbering, limits, word and contact check, "Former collector", with race and leak tests | 1, 2 |
+| CM-04 | Collector portal: rooms list, room, accepting the rules | 3 |
+| CM-05 | Report and block, automatic hiding, routing of urgent reports; their buttons in the room | 4 |
+| CM-06 | Moderation API: remove, release, restore, mute, ban, slow mode, log, decisions and appeals, with the ban race test | 5 |
+| CM-07 | Collector portal: community decisions and asking for another look | 6 |
+| CM-08 | Brand portal Community tab, and writing as the brand | 6 |
+| CM-09 | Platform queue, appeals, platform-wide bans, forced nickname change | 6 |
+| CM-10 | Clean-up of old messages; deletion on request | 3 |
 
 Tasks 1 to 4 give a room that works in development. **5 to 10 are needed before real users.**
 
