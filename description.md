@@ -1362,3 +1362,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Offer to a code, accept, decline, cancel, expiry after 7 days (always on, so a card never stays reserved when sending is switched off). Per sender: 10 open offers, 30 a day, 10 attempts a minute. Accepting checks both collectors, the card, its pack's payment and the time again in one transaction.
 - An unknown and an ineligible code get the same answer, and only for a card the sender can really send. Neither side sees the other's name or id. Events `card.gift-offered` and `card.transferred` hold ids only.
 - The endpoints exist only where the chain job runs. The checkout's per-account limiter became the shared `RequestRateLimiter`. Reviewed for code and security; the small findings are fixed. Verified by `CardGiftIT`, including simultaneous offers and answers, and the full backend suite.
+
+## 2026-12-27 - Screens for sending a card (TR-07)
+- Collector portal: "Send this card" in a card's details, a new Offers section under Profile with a count in the menu, and the collector code on Account. A card on offer reads "Offered"; a received one reads "Confirming" until the chain agrees.
+- On-screen help explains each step; no guide describes the collector portal, so none changed. The ux review's suggestions are applied. Verified with Vitest, lint, the production build and a live run with two collectors.

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { getCurrentUser, logout } from "@/lib/auth";
+import { getGifts, OFFERS_CHANGED, waitingForMe } from "@/lib/gifts";
 import { takePacksReturn } from "@/lib/returnTo";
 import { ThemeToggle } from "./ThemeToggle";
 import styles from "./AppShell.module.css";
@@ -19,6 +20,7 @@ const DESTINATIONS = [
 const PROFILE_SECTIONS = [
   { key: "collection", href: "/profile", label: "My collection" },
   { key: "packs", href: "/profile/packs", label: "My packs" },
+  { key: "offers", href: "/profile/offers", label: "Offers" },
   { key: "account", href: "/profile/account", label: "Account" },
 ] as const;
 
@@ -42,18 +44,43 @@ export function AppShell({
   // unknown until the stored session is read; until then the menu reads as for a collector
   const [signedIn, setSignedIn] = useState<boolean>();
 
+  const [offers, setOffers] = useState(0);
+
   useEffect(() => {
-    getCurrentUser().then(
-      (user) => setSignedIn(!!user),
-      () => setSignedIn(false),
-    );
+    const refresh = () =>
+      getCurrentUser().then(
+        (user) => {
+          setSignedIn(!!user);
+          // the count is a hint: without it the menu still works
+          if (user) getGifts(user.access_token).then((gifts) => setOffers(waitingForMe(gifts)), () => {});
+        },
+        () => setSignedIn(false),
+      );
+    refresh();
+    window.addEventListener(OFFERS_CHANGED, refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener(OFFERS_CHANGED, refresh);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
+
+  const count = offers > 0 && (
+    <>
+      {" "}
+      <span className={styles.count}>
+        {offers}
+        <span className={styles.hidden}> waiting</span>
+      </span>
+    </>
+  );
 
   async function signOut() {
     await logout();
     // the next person at this tab starts afresh
     takePacksReturn();
     setSignedIn(false);
+    setOffers(0);
     router.replace("/");
   }
 
@@ -84,6 +111,7 @@ export function AppShell({
                   aria-current={destination.key === current ? "page" : undefined}
                 >
                   {destination.label}
+                  {destination.key === "profile" && count}
                 </Link>
               ),
             )}
@@ -96,6 +124,7 @@ export function AppShell({
             {PROFILE_SECTIONS.map((item) => (
               <Link key={item.key} href={item.href} aria-current={item.key === section ? "page" : undefined}>
                 {item.label}
+                {item.key === "offers" && count}
               </Link>
             ))}
           </nav>
