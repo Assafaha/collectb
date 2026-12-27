@@ -1332,3 +1332,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Owner decision: the platform may still move or burn a released card, for exceptions such as theft, fraud or a court order, with two people approving each use.
 - The draft contract already allows it; the two approvals are for the off-chain flow, not built. Documents only.
 - Owner decision, same day: no royalties; the contract does not provide ERC-2981.
+
+## 2026-12-27 - My collection is grouped by brand
+- Owner decision: a collector's items from several brands are no longer mixed in one grid. Each brand has its own section with its name and item count, newest item first, and the brand of the newest item comes first. The rarity filter works across the sections; a brand with no match is left out and the others keep their order.
+- `GET /api/v1/collectors/me/adcs` now returns `brandName`, whatever the brand's license status, so an owned item keeps its brand after the brand stops being public. The item detail uses it instead of the public brand route.
+- Verified with the full backend suite, the portal tests, lint and build, and in a browser at phone and desktop widths against a mock API with three brands.

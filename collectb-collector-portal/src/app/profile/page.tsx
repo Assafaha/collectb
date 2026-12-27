@@ -10,7 +10,7 @@ import { ItemDetail } from "@/components/ItemDetail";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError, artworkUrl, getMyVault, type VaultItem } from "@/lib/api";
 import { leaveIfSignedOut, useSession } from "@/lib/useSession";
-import { itemState, rarities } from "@/lib/vault";
+import { byBrand, itemState, rarities } from "@/lib/vault";
 import styles from "./page.module.css";
 
 type State =
@@ -34,6 +34,10 @@ export default function MyCollection() {
 }
 
 const POLL_MS = 5000;
+
+function countOf(items: VaultItem[]) {
+  return `${items.length} ${items.length === 1 ? "item" : "items"}`;
+}
 
 function Collection() {
   const session = useSession();
@@ -106,6 +110,10 @@ function Collection() {
 
   const names = rarities(items);
   const shown = rarity === null ? items : items.filter((item) => item.rarity?.trim() === rarity);
+  // grouped before filtering, so a filter never changes the order of the brands
+  const groups = byBrand(items)
+    .map((group) => ({ ...group, items: group.items.filter((item) => shown.includes(item)) }))
+    .filter((group) => group.items.length > 0);
   const selected = items.find((item) => item.adcId === selectedId);
   const confirming = items.filter((item) => itemState(item).badge === "Confirming").length;
 
@@ -117,8 +125,9 @@ function Collection() {
   return (
     <div className={selected ? styles.withDetail : undefined}>
       <div className={styles.list}>
-        <p className={styles.summary}>
-          {items.length} {items.length === 1 ? "item" : "items"}
+        <p className={styles.summary} role="status">
+          {rarity !== null && `${shown.length} of `}
+          {countOf(items)}
           {confirming > 0 && ` · ${confirming} confirming`}
         </p>
         {selectedId && !selected && <p role="status">That item is not in your collection.</p>}
@@ -131,30 +140,36 @@ function Collection() {
             ))}
           </div>
         )}
-        <CollectibleGrid>
-          {shown.map((item) => (
-            <Link
-              key={item.adcId}
-              className={styles.item}
-              href={`/profile?item=${encodeURIComponent(item.adcId)}`}
-              // switching between items does not pile up history entries
-              replace={!!selectedId}
-              scroll={false}
-              data-item={item.adcId}
-              aria-current={item.adcId === selectedId ? "true" : undefined}
-              onClick={open}
-            >
-              <CollectibleCard
-                name={item.templateName ?? "Unnamed item"}
-                rarity={item.rarity}
-                serial={item.serial}
-                editionSize={item.editionSize}
-                imageUrl={artworkUrl(item.templateId)}
-                notice={itemState(item).badge}
-              />
-            </Link>
-          ))}
-        </CollectibleGrid>
+        {groups.map((group) => (
+          <section key={group.brandId} className={styles.brand} aria-labelledby={`brand-${group.brandId}`}>
+            <h2 id={`brand-${group.brandId}`}>{group.name}</h2>
+            <p className={styles.count}>{countOf(group.items)}</p>
+            <CollectibleGrid>
+              {group.items.map((item) => (
+                <Link
+                  key={item.adcId}
+                  className={styles.item}
+                  href={`/profile?item=${encodeURIComponent(item.adcId)}`}
+                  // switching between items does not pile up history entries
+                  replace={!!selectedId}
+                  scroll={false}
+                  data-item={item.adcId}
+                  aria-current={item.adcId === selectedId ? "true" : undefined}
+                  onClick={open}
+                >
+                  <CollectibleCard
+                    name={item.templateName ?? "Unnamed item"}
+                    rarity={item.rarity}
+                    serial={item.serial}
+                    editionSize={item.editionSize}
+                    imageUrl={artworkUrl(item.templateId)}
+                    notice={itemState(item).badge}
+                  />
+                </Link>
+              ))}
+            </CollectibleGrid>
+          </section>
+        ))}
       </div>
       {selected && <ItemDetail item={selected} onClose={close} />}
     </div>

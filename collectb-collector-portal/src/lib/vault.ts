@@ -26,6 +26,23 @@ export function rarities(items: VaultItem[]): string[] {
   );
 }
 
+export interface BrandGroup {
+  brandId: string;
+  name: string;
+  items: VaultItem[];
+}
+
+/** One group per brand, keeping the order of the items, so the brand of the newest item comes first. */
+export function byBrand(items: VaultItem[]): BrandGroup[] {
+  const groups = new Map<string, BrandGroup>();
+  for (const item of items) {
+    const group = groups.get(item.brandId);
+    if (group) group.items.push(item);
+    else groups.set(item.brandId, { brandId: item.brandId, name: item.brandName ?? "Unknown brand", items: [item] });
+  }
+  return [...groups.values()];
+}
+
 export interface ItemState {
   /** Short label for the card; absent for a normal issued item. */
   badge?: string;

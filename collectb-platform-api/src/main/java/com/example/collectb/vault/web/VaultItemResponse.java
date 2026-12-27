@@ -10,12 +10,12 @@ import com.example.collectb.adc.model.OwnershipStatus;
 import com.example.collectb.adc.service.VaultItem;
 import com.example.collectb.catalog.service.TemplateSummary;
 
-public record VaultItemResponse(UUID adcId, UUID ownershipId, UUID templateId, UUID brandId, String templateName,
-		String rarity, Integer editionSize, long serial, IssuanceStatus issuanceStatus, AssetStatus assetStatus,
+public record VaultItemResponse(UUID adcId, UUID ownershipId, UUID templateId, UUID brandId, String brandName,
+		String templateName, String rarity, Integer editionSize, long serial, IssuanceStatus issuanceStatus, AssetStatus assetStatus,
 		OwnershipStatus ownershipStatus, AcquisitionType acquisitionType, Instant acquiredAt) {
 
-	static VaultItemResponse from(VaultItem item, TemplateSummary template) {
-		return new VaultItemResponse(item.adcId(), item.ownershipId(), item.templateId(), item.brandId(),
+	static VaultItemResponse from(VaultItem item, TemplateSummary template, String brandName) {
+		return new VaultItemResponse(item.adcId(), item.ownershipId(), item.templateId(), item.brandId(), brandName,
 				template == null ? null : template.displayName(), template == null ? null : template.rarity(),
 				template == null ? null : template.editionSize(),
 				item.serial(), item.issuanceStatus(), item.assetStatus(), item.ownershipStatus(),

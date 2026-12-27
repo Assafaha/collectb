@@ -23,13 +23,13 @@ export function ItemDetail({ item, onClose }: { item: VaultItem; onClose: () => 
 
   useEffect(() => {
     let current = true;
-    getProductFacts(item.templateId, item.brandId).then((facts) => {
+    getProductFacts(item.templateId).then((facts) => {
       if (current) setLoaded({ templateId: item.templateId, facts });
     });
     return () => {
       current = false;
     };
-  }, [item.templateId, item.brandId]);
+  }, [item.templateId]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -61,10 +61,10 @@ export function ItemDetail({ item, onClose }: { item: VaultItem; onClose: () => 
         {state.text}
       </p>
       <dl className="details">
-        {facts?.brandName && (
+        {item.brandName && (
           <>
             <dt>Brand</dt>
-            <dd>{facts.brandName}</dd>
+            <dd>{item.brandName}</dd>
           </>
         )}
         {facts?.collectionName && (
