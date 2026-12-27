@@ -137,7 +137,7 @@ class CollectorStatusChangeIT {
 	void callersWithoutThePermissionAreForbiddenAndNothingChanges() throws Exception {
 		Registered target = registerCollector();
 		Registered other = registerCollector();
-		List<String> tokens = List.of(login("Satoshi@example.com", "abc123"), login("reviewer@example.com", "abc123"),
+		List<String> tokens = List.of(login("breviewer2@example.com", "abc123"), login("breviewer1@example.com", "abc123"),
 				other.token(), target.token());
 
 		for (String token : tokens) {
@@ -169,7 +169,7 @@ class CollectorStatusChangeIT {
 		UUID unknown = UUID.randomUUID();
 
 		act(adminToken(), unknown, "suspend").andExpect(status().isNotFound());
-		act(login("Satoshi@example.com", "abc123"), unknown, "suspend").andExpect(status().isForbidden());
+		act(login("breviewer2@example.com", "abc123"), unknown, "suspend").andExpect(status().isForbidden());
 	}
 
 	@Test

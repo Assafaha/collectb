@@ -14,8 +14,8 @@ values ('0cb0d47c-be9c-4a3d-8ac3-83715dd4fb52',
 
 insert into platform_user (email, display_name, actor_type, account_status, email_verified_at, last_login_at,
                            created_at, updated_at, created_by, disabled_reason, version)
-values ('Satoshi@example.com',
-        'Satoshi',
+values ('breviewer2@example.com',
+        'breviewer2',
         'BRAND_USER',
         'ACTIVE',
         now(),
@@ -25,12 +25,25 @@ values ('Satoshi@example.com',
         '0cb0d47c-be9c-4a3d-8ac3-83715dd4fb52',
         null, 0);
 
--- A second brand admin for the Pokemon brand, so catalog content created by Satoshi can be reviewed
+-- More brand admins for the Pokemon brand, so catalog content created by one can be reviewed
 -- by someone else (the creator or last editor may never review their own work).
 insert into platform_user (email, display_name, actor_type, account_status, email_verified_at, last_login_at,
                            created_at, updated_at, created_by, disabled_reason, version)
-values ('reviewer@example.com',
-        'Brand Reviewer',
+values ('breviewer1@example.com',
+        'breviewer1',
+        'BRAND_USER',
+        'ACTIVE',
+        now(),
+        now(),
+        now(),
+        now(),
+        '0cb0d47c-be9c-4a3d-8ac3-83715dd4fb52',
+        null, 0);
+
+insert into platform_user (email, display_name, actor_type, account_status, email_verified_at, last_login_at,
+                           created_at, updated_at, created_by, disabled_reason, version)
+values ('assaf@example.com',
+        'assaf',
         'BRAND_USER',
         'ACTIVE',
         now(),
@@ -73,7 +86,8 @@ select u.user_id,
        now(),
        0
 from platform_user u
-where u.email in ('admin@example.com', 'Satoshi@example.com', 'reviewer@example.com', 'omri@example.com');
+where u.email in ('admin@example.com', 'assaf@example.com', 'breviewer1@example.com', 'breviewer2@example.com',
+                  'omri@example.com');
 
 insert into identity_credential (user_id, provider, credential_type, status)
 values ('0cb0d47c-be9c-4a3d-8ac3-83715dd4fb52',
@@ -81,7 +95,7 @@ values ('0cb0d47c-be9c-4a3d-8ac3-83715dd4fb52',
         'OIDC',
         'ACTIVE');
 
--- Default brand so the seeded BRAND-scoped role assignments below (Satoshi's BRAND_ADMIN grant)
+-- Default brand so the seeded BRAND-scoped role assignments below (the BRAND_ADMIN grants)
 -- resolve to a real row instead of an illustrative placeholder. Uses a fixed brand_id so the
 -- role_assignment insert further down can reference it directly without a subquery.
 insert into brand (brand_id, brand_code, name, description, license_status, created_by_user_id, created_at, updated_at)
@@ -104,7 +118,7 @@ where u.email = 'admin@example.com';
 -- Example role assignments, connecting the seed users above to scoped roles per design doc 2.2.2:
 -- role_assignment answers "what can this actor do, and in which scope" (platform_user only answers
 -- "who is the actor"). Looked up by email/role_name rather than hard-coded UUIDs.
--- Assaf (PLATFORM_ADMIN actor) is granted the PLATFORM_ADMIN role at PLATFORM scope (scope_id NULL,
+-- admin@example.com (PLATFORM_ADMIN actor) is granted the PLATFORM_ADMIN role at PLATFORM scope (scope_id NULL,
 -- since PLATFORM is a single global scope, not tied to one brand/collector record). He is the
 -- root seed user, so assigned_by is NULL (self/system-bootstrapped, no human assigner).
 insert into role_assignment (user_id, role_id, scope_type, scope_id, status, assigned_at, assigned_by)
@@ -112,17 +126,13 @@ select u.user_id, r.role_id, 'PLATFORM', null, 'ACTIVE', now(), null
 from platform_user u, role r
 where u.email = 'admin@example.com' and r.role_name = 'PLATFORM_ADMIN';
 
--- Satoshi (BRAND_USER actor) is granted BRAND_ADMIN scoped to the Pokemon brand seeded above.
+-- The three BRAND_USER actors are granted BRAND_ADMIN scoped to the Pokemon brand seeded above (there is no
+-- separate reviewer role).
 insert into role_assignment (user_id, role_id, scope_type, scope_id, status, assigned_at, assigned_by)
 select u.user_id, r.role_id, 'BRAND', '11111111-1111-1111-1111-111111111111', 'ACTIVE', now(), a.user_id
 from platform_user u, role r, platform_user a
-where u.email = 'Satoshi@example.com' and r.role_name = 'BRAND_ADMIN' and a.email = 'admin@example.com';
-
--- The reviewer is a second BRAND_ADMIN on the same brand (there is no separate reviewer role).
-insert into role_assignment (user_id, role_id, scope_type, scope_id, status, assigned_at, assigned_by)
-select u.user_id, r.role_id, 'BRAND', '11111111-1111-1111-1111-111111111111', 'ACTIVE', now(), a.user_id
-from platform_user u, role r, platform_user a
-where u.email = 'reviewer@example.com' and r.role_name = 'BRAND_ADMIN' and a.email = 'admin@example.com';
+where u.email in ('assaf@example.com', 'breviewer1@example.com', 'breviewer2@example.com')
+  and r.role_name = 'BRAND_ADMIN' and a.email = 'admin@example.com';
 
 -- Omri (COLLECTOR actor) is granted the COLLECTOR role at COLLECTOR scope. scope_id is left NULL
 -- since a collector's own user_id already identifies their scope.
