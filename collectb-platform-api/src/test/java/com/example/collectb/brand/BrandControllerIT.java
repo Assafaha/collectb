@@ -22,7 +22,7 @@ import com.example.collectb.PostgresTestcontainerConfiguration;
 
 /**
  * HTTP-level test for the Brand endpoints ({@code POST/GET /api/v1/brands}), exercising the
- * full stack: REST login (issuing a Bearer JWT with the seeded {@code admin@example.com}
+ * full stack: REST login (issuing a Bearer JWT with the seeded {@code padmin@example.com}
  * PLATFORM_ADMIN account) -&gt; brand creation authorized purely from the token's
  * {@code PLATFORM_BRAND:MANAGE} permission claim -&gt; public GET listing/lookup.
  */
@@ -117,7 +117,7 @@ class BrandControllerIT {
 
 	private String adminAccessToken() throws Exception {
 		String loginBody = """
-				{"email": "admin@example.com", "password": "abc123"}
+				{"email": "padmin@example.com", "password": "abc123"}
 				""";
 		String response = mockMvc.perform(post("/api/v1/auth/login")
 						.contentType(MediaType.APPLICATION_JSON)

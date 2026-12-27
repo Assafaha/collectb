@@ -30,7 +30,7 @@ class PackRefundMfaIT {
 	void anAdministratorWithoutMfaIsRefused() throws Exception {
 		String response = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"email": "admin@example.com", "password": "abc123"}
+						{"email": "padmin@example.com", "password": "abc123"}
 						"""))
 				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		String token = response.split("\"accessToken\":\"")[1].split("\"")[0];
@@ -45,7 +45,7 @@ class PackRefundMfaIT {
 	void retryingOrReleasingAMintNeedsMfaToo() throws Exception {
 		String response = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"email": "admin@example.com", "password": "abc123"}
+						{"email": "padmin@example.com", "password": "abc123"}
 						"""))
 				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		String token = response.split("\"accessToken\":\"")[1].split("\"")[0];
@@ -62,7 +62,7 @@ class PackRefundMfaIT {
 	void aPayoutNeedsMfaToo() throws Exception {
 		String response = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"email": "admin@example.com", "password": "abc123"}
+						{"email": "padmin@example.com", "password": "abc123"}
 						"""))
 				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		String token = response.split("\"accessToken\":\"")[1].split("\"")[0];

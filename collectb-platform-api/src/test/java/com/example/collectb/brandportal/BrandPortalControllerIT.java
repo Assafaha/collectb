@@ -82,45 +82,48 @@ class BrandPortalControllerIT {
 	@Test
 	void meTellsUntilWhenTheSecondFactorCounts() throws Exception {
 		long at = java.time.Instant.now().getEpochSecond() - 60;
-		String reviewer = userId(login("breviewer1@example.com", "abc123"));
+		String reviewer = userId(login("buser1@example.com", "abc123"));
 		mockMvc.perform(get("/api/v1/me").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt()
 				.jwt(j -> j.subject("x").claim("user_id", reviewer).claim("auth_strength", "mfa_pwd")
 						.claim("mfa_at", at))))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.stepUpValidUntil").value(at + 600));
-		mockMvc.perform(get("/api/v1/me").header("Authorization", "Bearer " + login("breviewer1@example.com", "abc123")))
+		mockMvc.perform(get("/api/v1/me").header("Authorization", "Bearer " + login("buser1@example.com", "abc123")))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.stepUpValidUntil").doesNotExist());
 	}
 
 	@Test
 	void theSeededSecondBrandAdminCanSignInAsASeparateUser() throws Exception {
-		String reviewerToken = login("breviewer1@example.com", "abc123");
-		String brandAdminToken = login("breviewer2@example.com", "abc123");
+		String reviewerToken = login("buser1@example.com", "abc123");
+		String brandAdminToken = login("buser2@example.com", "abc123");
 		org.junit.jupiter.api.Assertions.assertNotEquals(userId(brandAdminToken), userId(reviewerToken));
 		mockMvc.perform(get("/api/v1/users/" + userId(reviewerToken))
 						.header("Authorization", "Bearer " + reviewerToken))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.email").value("breviewer1@example.com"))
+				.andExpect(jsonPath("$.email").value("buser1@example.com"))
 				.andExpect(jsonPath("$.roleAssignments[*].roleName", hasItem("BRAND_ADMIN")));
 	}
 
 	@Test
-	void theSeededBrandUserAssafAdministersThePokemonBrand() throws Exception {
+	void theSeededUserAssafIsACollectorWithoutABrand() throws Exception {
 		String token = login("assaf@example.com", "abc123");
 		mockMvc.perform(get("/api/v1/users/" + userId(token)).header("Authorization", "Bearer " + token))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.displayName").value("assaf"))
-				.andExpect(jsonPath("$.roleAssignments[*].roleName", hasItem("BRAND_ADMIN")))
-				.andExpect(jsonPath("$.roleAssignments[*].scopeId", hasItem("11111111-1111-1111-1111-111111111111")));
+				.andExpect(jsonPath("$.roleAssignments.length()").value(1))
+				.andExpect(jsonPath("$.roleAssignments[0].roleName").value("COLLECTOR"));
+		mockMvc.perform(get("/api/v1/collectors/me").header("Authorization", "Bearer " + token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.accountStatus").value("ACTIVE"));
 	}
 
 	@Test
 	void userDetailsAllowSelfAndManagedBrandsWithoutExposingOtherScopes() throws Exception {
-		String adminToken = login("admin@example.com", "abc123");
-		String brandAdminToken = login("breviewer2@example.com", "abc123");
+		String adminToken = login("padmin@example.com", "abc123");
+		String brandAdminToken = login("buser2@example.com", "abc123");
 		mockMvc.perform(get("/api/v1/users/" + userId(brandAdminToken))
 						.header("Authorization", "Bearer " + brandAdminToken))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.email").value("breviewer2@example.com"))
+				.andExpect(jsonPath("$.email").value("buser2@example.com"))
 				.andExpect(jsonPath("$.roleAssignments[*].roleName", hasItem("BRAND_ADMIN")));
 		mockMvc.perform(get("/api/v1/users/roles").header("Authorization", "Bearer " + brandAdminToken))
 				.andExpect(status().isForbidden());
@@ -222,7 +225,7 @@ class BrandPortalControllerIT {
 
 	@Test
 	void brandAdmin_selfManagesOwnBrandUsers_butNotOthers() throws Exception {
-		String adminToken = login("admin@example.com", "abc123");
+		String adminToken = login("padmin@example.com", "abc123");
 		String brandId = createBrandAsAdmin(adminToken);
 		String otherBrandId = createBrandAsAdmin(adminToken);
 
@@ -278,7 +281,7 @@ class BrandPortalControllerIT {
 
 	@Test
 	void plainCollector_cannotListOrManageBrandUsers() throws Exception {
-		String adminToken = login("admin@example.com", "abc123");
+		String adminToken = login("padmin@example.com", "abc123");
 		String brandId = createBrandAsAdmin(adminToken);
 
 		String collectorEmail = "collector-" + UUID.randomUUID() + "@example.com";

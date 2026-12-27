@@ -1451,3 +1451,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - UX review: the outcome of a press takes the focus and comes into view, disabled buttons look disabled, "Buy" says it only reserves, hiding a bid asks first, and running bids come before bids to answer.
 - Before real payments: a rule for a sale refunded after the seller withdrew, payment screening, a second check when withdrawing, and a daily limit on answers.
 - Four Java crash logs that were committed by mistake on 2026-12-15 are gone.
+## 2026-12-27 - Seed users: assaf is a collector, admin and brand users renamed
+- Owner request: `assaf@example.com` is now a second collector with a profile and an empty collection, no longer a brand admin. `admin@example.com` is now `padmin@example.com`; `breviewer1` and `breviewer2` are now `buser1` and `buser2`, email and display name.
+- The seed was edited in place, so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.
+- Verified with the full backend suite; the seed user test now checks that `assaf@example.com` is a collector only.

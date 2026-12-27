@@ -89,7 +89,7 @@ class PayoutLedgerIT {
 		buyer = UUID.randomUUID();
 		jdbc.update("INSERT INTO collector (collector_id, user_id, display_name, birth_date, age_confirmed_at, country, region) VALUES (?, ?, 'Buyer', DATE '1990-01-01', now(), 'US', 'NY')", buyer,
 				fixtures.user());
-		admin = login("admin@example.com", "abc123");
+		admin = login("padmin@example.com", "abc123");
 	}
 
 	@AfterEach

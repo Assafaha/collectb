@@ -2,8 +2,8 @@ import { Page, expect } from '@playwright/test';
 
 /** The seeded Pokemon brand (see docs/dev-seed-data.md). */
 export const POKEMON_BRAND_ID = '11111111-1111-1111-1111-111111111111';
-export const AUTHOR_EMAIL = 'breviewer2@example.com';
-export const REVIEWER_EMAIL = 'breviewer1@example.com';
+export const AUTHOR_EMAIL = 'buser2@example.com';
+export const REVIEWER_EMAIL = 'buser1@example.com';
 
 /** The shared development-only password of the seed users, supplied by the environment (never committed). */
 export function password(): string {
