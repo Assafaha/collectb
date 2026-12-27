@@ -1346,3 +1346,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-27 - Reserve one card (TR-02)
 - New table `card_reservation` and `CardReservationService` in `collectb-adc`: at most one active promise per card, only for a card that can move, and the ledger refuses to move or close a reserved card for anything else.
 - A card also waits for its pack's unconfirmed chain transfer; moving it first would make that transfer fail for ever. Tested in `OwnershipLedgerIT`.
+
+## 2026-12-27 - Move one card in the ledger (TR-03)
+- `CardTransferService` moves a reserved card, uses the reservation up and writes `card_transfer`, written once except for its chain progress. The card is checked again under its lock, so one frozen meanwhile stays put. Tested in `OwnershipLedgerIT`.
+- `AcquisitionType` stays TRANSFER for a gift.
