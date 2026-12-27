@@ -13,7 +13,8 @@ public interface ChatParticipantPolicy {
 		OLD_ENOUGH
 	}
 
-	record Participant(UUID collectorId, boolean active, Age age, boolean hasNickname) {
+	/** @param established whether the account is old enough (24 hours) for its reports to hide a message */
+	record Participant(UUID collectorId, boolean active, Age age, boolean hasNickname, boolean established) {
 	}
 
 	/** The facts as they are now, never from the token. Empty when the user has no collector profile. */

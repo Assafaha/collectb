@@ -1400,3 +1400,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Owner decision: a collector's items from several brands are no longer mixed in one grid. Each brand has its own section with its name and item count, newest item first, and the brand of the newest item comes first. The rarity filter works across the sections; a brand with no match is left out and the others keep their order.
 - `GET /api/v1/collectors/me/adcs` now returns `brandName`, whatever the brand's license status, so an owned item keeps its brand after the brand stops being public. The item detail uses it instead of the public brand route.
 - Verified with the full backend suite, the portal tests, lint and build, and in a browser at phone and desktop widths against a mock API with three brands.
+
+## 2026-12-27 - Reporting and blocking in brand chat (CM-05)
+- A collector can report a message with a reason. Three people's reports hide it from everybody, a threat or child-safety report at once; accounts younger than 24 hours hide nothing. Added to the design: one person's urgent reports hide at most 5 messages a day, or one person could silence a room.
+- Blocking is one way, for every room, and undone on the Account page. Nobody learns who reported or blocked, or whether a message was hidden or deleted.
+- Nobody can decide on a report yet: that is CM-06 to CM-09. Until then an urgent report leaves a warning in the server log with the message id. New changelog 028, so a local database needs no reset. Verified by `ChatReportIT`, `ChatRoom.test` and `BlockedPeople.test`.

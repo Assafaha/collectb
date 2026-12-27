@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- CM-05: reporting and blocking. HELD is a message hidden by reports until a moderator decides. -->
+	<changeSet id="028-01-chat-report-and-block" author="claude">
+		<sql>
+			ALTER TABLE chat_message DROP CONSTRAINT ck_chat_message_state;
+			ALTER TABLE chat_message ADD CONSTRAINT ck_chat_message_state
+				CHECK (state IN ('VISIBLE', 'HELD', 'DELETED'));
+
+			CREATE TABLE chat_report (
+				report_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+				message_id UUID NOT NULL
+					CONSTRAINT fk_chat_report_message REFERENCES chat_message (message_id) ON DELETE RESTRICT,
+				-- a report outlives the account of whoever made it
+				reporter_collector_id UUID
+					CONSTRAINT fk_chat_report_reporter REFERENCES collector (collector_id) ON DELETE SET NULL,
+				reason VARCHAR(20) NOT NULL CONSTRAINT ck_chat_report_reason
+					CHECK (reason IN ('SPAM', 'INSULT', 'HATE', 'THREAT', 'CHILD_SAFETY', 'NICKNAME', 'OTHER')),
+				-- whether it can hide the message; reports from very new accounts only reach the moderators
+				counts BOOLEAN NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL,
+				CONSTRAINT uq_chat_report_reporter UNIQUE (message_id, reporter_collector_id)
+			);
+			CREATE INDEX ix_chat_report_reporter ON chat_report (reporter_collector_id, created_at);
+
+			CREATE TABLE chat_block (
+				block_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+				blocker_collector_id UUID NOT NULL
+					CONSTRAINT fk_chat_block_blocker REFERENCES collector (collector_id) ON DELETE CASCADE,
+				blocked_collector_id UUID NOT NULL
+					CONSTRAINT fk_chat_block_blocked REFERENCES collector (collector_id) ON DELETE CASCADE,
+				created_at TIMESTAMPTZ NOT NULL,
+				CONSTRAINT uq_chat_block UNIQUE (blocker_collector_id, blocked_collector_id)
+			);
+		</sql>
+	</changeSet>
+
+</databaseChangeLog>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
+import { BlockedPeople } from "@/components/BlockedPeople";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { CollectorCode } from "@/components/CollectorCode";
 import { NicknameForm } from "@/components/NicknameForm";
@@ -158,6 +159,7 @@ export default function Profile() {
               room={room}
             />
           )}
+          {COMMUNITY_ENABLED && <BlockedPeople accessToken={session.accessToken} />}
           <dl className="card details">
             <dt>Name</dt>
             <dd>{state.profile.displayName}</dd>

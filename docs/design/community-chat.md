@@ -1,6 +1,6 @@
 # Community: a chat room for each brand
 
-Drafted 2026-12-27. **Built: CM-01 to CM-04**, a room that works in development: nickname, rooms, posting, reading, deleting one's own messages and the collector portal's screens. Reports, blocking, moderation, the brand and platform screens and clean-up are not built, and it is off in production until they are. The owner asked for community features, starting with a chat room for each brand, and settled the choices below in chat.
+Drafted 2026-12-27. **Built: CM-01 to CM-05**, a room that works in development: nickname, rooms, posting, reading, deleting one's own messages, reporting with automatic hiding, blocking, and the collector portal's screens. Moderation, the brand and platform screens and clean-up are not built, and it is off in production until they are. The owner asked for community features, starting with a chat room for each brand, and settled the choices below in chat.
 
 ## Decided (CM-00, 2026-12-27)
 
@@ -50,7 +50,7 @@ Drafted 2026-12-27. **Built: CM-01 to CM-04**, a room that works in development:
 - 3 to 20 characters: Latin letters, digits and underscore. This keeps out look-alike letters from other alphabets; more alphabets can follow.
 - Unique whatever the capitals. Changeable once every 30 days. A given-up nickname is not free for others for 90 days, so nobody can pose as its last owner.
 - Brand names and words such as "admin", "support" and "collectb" are refused.
-- Anyone can report a nickname, by way of a message its owner wrote. Only the platform can force a new one.
+- Anyone can report a nickname, by way of a message its owner wrote; it is one of the report reasons and never hides the message. Only the platform can force a new one.
 - The Account page warns not to use a real name. Nothing is prefilled.
 - Gifts, and later bids, between collectors ([collector-trading.md](collector-trading.md)) hide both sides. They must never show the nickname.
 
@@ -62,9 +62,12 @@ Rooms mix adults with people aged 13 to 17, so these are part of the first versi
 - **Links, e-mail addresses and phone numbers are refused** before posting, with a reason. A determined person can get around this, so reporting still matters.
 - **A blocked-words list** managed by the platform, with room for an outside checking service behind the same port later.
 - **Ages are never shown,** to other collectors, to the brand or in the moderation screens. The platform admin sees "may be under 18" on a child-safety report only.
-- **Reports** carry a reason: spam, insult, hate, threat, child safety, other. Threats and child safety go **straight to the platform** and hide the message at once; the brand sees only that it was removed. Other reports go to the brand and the platform.
+- **Reports** carry a reason: spam, insult, hate, threat, child safety, nickname, other. One per person and message; a later one corrects the reason, but never makes an urgent one ordinary. Threats and child safety go **straight to the platform** and hide the message at once; the brand sees only that it was removed. Other reports go to the brand and the platform.
 - **Three reports from different collectors** hide a message until someone decides. Only reports made since the last moderator decision count, so a restored message is not hidden again by the next one.
 - **Accounts younger than 24 hours cannot hide anything.** Their reports reach the queue, urgent ones included, but neither count towards the three nor hide a message at once. This makes it harder to silence people with new accounts.
+- **One person's urgent reports hide at most 5 messages in 24 hours.** Further ones are recorded and count towards the three, but do not hide a message alone; otherwise one person could silence a room.
+- **Nobody is told** who reported or blocked, how many reports there are, or whether a message was hidden or deleted.
+- **Until the platform queue exists** (CM-09), the only sign of an urgent report is a warning in the server log with the message id.
 - **Messages written as the brand** can be reported, but not blocked or muted.
 - **Limits:** 1 message every 3 seconds, 20 every 5 minutes; a moderator can switch on slow mode (1 message every 30 seconds).
 - Removed messages are hidden, not deleted, so that evidence survives.
@@ -120,11 +123,11 @@ Nicknames are joined in `collectb-platform-api` when a page of messages is built
 | `chat_participant` | One row per collector, made when they accept the rules: which version and when. Also the row that posting and restrictions lock, so restricting somebody who never accepted must create it |
 | `chat_restriction` | Mute or ban: collector, room (empty means every room), reason, by whom, until when, lifted or not |
 | `chat_block` | Who does not want to see whom |
-| `chat_report` | Message, reporter, reason, outcome. One per reporter and message |
+| `chat_report` | Message, reporter, reason, whether it counts towards hiding; later the outcome. One per reporter and message |
 | `chat_moderation_action` | Append-only: who did what to which message or person, and why |
 | `chat_appeal` | A request to look again: decision, state, outcome. One per decision |
 
-Message states: `VISIBLE → HELD` (reports) `→ VISIBLE / REMOVED`; `VISIBLE → REMOVED` (moderator) or `DELETED` (author); `REMOVED → VISIBLE` (platform, on review).
+Message states: `VISIBLE → HELD` (reports) `→ VISIBLE / REMOVED`; `VISIBLE → REMOVED` (moderator); `VISIBLE` or `HELD → DELETED` (author, so a moderator cannot bring back what its author took away; the text is kept as evidence); `REMOVED → VISIBLE` (platform, on review).
 
 ### New messages: polling first
 
@@ -167,7 +170,7 @@ Lock order: the collector's `chat_participant` row, then the room. Posting takes
 | `GET …/messages?before=` and `?since=` | Older messages; changes since N |
 | `POST …/messages` | Post |
 | `DELETE …/messages/{id}` | Delete my own |
-| `POST …/messages/{id}/report`, `/report-nickname`, `/block-author` | Report the message or its author's nickname; block |
+| `POST …/messages/{id}/report`, `/block-author` | Report the message, or with the reason `NICKNAME` its author's name; block |
 | `GET /api/v1/community/me/decisions`, `POST …/{id}/appeal` | Decisions about me; ask for another look. Works while banned |
 | `POST /api/v1/community/me/rules` | Accept the community rules |
 | `GET /api/v1/community/me/blocks`, `DELETE …/{blockId}` | My blocks |
@@ -215,7 +218,7 @@ Chat stays **switched off in production** (`collectb.community.enabled`, off by 
 | CM-02 (built) | `collectb-community` module: tables, rooms, ports and adapters, permissions, off switch | |
 | CM-03 (built) | Post, read, delete my own, accept the rules; numbering, limits, word and contact check, "Former collector", with race and leak tests | 1, 2 |
 | CM-04 (built) | Collector portal: rooms list, room, accepting the rules | 3 |
-| CM-05 | Report and block, automatic hiding, routing of urgent reports; their buttons in the room | 4 |
+| CM-05 (built) | Report and block, automatic hiding, routing of urgent reports; their buttons in the room | 4 |
 | CM-06 | Moderation API: remove, release, restore, mute, ban, slow mode, log, decisions and appeals, with the ban race test | 5 |
 | CM-07 | Collector portal: community decisions and asking for another look | 6 |
 | CM-08 | Brand portal Community tab, and writing as the brand | 6 |
