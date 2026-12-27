@@ -3,11 +3,13 @@ package com.example.collectb.community.service;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,26 +42,34 @@ public class ChatReportService {
 	public void report(UUID userId, UUID brandId, UUID messageId, ReportReason reason) {
 		Participant reporter = rooms.requireReader(userId);
 		rooms.requireRoom(brandId);
-		// as for every change to a message: the room first, so that reports sent together are counted in turn
+		// one person's reports in turn, in whatever rooms, so that the daily limit holds; always before the room's lock
+		jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", (RowCallbackHandler) row -> {
+		}, "chat-report:" + reporter.collectorId());
+		// as for every change to a message: the room, so that reports sent together are counted in turn
 		jdbc.queryForList("SELECT 1 FROM chat_room WHERE brand_id = ? FOR UPDATE", Integer.class, brandId);
 		String state = jdbc.queryForList("SELECT state FROM chat_message WHERE message_id = ? AND brand_id = ? "
 				+ "AND author_collector_id IS DISTINCT FROM ?", String.class, messageId, brandId,
 				reporter.collectorId()).stream().findFirst().orElseThrow(ChatMessageNotFoundException::new);
-		Instant now = Instant.now();
+		Optional<ReportReason> earlier = jdbc.queryForList("SELECT reason FROM chat_report WHERE message_id = ? "
+				+ "AND reporter_collector_id = ?", String.class, messageId, reporter.collectorId()).stream()
+				.map(ReportReason::valueOf).findFirst();
+		boolean urgentBefore = earlier.filter(ReportReason::urgent).isPresent();
+		ReportReason kept = urgentBefore && !reason.urgent() ? earlier.get() : reason;
+		Timestamp now = Timestamp.from(Instant.now());
 		jdbc.update("""
-				INSERT INTO chat_report (message_id, reporter_collector_id, reason, counts, created_at)
-				VALUES (?, ?, ?, ?, ?)
+				INSERT INTO chat_report (message_id, reporter_collector_id, reason, counts, created_at, urgent_at)
+				VALUES (?, ?, ?, ?, ?, ?)
 				ON CONFLICT (message_id, reporter_collector_id) DO UPDATE
-					SET counts = excluded.counts, reason = CASE
-						WHEN chat_report.reason IN ('THREAT', 'CHILD_SAFETY') AND NOT ? THEN chat_report.reason
-						ELSE excluded.reason END
-				""", messageId, reporter.collectorId(), reason.name(), reporter.established(), Timestamp.from(now),
-				reason.urgent());
-		if (reason.urgent()) {
-			// until the platform's queue exists (CM-09) this line is the only sign of it; never the text or the people
+					SET reason = excluded.reason, counts = excluded.counts,
+						urgent_at = COALESCE(excluded.urgent_at, chat_report.urgent_at)
+				""", messageId, reporter.collectorId(), kept.name(), reporter.established(), now,
+				reason.urgent() ? now : null);
+		if (reason.urgent() && !urgentBefore) {
+			// until the platform's queue exists (CM-09) this line is the only sign of it; never the text or the people,
+			// and once per report, so that nobody can bury the others
 			LOG.warn("Urgent community report ({}) on message {}", reason, messageId);
 		}
-		if (state.equals("VISIBLE") && (hidesAlone(reporter, reason, now) || enoughReports(messageId))) {
+		if (state.equals("VISIBLE") && (hidesAlone(reporter, reason) || enoughReports(messageId))) {
 			Long change = jdbc.queryForObject(
 					"UPDATE chat_room SET last_change = last_change + 1 WHERE brand_id = ? RETURNING last_change",
 					Long.class, brandId);
@@ -67,11 +77,11 @@ public class ChatReportService {
 		}
 	}
 
-	private boolean hidesAlone(Participant reporter, ReportReason reason, Instant now) {
+	/** Counts when a report was last sent as urgent, or old reports could be turned into any number of urgent ones. */
+	private boolean hidesAlone(Participant reporter, ReportReason reason) {
 		return reason.urgent() && reporter.established() && jdbc.queryForObject(
-				"SELECT count(*) FROM chat_report WHERE reporter_collector_id = ? AND created_at > ? "
-						+ "AND reason IN ('THREAT', 'CHILD_SAFETY')",
-				Integer.class, reporter.collectorId(), Timestamp.from(now.minus(Duration.ofDays(1)))) <= URGENT_PER_DAY;
+				"SELECT count(*) FROM chat_report WHERE reporter_collector_id = ? AND urgent_at > ?", Integer.class,
+				reporter.collectorId(), Timestamp.from(Instant.now().minus(Duration.ofDays(1)))) <= URGENT_PER_DAY;
 	}
 
 	private boolean enoughReports(UUID messageId) {

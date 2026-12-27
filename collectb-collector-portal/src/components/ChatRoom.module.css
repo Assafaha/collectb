@@ -55,6 +55,11 @@
   cursor: pointer;
 }
 
+form label.check {
+  display: flex;
+  align-items: center;
+}
+
 .quote {
   max-height: 6rem;
   margin: 0;

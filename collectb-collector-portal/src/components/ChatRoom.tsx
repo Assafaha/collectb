@@ -193,24 +193,27 @@ export function ChatRoom({
 
   /** Starts the list afresh without the person who was blocked: who wrote what is known to the server only. */
   async function reload() {
-    round.current++;
+    // a later block starts a list of its own, and this one is then too old
+    const asked = ++round.current;
     try {
       const page = await getHistory(token.current, brandId);
+      if (asked !== round.current) return;
       round.current++;
       cursor.current = page.cursor;
       setMessages(page.items);
       setOlder(page.more);
     } catch {
-      setProblem("They are blocked. Reload the page to hide their messages.");
+      if (asked === round.current) setProblem("They are blocked. Reload the page to hide their messages.");
     }
   }
 
-  function doneReporting(outcome: string | null, blocked: boolean) {
-    setReporting(null);
+  function doneReporting(messageId: string, outcome: string | null, blocked: boolean) {
+    // another one may have been opened while this was being sent
+    setReporting((now) => (now?.messageId === messageId ? null : now));
     setNotice(outcome);
     if (blocked) reload();
     // the button that was pressed is gone
-    list.current?.focus();
+    if (reporting?.messageId === messageId) list.current?.focus();
   }
 
   async function remove(message: ChatMessage) {
@@ -254,8 +257,8 @@ export function ChatRoom({
                       setReporting(message);
                     }}
                   >
-                    Report{" "}
-                    <span className={styles.hidden}>or block, message: {message.text}</span>
+                    Report or block{" "}
+                    <span className={styles.hidden}>message: {message.text}</span>
                   </button>
                 )}
                 {message.mine && (
@@ -285,8 +288,8 @@ export function ChatRoom({
             message={reporting}
             brandId={brandId}
             token={token}
-            onDone={doneReporting}
-            onCancel={() => doneReporting(null, false)}
+            onDone={(outcome, blocked) => doneReporting(reporting.messageId, outcome, blocked)}
+            onCancel={() => doneReporting(reporting.messageId, null, false)}
           />
         </div>
       )}

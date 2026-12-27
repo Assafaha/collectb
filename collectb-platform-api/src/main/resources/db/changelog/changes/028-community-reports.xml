@@ -24,9 +24,11 @@
 				-- whether it can hide the message; reports from very new accounts only reach the moderators
 				counts BOOLEAN NOT NULL,
 				created_at TIMESTAMPTZ NOT NULL,
+				-- when it was last sent as a threat or child safety: what the daily limit per person counts
+				urgent_at TIMESTAMPTZ,
 				CONSTRAINT uq_chat_report_reporter UNIQUE (message_id, reporter_collector_id)
 			);
-			CREATE INDEX ix_chat_report_reporter ON chat_report (reporter_collector_id, created_at);
+			CREATE INDEX ix_chat_report_reporter ON chat_report (reporter_collector_id, urgent_at);
 
 			CREATE TABLE chat_block (
 				block_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

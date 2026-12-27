@@ -28,13 +28,16 @@ public class ChatBlockService {
 		this.rooms = rooms;
 	}
 
-	/** Blocks whoever wrote the message: a message is the only handle on a person. Repeating it changes nothing. */
+	/**
+	 * Blocks whoever wrote the message: a message is the only handle on a person. Repeating it changes nothing. Only while
+	 * the message is shown, or the list of blocks would tell who wrote one that was taken away.
+	 */
 	@Transactional
 	public void blockAuthor(UUID userId, UUID brandId, UUID messageId) {
 		UUID blocker = rooms.requireReader(userId).collectorId();
 		rooms.requireRoom(brandId);
 		UUID author = jdbc.queryForList("SELECT author_collector_id FROM chat_message WHERE message_id = ? "
-				+ "AND brand_id = ? AND author_collector_id <> ?", UUID.class, messageId, brandId, blocker).stream()
+				+ "AND brand_id = ? AND author_collector_id <> ? AND state = 'VISIBLE'", UUID.class, messageId, brandId, blocker).stream()
 				.findFirst().orElseThrow(ChatMessageNotFoundException::new);
 		jdbc.update("INSERT INTO chat_block (blocker_collector_id, blocked_collector_id, created_at) VALUES (?, ?, ?) "
 				+ "ON CONFLICT DO NOTHING", blocker, author, Timestamp.from(Instant.now()));

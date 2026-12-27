@@ -65,8 +65,9 @@ Rooms mix adults with people aged 13 to 17, so these are part of the first versi
 - **Reports** carry a reason: spam, insult, hate, threat, child safety, nickname, other. One per person and message; a later one corrects the reason, but never makes an urgent one ordinary. Threats and child safety go **straight to the platform** and hide the message at once; the brand sees only that it was removed. Other reports go to the brand and the platform.
 - **Three reports from different collectors** hide a message until someone decides. Only reports made since the last moderator decision count, so a restored message is not hidden again by the next one.
 - **Accounts younger than 24 hours cannot hide anything.** Their reports reach the queue, urgent ones included, but neither count towards the three nor hide a message at once. This makes it harder to silence people with new accounts.
-- **One person's urgent reports hide at most 5 messages in 24 hours.** Further ones are recorded and count towards the three, but do not hide a message alone; otherwise one person could silence a room.
+- **One person's urgent reports hide at most 5 messages in 24 hours.** Further ones are recorded and count towards the three, but do not hide a message alone; otherwise one person could silence a room. Reports sent again as urgent count from then.
 - **Nobody is told** who reported or blocked, how many reports there are, or whether a message was hidden or deleted.
+- **Only the author of a message that is still shown can be blocked.** Otherwise the list of blocked people would tell who wrote a removed one. The report form therefore offers to block in the same step.
 - **Until the platform queue exists** (CM-09), the only sign of an urgent report is a warning in the server log with the message id.
 - **Messages written as the brand** can be reported, but not blocked or muted.
 - **Limits:** 1 message every 3 seconds, 20 every 5 minutes; a moderator can switch on slow mode (1 message every 30 seconds).

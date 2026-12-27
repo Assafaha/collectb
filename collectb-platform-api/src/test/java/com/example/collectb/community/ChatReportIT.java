@@ -133,6 +133,52 @@ class ChatReportIT {
 	}
 
 	@Test
+	void waitingADayAndReportingAgainDoesNotGetAroundTheDailyLimit() throws Exception {
+		Account angry = chat.reporter();
+		List<UUID> said = new ArrayList<>();
+		for (int i = 0; i < 7; i++) {
+			UUID message = say(author, "message " + i);
+			said.add(message);
+			report(angry, message, "SPAM");
+		}
+		jdbc.update("UPDATE chat_report SET created_at = created_at - interval '2 days' WHERE reporter_collector_id = ?",
+				angry.collectorId());
+		for (UUID message : said) {
+			report(angry, message, "THREAT");
+		}
+		assertThat(said).filteredOn(message -> state(message).equals("HELD")).hasSize(5);
+		// beyond the limit, then sent again: the same person's old reports still count from when they were last sent
+		report(angry, said.get(6), "THREAT");
+		assertThat(state(said.get(6))).isEqualTo("VISIBLE");
+	}
+
+	@Test
+	void theDailyLimitHoldsAcrossRoomsAtTheSameTime() throws Exception {
+		Account angry = chat.reporter();
+		List<UUID[]> targets = new ArrayList<>();
+		for (int i = 0; i < 8; i++) {
+			brand = chat.brand("ACTIVE");
+			targets.add(new UUID[] { brand, say(author, "message " + i) });
+		}
+		CountDownLatch start = new CountDownLatch(1);
+		try (var pool = Executors.newFixedThreadPool(targets.size())) {
+			List<Future<?>> sent = new ArrayList<>();
+			for (UUID[] target : targets) {
+				sent.add(pool.submit(() -> {
+					start.await();
+					reports.report(angry.userId(), target[0], target[1], ReportReason.THREAT);
+					return null;
+				}));
+			}
+			start.countDown();
+			for (Future<?> one : sent) {
+				one.get();
+			}
+		}
+		assertThat(targets).filteredOn(target -> state(target[1]).equals("HELD")).hasSize(5);
+	}
+
+	@Test
 	void aLaterReportCorrectsTheReasonButNeverMakesAnUrgentOneOrdinary() throws Exception {
 		UUID message = say(author, "hello");
 		Account reporter = chat.reporter();
@@ -198,8 +244,14 @@ class ChatReportIT {
 
 		UUID held = say(author, "threat");
 		report(chat.reporter(), held, "THREAT");
+		long hidden = messages.history(author.userId(), brand, null).cursor();
 		messages.deleteOwn(author.userId(), brand, held);
 		assertThat(state(held)).isEqualTo("DELETED");
+		assertThat(messages.history(author.userId(), brand, null).cursor()).as("nobody can tell").isEqualTo(hidden);
+
+		// whose message is gone cannot be found out by blocking its author
+		act(chat.reporter(), held, "block-author", "").andExpect(status().isNotFound());
+		act(chat.reporter(), deleted, "block-author", "").andExpect(status().isNotFound());
 	}
 
 	@Test
@@ -214,6 +266,11 @@ class ChatReportIT {
 		assertThat(messages.history(blocker.userId(), brand, null).items()).extracting(m -> m.body())
 				.containsExactly("two");
 		assertThat(messages.history(other.userId(), brand, null).items()).hasSize(2);
+		long before = messages.history(blocker.userId(), brand, null).cursor();
+		UUID deleted = say(author, "three");
+		messages.deleteOwn(author.userId(), brand, deleted);
+		assertThat(messages.changes(blocker.userId(), brand, before).items()).as("another tab may show it").singleElement()
+				.matches(m -> m.deleted() && m.messageId().equals(deleted));
 		assertThat(messages.history(author.userId(), brand, null).items()).as("works one way").hasSize(2);
 
 		brand = chat.brand("ACTIVE");

@@ -136,13 +136,18 @@ public class ChatMessageService {
 		String state = jdbc.queryForList("SELECT state FROM chat_message WHERE message_id = ? AND brand_id = ? "
 				+ "AND author_collector_id = ?", String.class, messageId, brandId, author).stream().findFirst()
 				.orElseThrow(ChatMessageNotFoundException::new);
-		// also when reports have hidden it: a moderator must not bring back what its author took away
-		if (!state.equals("DELETED")) {
+		Timestamp now = Timestamp.from(Instant.now());
+		if (state.equals("VISIBLE")) {
 			Long change = jdbc.queryForObject(
 					"UPDATE chat_room SET last_change = last_change + 1 WHERE brand_id = ? RETURNING last_change",
 					Long.class, brandId);
 			jdbc.update("UPDATE chat_message SET state = 'DELETED', deleted_at = ?, change_no = ? WHERE message_id = ?",
-					Timestamp.from(Instant.now()), change, messageId);
+					now, change, messageId);
+		}
+		else if (state.equals("HELD")) {
+			// so that a moderator cannot bring back what its author took away. Not a change for readers: a second one
+			// would tell that it had been hidden first
+			jdbc.update("UPDATE chat_message SET state = 'DELETED', deleted_at = ? WHERE message_id = ?", now, messageId);
 		}
 	}
 
@@ -164,7 +169,8 @@ public class ChatMessageService {
 
 	/**
 	 * Every message that is new or changed after {@code since}, in the order it happened. The cursor also passes those
-	 * left out because of a block, or the reader would get stuck behind them.
+	 * left out because of a block, or the reader would get stuck behind them. That one of theirs is gone is still told:
+	 * another open tab may show it.
 	 */
 	@Transactional(readOnly = true)
 	public Page changes(UUID userId, UUID brandId, long since) {
@@ -175,7 +181,7 @@ public class ChatMessageService {
 						row.getLong("change_no"), row.getBoolean("blocked")), viewer, brandId, since, PAGE + 1);
 		boolean more = found.size() > PAGE;
 		List<Row> page = more ? found.subList(0, PAGE) : found;
-		return new Page(page.stream().filter(row -> !row.blocked()).map(Row::message).toList(), page.isEmpty() ? since : page.getLast().changeNo(),
+		return new Page(page.stream().filter(row -> !row.blocked() || row.message().deleted()).map(Row::message).toList(), page.isEmpty() ? since : page.getLast().changeNo(),
 				more);
 	}
 
