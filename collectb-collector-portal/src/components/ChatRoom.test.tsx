@@ -23,6 +23,7 @@ const message = (n: number, more: Partial<ChatMessage> = {}): ChatMessage => ({
 });
 
 const calls = vi.fn();
+let resized: () => void;
 const answer = (status: number, body?: unknown) =>
   Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }));
 
@@ -36,7 +37,19 @@ const write = (text: string) => {
 };
 
 describe("ChatRoom", () => {
-  beforeEach(() => vi.stubGlobal("fetch", (path: string, init: RequestInit) => calls(init.method, path, init.body)));
+  beforeEach(() => {
+    vi.stubGlobal("fetch", (path: string, init: RequestInit) => calls(init.method, path, init.body));
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(changed: () => void) {
+          resized = changed;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
@@ -98,6 +111,39 @@ describe("ChatRoom", () => {
     expect(screen.getByLabelText("Your message")).toHaveValue("");
   });
 
+  it("keeps what is typed while a message is being sent", async () => {
+    let arrive: (answer: unknown) => void = () => {};
+    calls.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    show();
+    write("hello");
+    fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "and more" } });
+    arrive(await answer(201, message(2, { mine: true, text: "hello" })));
+    expect(await screen.findByText("hello", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Your message")).toHaveValue("and more");
+  });
+
+  it("does not bring back a message that was deleted while older ones were loading", async () => {
+    vi.useFakeTimers();
+    let arrive: (answer: unknown) => void = () => {};
+    calls.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    show({}, [message(5)], true);
+    fireEvent.click(screen.getByRole("button", { name: "Show older messages" }));
+    calls.mockReturnValueOnce(answer(200, { items: [message(1, { deleted: true, text: null })], cursor: 9, more: false }));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    const page = await answer(200, { items: [message(1), message(2)], cursor: 8, more: false });
+    await act(async () => arrive(page));
+    expect(screen.getByText("text 2")).toBeInTheDocument();
+    expect(screen.queryByText("text 1")).not.toBeInTheDocument();
+  });
+
+  it("stays at the newest message when the height changes", () => {
+    show();
+    const log = screen.getByRole("log");
+    vi.spyOn(log, "scrollHeight", "get").mockReturnValue(900);
+    resized();
+    expect(log.scrollTop).toBe(900);
+  });
+
   it("explains a refused message and keeps it", async () => {
     calls.mockReturnValueOnce(answer(400, { reason: "CONTACT_DETAILS" }));
     show();
@@ -108,7 +154,7 @@ describe("ChatRoom", () => {
 
   it("asks for the one thing that is missing", async () => {
     show({ refusal: "BIRTH_DATE_MISSING" });
-    expect(screen.getByRole("link", { name: "add your birth date" })).toHaveAttribute("href", "/profile/account");
+    expect(screen.getByRole("link", { name: "add your birth date" })).toHaveAttribute("href", "/profile/account?room=b#details");
     cleanup();
     show({ refusal: "NICKNAME_MISSING" });
     expect(screen.getByRole("link", { name: "choose a nickname" })).toBeInTheDocument();

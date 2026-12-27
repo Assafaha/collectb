@@ -28,6 +28,13 @@ const QUIET_AFTER_MS = 60_000;
 const words = (failure: unknown) =>
   failure instanceof ChatError ? failure.message : "Something went wrong. Please try again.";
 
+/** The time alone for today, with the date otherwise. */
+function when(iso: string): string {
+  const at = new Date(iso);
+  const today = at.toDateString() === new Date().toDateString();
+  return at.toLocaleString([], today ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" });
+}
+
 /** One brand's room: the messages, kept up to date by asking for changes, and the box to write in. */
 export function ChatRoom({
   initial,
@@ -52,6 +59,8 @@ export function ChatRoom({
   /** Distance from the end to keep when older messages are put in above. */
   const keep = useRef<number | null>(null);
   const cursor = useRef(history.cursor);
+  /** Kept, because an older page asked for before a deletion can arrive after it. */
+  const deleted = useRef(new Set<string>());
   const token = useRef(accessToken);
 
   useEffect(() => {
@@ -66,7 +75,29 @@ export function ChatRoom({
     keep.current = null;
   }, [messages]);
 
+  // a phone's keyboard, or styles that arrive late, change the height: whoever was at the end stays there
+  useEffect(() => {
+    const box = list.current;
+    if (!box) return;
+    const observer = new ResizeObserver(() => {
+      if (atEnd.current) box.scrollTop = box.scrollHeight;
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+
   const refreshRoom = useCallback(() => getRoom(token.current, brandId).then(setRoom), [brandId]);
+
+  // what was missing may have been added in another tab
+  const waiting = room.refusal !== null;
+  useEffect(() => {
+    if (!waiting) return;
+    const look = () => {
+      if (!document.hidden) refreshRoom().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [waiting, refreshRoom]);
 
   useEffect(() => {
     let stopped = false;
@@ -87,6 +118,7 @@ export function ChatRoom({
           const { items } = page;
           if (items.length > 0) {
             lastNews = Date.now();
+            for (const message of items) if (message.deleted) deleted.current.add(message.messageId);
             setMessages((shown) => merge(shown, items));
             if (!atEnd.current && items.some((message) => !message.deleted && !message.mine)) setUnseen(true);
           }
@@ -137,7 +169,8 @@ export function ChatRoom({
       const page = await getHistory(token.current, brandId, messages[0]?.position);
       const box = list.current;
       if (box) keep.current = box.scrollHeight - box.scrollTop;
-      setMessages((shown) => merge(shown, page.items));
+      const present = page.items.filter((message) => !deleted.current.has(message.messageId));
+      setMessages((shown) => merge(shown, present));
       setOlder(page.more);
     } catch (failure) {
       setProblem(words(failure));
@@ -151,7 +184,9 @@ export function ChatRoom({
     setProblem(null);
     try {
       await deleteMessage(token.current, brandId, message.messageId);
+      deleted.current.add(message.messageId);
       setMessages((shown) => merge(shown, [{ ...message, deleted: true }]));
+      list.current?.focus();
     } catch (failure) {
       setProblem(words(failure));
     }
@@ -167,14 +202,14 @@ export function ChatRoom({
               {loadingOlder ? "Loading…" : "Show older messages"}
             </button>
           )}
-          {messages.length === 0 && <p className="muted">No messages yet.</p>}
+          {messages.length === 0 && <p className="muted">No messages yet.{room.refusal === null && " Say hello."}</p>}
           {messages.map((message) => (
             <article key={message.messageId} className={message.mine ? styles.mine : styles.message}>
               <header>
                 <strong>{message.formerCollector ? "Former collector" : message.nickname}</strong>
-                {message.mine && <span className="muted"> (you)</span>}{" "}
+                {message.mine && <span className={styles.hidden}> (you)</span>}{" "}
                 <time className="muted" dateTime={message.createdAt}>
-                  {new Date(message.createdAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}
+                  {when(message.createdAt)}
                 </time>
                 {message.mine && (
                   <button className={styles.delete} type="button" onClick={() => remove(message)}>
@@ -194,16 +229,18 @@ export function ChatRoom({
       </div>
       {offline && <p role="status">No connection. Trying again…</p>}
       {problem && <p role="alert">{problem}</p>}
-      <Writing
-        room={room}
-        token={token}
-        onSent={(message) => {
-          atEnd.current = true;
-          setUnseen(false);
-          setMessages((shown) => merge(shown, [message]));
-        }}
-        onRoomChanged={refreshRoom}
-      />
+      <div className={styles.writing}>
+        <Writing
+          room={room}
+          token={token}
+          onSent={(message) => {
+            atEnd.current = true;
+            setUnseen(false);
+            setMessages((shown) => merge(shown, [message]));
+          }}
+          onRoomChanged={refreshRoom}
+        />
+      </div>
     </section>
   );
 }
@@ -249,7 +286,8 @@ function Writing({
     run(async () => {
       onSent(await sendMessage(token.current, room.brandId, id, text));
       attempt.current = null;
-      setText("");
+      // what was typed while it was being sent is the next message
+      setText((now) => (now === text ? "" : now));
     });
   }
 
@@ -261,7 +299,12 @@ function Writing({
     }
   }
 
-  const alert = error && <p role="alert">{error}</p>;
+  const alert = error && (
+    <p id="chat-error" role="alert" className={styles.error}>
+      {error}
+    </p>
+  );
+  const account = (part: string) => `/profile/account?room=${room.brandId}#${part}`;
 
   switch (room.refusal) {
     case "ROOM_READ_ONLY":
@@ -269,13 +312,13 @@ function Writing({
     case "BIRTH_DATE_MISSING":
       return (
         <p className="card">
-          To write here, <Link href="/profile/account">add your birth date</Link>. You must be 13 or older. Nobody else sees it.
+          To write here, <Link href={account("details")}>add your birth date</Link>. You must be 13 or older. Other collectors do not see it.
         </p>
       );
     case "NICKNAME_MISSING":
       return (
         <p className="card">
-          To write here, <Link href="/profile/account">choose a nickname</Link>. It is the only thing others see about you.
+          To write here, <Link href={account("nickname")}>choose a nickname</Link>. It is the only thing others see about you.
         </p>
       );
     case "RULES_NOT_ACCEPTED":
@@ -292,6 +335,7 @@ function Writing({
               run(async () => {
                 await acceptRules(token.current);
                 await onRoomChanged();
+                document.getElementById("chat-text")?.focus();
               })
             }
           >
@@ -303,23 +347,29 @@ function Writing({
       return (
         <form className={styles.write} onSubmit={send}>
           <label htmlFor="chat-text">Your message</label>
-          <textarea
-            id="chat-text"
-            rows={2}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={key}
-            aria-describedby="chat-hint"
-          />
+          <div className={styles.line}>
+            <textarea
+              id="chat-text"
+              rows={2}
+              value={text}
+              onChange={(event) => {
+                setText(event.target.value);
+                setError(null);
+              }}
+              onKeyDown={key}
+              aria-invalid={error !== null}
+              aria-describedby={error ? "chat-error chat-hint" : "chat-hint"}
+            />
+            <button className="button button--primary" type="submit" disabled={busy || !text.trim() || length > MAX_LENGTH}>
+              {busy ? "Sending…" : "Send"}
+            </button>
+          </div>
           <p id="chat-hint" className="muted">
             {length > MAX_LENGTH - 100
               ? `${length} of ${MAX_LENGTH} characters`
               : "Everybody in the community can read this. No links or contact details."}
           </p>
           {alert}
-          <button className="button button--primary" type="submit" disabled={busy || !text.trim() || length > MAX_LENGTH}>
-            {busy ? "Sending…" : "Send"}
-          </button>
           <details>
             <summary>Community rules</summary>
             <ChatRules />

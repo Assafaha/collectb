@@ -37,7 +37,7 @@ export default function RoomPage() {
   return (
     <AppShell current="community">
       <Breadcrumbs trail={[{ label: "Community", href: "/community" }]} current={loaded?.room?.brandName ?? "Room"} />
-      <h1>{loaded?.room?.brandName ?? "Room"}</h1>
+      <h1>{loaded?.room ? `${loaded.room.brandName} chat` : "Room"}</h1>
       {!loaded && <Loading />}
       {failure !== undefined &&
         (failure instanceof ChatError && failure.status === 404 ? (

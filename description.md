@@ -1390,3 +1390,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-27 - Community screens in the collector portal (CM-04)
 - "Community" in the menu lists a room per brand; a room shows messages, asks for changes every 4 seconds (15 when quiet, not at all in a hidden tab) and has the box to write in, or the one thing missing before it can be used (birth date, nickname, rules). Collections link to their brand's room.
 - Shown in development, elsewhere only with `NEXT_PUBLIC_COMMUNITY_ENABLED=true`; the nickname form in Account follows the same switch. Verified by `ChatRoom.test`.
+
+## 2026-12-27 - Review fixes for brand chat (CM-01, CM-03, CM-04)
+- Security and code review found nothing critical. Fixed: a phone number could be a nickname; "Pokemon_Support" and "Adm1n" passed; the contact check missed other dashes, digits of other scripts and domains in other alphabets, and took "12/27/2026 10:30" for a phone number; refused posts and repeated deletes were not limited (now 60 requests a minute per person).
+- In the portal: text typed while a message was being sent was lost, a deleted message could come back with an older page, and the room could open at its oldest message. After the UX review: Send beside the box, refusals in the error colour, and a way back to the chat from Account.
+- A person who wants to can still get around the contact check, so reporting (CM-05) stays a condition for real users. Verified by the full backend suite before the fixes, the chat and collector tests after them, and by using a room in the browser.

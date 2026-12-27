@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ChatError, getRooms, type Room } from "@/lib/chat";
 import { useSession } from "@/lib/useSession";
 import styles from "../collections/page.module.css";
+import own from "./page.module.css";
 
 /** Every brand's chat room. For signed-in collectors only: rooms are not public. */
 export default function Community() {
@@ -39,7 +40,7 @@ function Rooms({ rooms }: { rooms: Room[] }) {
   return (
     <ul className={styles.list}>
       {rooms.map((room) => (
-        <li key={room.brandId} className="card">
+        <li key={room.brandId} className={`card ${own.room}`}>
           <h2>
             <Link href={`/community/${room.brandId}`}>{room.brandName}</Link>
           </h2>

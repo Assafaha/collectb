@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ApiError, saveMyNickname, type CollectorProfile } from "@/lib/api";
 
@@ -8,10 +9,13 @@ export function NicknameForm({
   profile,
   accessToken,
   onSaved,
+  room,
 }: {
   profile: CollectorProfile;
   accessToken: string;
   onSaved: (profile: CollectorProfile) => void;
+  /** The chat room the collector came from, to lead back to. */
+  room?: string | null;
 }) {
   const [nickname, setNickname] = useState(profile.nickname ?? "");
   const [busy, setBusy] = useState(false);
@@ -37,7 +41,7 @@ export function NicknameForm({
   }
 
   return (
-    <form className="card form" onSubmit={submit} aria-label="Nickname">
+    <form id="nickname" className="card form" onSubmit={submit} aria-label="Nickname">
       <h2>Nickname</h2>
       <p className="muted">
         This is the name other people see in the community. Do not use your real name. You can change it once every 30
@@ -67,6 +71,7 @@ export function NicknameForm({
       )}
       {error && <p role="alert">{error}</p>}
       {saved && <p role="status">Nickname saved.</p>}
+      {saved && room && <Link href={`/community/${room}`}>Back to the chat</Link>}
       {!locked && (
         <button className="button button--primary" type="submit" disabled={busy}>
           {busy ? "Saving…" : "Save nickname"}
