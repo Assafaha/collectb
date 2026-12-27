@@ -8,7 +8,7 @@
 	<!-- Bids for single cards (TR-09; Market context). A bid names a card, never a copy or an owner. An answer names one
 	     copy, and its price and charge never change: that is what the buyer agrees to. At most one answer per seller
 	     stands on a bid. -->
-	<changeSet id="026-01-bid" author="claude">
+	<changeSet id="028-01-bid" author="claude">
 		<sql><![CDATA[
 			CREATE TABLE bid (
 				bid_id UUID NOT NULL CONSTRAINT pk_bid PRIMARY KEY,

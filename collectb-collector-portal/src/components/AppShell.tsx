@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { getCurrentUser, logout } from "@/lib/auth";
+import { COMMUNITY_ENABLED } from "@/lib/config";
 import { getGifts, OFFERS_CHANGED, waitingForMe } from "@/lib/gifts";
 import { getMarket, marketWaiting } from "@/lib/market";
 import { takePacksReturn } from "@/lib/returnTo";
@@ -14,6 +15,7 @@ import styles from "./AppShell.module.css";
 const DESTINATIONS = [
   { key: "packs", href: "/packs", label: "Packs on sale" },
   { key: "collections", href: "/collections", label: "Collections" },
+  { key: "community", href: "/community", label: "Community" },
   { key: "profile", href: "/profile", label: "Profile" },
 ] as const;
 
@@ -104,7 +106,7 @@ export function AppShell({
           )}
           {/* after the button in the document: on a phone it sits at the bottom, so it comes last in tab order */}
           <nav className={styles.nav} aria-label="Main">
-            {DESTINATIONS.map((destination) =>
+            {DESTINATIONS.filter((destination) => destination.key !== "community" || COMMUNITY_ENABLED).map((destination) =>
               destination.key === "profile" && signedIn === false ? (
                 <Link key={destination.key} href="/sign-in">
                   Sign in

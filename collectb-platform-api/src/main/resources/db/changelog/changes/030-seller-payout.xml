@@ -7,7 +7,7 @@
 
 	<!-- Money a collector took out of their card sales (TR-12; Commerce context). What is owed is not stored: it is every
 	     completed trade order without a payout item. The trade is the item's key, so it is paid at most once. -->
-	<changeSet id="028-01-seller-payout" author="claude">
+	<changeSet id="030-01-seller-payout" author="claude">
 		<sql splitStatements="false"><![CDATA[
 			CREATE TABLE seller_payout (
 				payout_id UUID NOT NULL CONSTRAINT pk_seller_payout PRIMARY KEY,

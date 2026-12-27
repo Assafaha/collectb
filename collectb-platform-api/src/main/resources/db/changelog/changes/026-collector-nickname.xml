@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- CM-01: the public name in the community; never the display name, which may be a real name. One row per
+	     nickname ever taken, so claiming one is a single atomic statement. A given-up nickname keeps its row and
+	     stays with its last owner until the hold is over. -->
+	<changeSet id="026-01-collector-nickname" author="claude">
+		<sql>
+			ALTER TABLE collector ADD COLUMN nickname VARCHAR(20);
+			ALTER TABLE collector ADD COLUMN nickname_changed_at TIMESTAMPTZ;
+			ALTER TABLE collector ADD CONSTRAINT ck_collector_nickname
+				CHECK (nickname IS NULL OR nickname ~ '^[A-Za-z0-9_]{3,20}$');
+			ALTER TABLE collector ADD CONSTRAINT ck_collector_nickname_changed
+				CHECK ((nickname IS NULL) = (nickname_changed_at IS NULL));
+			CREATE TABLE collector_nickname (
+				nickname_key VARCHAR(20) PRIMARY KEY CHECK (nickname_key ~ '^[a-z0-9_]{3,20}$'),
+				collector_id UUID NOT NULL REFERENCES collector (collector_id) ON DELETE CASCADE,
+				taken_at TIMESTAMPTZ NOT NULL,
+				released_at TIMESTAMPTZ
+			);
+			CREATE UNIQUE INDEX uq_collector_nickname_current ON collector_nickname (collector_id)
+				WHERE released_at IS NULL;
+		</sql>
+	</changeSet>
+
+</databaseChangeLog>

@@ -1367,6 +1367,40 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Collector portal: "Send this card" in a card's details, a new Offers section under Profile with a count in the menu, and the collector code on Account. A card on offer reads "Offered"; a received one reads "Confirming" until the chain agrees.
 - On-screen help explains each step; no guide describes the collector portal, so none changed. The ux review's suggestions are applied. Verified with Vitest, lint, the production build and a live run with two collectors.
 
+## 2026-12-27 - Community design: a chat room for each brand (CM-00)
+- Owner request. Decided in chat: any signed-in collector may take part, under a new unique nickname (never the display name); the brand moderates its own room and the platform every room; posting from age 13.
+- Design in `docs/design/community-chat.md`: a new `collectb-community` module, polling before live connections, message numbers that follow commit order, and safety rules because adults and teenagers share rooms. The owner accepted the six smaller proposals the same day. Off in production until a lawyer has looked at it.
+- Checked against the code by the architect agent and its findings fixed. Documents only; nothing is built.
+
+## 2026-12-27 - Public nickname for collectors (CM-01)
+- A collector chooses a unique nickname on the Account page (`PUT /api/v1/collectors/me/nickname`), changeable every 30 days. The display name is prefilled with a real name at sign-up, so it is never shown to others.
+- Each nickname keeps one row for good, so claiming one is a single atomic statement; a given-up name stays with its last owner for 90 days. Brand names (through `ReservedNicknamePort`) and platform words are refused with the same answer as a taken name.
+- New changelog 026 is appended, so a local database needs no reset. Verified by `CollectorNicknameIT`, including simultaneous claims, and portal tests.
+
+## 2026-12-27 - Community module and rooms (CM-02)
+- New `collectb-community` without sibling dependencies; `ChatBrandPolicy` and `ChatParticipantPolicy` are answered by adapters in platform-api. A room follows its brand's licence (open, read-only, none); nothing is stored for a room until somebody writes.
+- Only collectors with `CHAT:PARTICIPATE`, an active account and no birth date under 13 may enter, checked in the database on every request. The brand and platform permissions come with their screens (CM-08, CM-09).
+- Off by default (`collectb.community.enabled`), on in development. Verified by `ChatRoomIT` and `ChatSwitchTest`.
+
+## 2026-12-27 - Writing and reading in a brand's room (CM-03)
+- Post, read and delete one's own messages, after accepting the community rules. Text only, 500 characters; links, e-mail addresses, phone numbers and blocked words are refused, because adults and teenagers share rooms. One message every 3 seconds, 20 in 5 minutes, across all rooms.
+- Every change to a message takes the next number under the room's row lock, so "what changed since N" cannot miss one; a repeated send with the same client id is one message. Others see the nickname only, or "Former collector" after the account is closed.
+- The blocked-words list in `application.properties` is a short start, also used for nicknames; the full one is needed before real users. Verified by `ChatMessageIT` (with simultaneous writers and a reader) and `MessageCheckTest`.
+
+## 2026-12-27 - Community screens in the collector portal (CM-04)
+- "Community" in the menu lists a room per brand; a room shows messages, asks for changes every 4 seconds (15 when quiet, not at all in a hidden tab) and has the box to write in, or the one thing missing before it can be used (birth date, nickname, rules). Collections link to their brand's room.
+- Shown in development, elsewhere only with `NEXT_PUBLIC_COMMUNITY_ENABLED=true`; the nickname form in Account follows the same switch. Verified by `ChatRoom.test`.
+
+## 2026-12-27 - Review fixes for brand chat (CM-01, CM-03, CM-04)
+- Security and code review found nothing critical. Fixed: a phone number could be a nickname; "Pokemon_Support" and "Adm1n" passed; the contact check missed other dashes, digits of other scripts and domains in other alphabets, and took "12/27/2026 10:30" for a phone number; refused posts and repeated deletes were not limited (now 60 requests a minute per person).
+- In the portal: text typed while a message was being sent was lost, a deleted message could come back with an older page, and the room could open at its oldest message. After the UX review: Send beside the box, refusals in the error colour, and a way back to the chat from Account.
+- A person who wants to can still get around the contact check, so reporting (CM-05) stays a condition for real users. Verified by the full backend suite before the fixes, the chat and collector tests after them, and by using a room in the browser.
+
+## 2026-12-27 - My collection is grouped by brand
+- Owner decision: a collector's items from several brands are no longer mixed in one grid. Each brand has its own section with its name and item count, newest item first, and the brand of the newest item comes first. The rarity filter works across the sections; a brand with no match is left out and the others keep their order.
+- `GET /api/v1/collectors/me/adcs` now returns `brandName`, whatever the brand's license status, so an owned item keeps its brand after the brand stops being public. The item detail uses it instead of the public brand route.
+- Verified with the full backend suite, the portal tests, lint and build, and in a browser at phone and desktop widths against a mock API with three brands.
+
 ## 2026-12-27 - No platform earnings on sales between collectors (TR-00)
 - The owner decided that the platform takes nothing when one collector buys a card from another (choice 3 of the bid design). Mock-ups and documents changed; nothing is built.
 - Still open in that choice: a brand share, and who pays the payment provider's charge for each sale.
