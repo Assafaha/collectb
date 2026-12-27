@@ -1,6 +1,8 @@
 package com.example.collectb.commerce.service;
 
+import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -25,6 +27,12 @@ public class SoldPackQueryService {
 	public SoldPackQueryService(PurchaseOrderRepository orders, PaymentAttemptRepository attempts) {
 		this.orders = orders;
 		this.attempts = attempts;
+	}
+
+	/** Those of the given packs that pass {@link #fulfilledSale}, for lists: read without locks. */
+	@Transactional(readOnly = true)
+	public Set<UUID> paidAmong(Collection<UUID> packIds) {
+		return packIds.isEmpty() ? Set.of() : orders.findPaidPackIds(packIds);
 	}
 
 	/**

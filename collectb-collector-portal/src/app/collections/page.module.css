@@ -15,7 +15,15 @@
 
 /* a figure brings its own margin, and two columns on a phone leave no room for the usual card padding */
 .item {
+  position: relative;
   margin: 0;
   padding: var(--space-3);
   overflow-wrap: anywhere;
+}
+
+/* the whole item is the target, with the name as its label */
+.link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
 }

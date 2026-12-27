@@ -34,7 +34,6 @@ import com.example.collectb.outbox.service.OutboxWriter;
 public class CardGiftingService {
 
 	static final EventType GIFT_OFFERED = new EventType("card.gift-offered", 1);
-	static final EventType CARD_TRANSFERRED = new EventType("card.transferred", 1);
 
 	private final CollectorEligibilityPolicy eligibility;
 	private final CollectorService collectors;
@@ -111,7 +110,7 @@ public class CardGiftingService {
 		catch (CardNotFoundException | CardNotMovableException e) {
 			throw GiftException.notReceivable();
 		}
-		outbox.append(CARD_TRANSFERRED, gift.adcId(), new CardTransferred(gift.adcId(), transfer.transferId()));
+		outbox.append(CardTransferred.TYPE, gift.adcId(), new CardTransferred(gift.adcId(), transfer.transferId()));
 		return gifts.end(giftId, Status.ACCEPTED);
 	}
 

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { getCurrentUser, logout } from "@/lib/auth";
 import { COMMUNITY_ENABLED } from "@/lib/config";
 import { getGifts, OFFERS_CHANGED, waitingForMe } from "@/lib/gifts";
+import { getMarket, marketWaiting } from "@/lib/market";
 import { takePacksReturn } from "@/lib/returnTo";
 import { ThemeToggle } from "./ThemeToggle";
 import styles from "./AppShell.module.css";
@@ -54,7 +55,11 @@ export function AppShell({
         (user) => {
           setSignedIn(!!user);
           // the count is a hint: without it the menu still works
-          if (user) getGifts(user.access_token).then((gifts) => setOffers(waitingForMe(gifts)), () => {});
+          if (!user) return;
+          Promise.all([
+            getGifts(user.access_token).then(waitingForMe, () => 0),
+            getMarket(user.access_token).then(marketWaiting, () => 0),
+          ]).then(([gifts, market]) => setOffers(gifts + market));
         },
         () => setSignedIn(false),
       );

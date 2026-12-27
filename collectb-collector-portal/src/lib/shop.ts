@@ -64,7 +64,7 @@ export async function apiPost<T>(path: string, accessToken: string, body?: unkno
     // a JSON body is the framework's, not a sentence for the collector
     throw new ApiError(response.status, reason && !reason.startsWith("{") ? reason : "Something went wrong. Try again.");
   }
-  return (await response.json()) as T;
+  return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
 const ORDERS = "/api/v1/collectors/me/orders";

@@ -7,7 +7,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.example.collectb.commerce.service.PurchaseService;
+import com.example.collectb.commerce.service.PaymentEventRouter;
 import com.example.collectb.commerce.service.RawProviderEvent;
 
 /**
@@ -24,18 +24,18 @@ class MockPaymentDelivery {
 	private static final Logger log = LoggerFactory.getLogger(MockPaymentDelivery.class);
 
 	private final MockPaymentProvider provider;
-	private final PurchaseService purchases;
+	private final PaymentEventRouter router;
 
-	MockPaymentDelivery(MockPaymentProvider provider, PurchaseService purchases) {
+	MockPaymentDelivery(MockPaymentProvider provider, PaymentEventRouter router) {
 		this.provider = provider;
-		this.purchases = purchases;
+		this.router = router;
 	}
 
 	@Scheduled(fixedDelayString = "${collectb.commerce.payment.mock.delivery-interval:PT1S}")
 	void deliver() {
 		for (RawProviderEvent event : provider.drainEvents()) {
 			try {
-				purchases.onProviderEvent(event);
+				router.onProviderEvent(event);
 			}
 			catch (RuntimeException ex) {
 				log.warn("Mock payment event not applied: {}", ex.getClass().getSimpleName());
