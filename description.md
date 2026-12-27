@@ -1370,3 +1370,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-27 - No platform earnings on sales between collectors (TR-00)
 - The owner decided that the platform takes nothing when one collector buys a card from another (choice 3 of the bid design). Mock-ups and documents changed; nothing is built.
 - Still open in that choice: a brand share, and who pays the payment provider's charge for each sale.
+
+## 2026-12-27 - No waiting times for sales between collectors (TR-00)
+- The owner decided that a card can be sold at any time after its pack was bought, and that the seller can withdraw the money whenever they want (choice 4; this replaces the proposed 14 days for each). Documents and mock-ups only.
+- Recorded risk: cards bought with a stolen payment card can be sold and the money withdrawn before the chargeback. To be revisited before real payments.

@@ -56,7 +56,7 @@ A card can be sent or sold only when all of these hold:
 - Every earlier transfer of the card, and of its pack, is confirmed on the chain. A pack can be opened while its own transfer is still pending; moving one of its cards first would make that transfer fail for ever.
 - Its original pack sale was not refunded.
 
-**For sales only (proposed):** at least 14 days have passed since the original pack was paid for. The date belongs to the card, so a gift does not reset it. This limits selling cards bought with a stolen payment card; it does not remove the risk, since chargebacks can arrive later.
+**No waiting time for sales (owner decision, 2026-12-27):** a card can be sold as soon as it can move, with no time limit, and the seller can withdraw the money whenever they want once the sale is complete. Known risk: someone can buy packs with a stolen payment card, sell the cards and withdraw the money before the chargeback arrives; the platform then bears the loss. Revisit this before real payments; the payment provider may also impose its own payout delay.
 
 ## Design
 
@@ -145,16 +145,16 @@ Bids stay switched off in production until the lawyer and the provider have answ
 
 ## Decisions for the owner
 
-Accepted by the owner on 2026-12-27: **1**, **5**, and **7** for gift recipients. Decided the same day: **3**, no platform earnings (two parts of it stay open). The rest are open.
+Accepted by the owner on 2026-12-27: **1**, **5**, and **7** for gift recipients. Decided the same day: **3**, no platform earnings (two parts of it stay open), and **4**, no waiting times. The rest are open.
 
 | # | Question | Proposed |
 |---|---|---|
 | 1 | Does ownership of a single card move first, with the chain following? | **Accepted.** Yes, as for sealed packs |
 | 2 | Is resale by bids now in scope? | Yes, on the mock provider only |
 | 3 | What does the platform earn on a sale between collectors, and does the brand get a share? | **Decided: the platform earns nothing.** Open: whether the brand gets a share (proposed: no), and who pays the payment provider's charge for each sale (proposed: taken from the seller at cost and shown before they accept; otherwise the platform loses money on every sale) |
-| 4 | How long after buying a pack can its cards be sold, and when does the seller's money become available? | 14 days for each |
+| 4 | How long after buying a pack can its cards be sold, and when does the seller's money become available? | **Decided:** no waiting time and no time limit for selling; the seller withdraws whenever they want |
 | 5 | Can cards from a new pack be **sent** at once? | **Accepted.** Yes; sealed packs already can |
-| 6 | If a pack payment is disputed, what happens to a card someone else now owns? | They keep it and the platform bears the loss. With no earnings from sales (3), nothing offsets it |
+| 6 | If a pack payment is disputed, what happens to a card someone else now owns? | They keep it and the platform bears the loss. With no earnings from sales (3) nothing offsets it, and with no waiting times (4) it is more likely |
 | 7 | Must sellers and gift recipients pass age and place checks? | Recipients only need an active account (**accepted**). Sellers yes (open, with bids) |
 | 8 | Who is the seller on the receipt, and who handles tax? | Ask the lawyer |
 | 9 | Limits | 10 open bids per collector, 10 open gifts and 30 gift offers a day per sender, US dollars only |
