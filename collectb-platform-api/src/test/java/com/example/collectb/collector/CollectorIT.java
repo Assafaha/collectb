@@ -156,7 +156,7 @@ class CollectorIT {
 
 		Integer nonCollectors = jdbc.queryForObject("""
 				SELECT COUNT(*) FROM collector c JOIN platform_user u ON u.user_id = c.user_id
-				WHERE u.email IN ('admin@example.com', 'Satoshi@example.com')
+				WHERE u.email IN ('admin@example.com', 'breviewer2@example.com')
 				""", Integer.class);
 		assertThat(nonCollectors).isZero();
 	}
@@ -180,7 +180,7 @@ class CollectorIT {
 	@Test
 	void selfReadRequiresAuthenticationAndPermission() throws Exception {
 		mockMvc.perform(get("/api/v1/collectors/me")).andExpect(notAuthenticated());
-		String brandAdminToken = login("Satoshi@example.com", "abc123");
+		String brandAdminToken = login("breviewer2@example.com", "abc123");
 		mockMvc.perform(get("/api/v1/collectors/me").header("Authorization", "Bearer " + brandAdminToken))
 				.andExpect(status().isForbidden());
 	}
@@ -300,7 +300,7 @@ class CollectorIT {
 	void changingTheStatusOfAUserWithoutACollectorProfileStillSucceeds() throws Exception {
 		String adminToken = login("admin@example.com", "abc123");
 		// the reviewer is a seeded user with no collector profile
-		UUID otherId = userIdOf("reviewer@example.com");
+		UUID otherId = userIdOf("breviewer1@example.com");
 		String otherType = jdbc.queryForObject("SELECT actor_type FROM platform_user WHERE user_id = ?", String.class,
 				otherId);
 		setUserStatus(adminToken, otherId, otherType, "SUSPENDED");
@@ -400,7 +400,7 @@ class CollectorIT {
 	@Test
 	void nonAdminsCannotUseAdminReadAndCannotProbeIds() throws Exception {
 		Registered c = registerCollector();
-		String brandAdminToken = login("Satoshi@example.com", "abc123");
+		String brandAdminToken = login("breviewer2@example.com", "abc123");
 		// A collector is forbidden even for their own id, and for unknown ids (no existence leak).
 		mockMvc.perform(get("/api/v1/admin/collectors/" + c.collectorId())
 						.header("Authorization", "Bearer " + c.token()))

@@ -448,7 +448,7 @@ class CollectorPurchaseApiIT {
 
 	@Test
 	void onlyAPlatformAdminReadsOrEditsTheBlockList() throws Exception {
-		String brandAdmin = login("Satoshi@example.com");
+		String brandAdmin = login("breviewer2@example.com");
 		String admin = adminToken();
 		for (String token : new String[] { alice.token(), brandAdmin }) {
 			mockMvc.perform(get("/api/v1/admin/purchase-restrictions").header("Authorization", "Bearer " + token))

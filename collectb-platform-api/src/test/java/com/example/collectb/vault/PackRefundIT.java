@@ -320,7 +320,7 @@ class PackRefundIT {
 		refund(alice.token()).andExpect(status().isForbidden());
 		refund(token(mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"email": "Satoshi@example.com", "password": "abc123"}
+						{"email": "breviewer2@example.com", "password": "abc123"}
 						"""))
 				.andReturn().getResponse().getContentAsString())).andExpect(status().isForbidden());
 		mockMvc.perform(post("/api/v1/admin/packs/" + order.packId() + "/refund")
