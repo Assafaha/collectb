@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CollectibleCard } from "./CollectibleCard";
+import { SendCard } from "./SendCard";
 import { artworkUrl, getProductFacts, type ProductFacts, type VaultItem } from "@/lib/api";
 import { itemState } from "@/lib/vault";
 import styles from "./ItemDetail.module.css";
@@ -9,7 +10,17 @@ import styles from "./ItemDetail.module.css";
 const ACQUIRED: Record<string, string> = { ISSUANCE: "Issued", TRANSFER: "Transfer", RECOVERY: "Recovery" };
 
 /** One held item. A panel beside the gallery on wide screens, a screen of its own on a phone. */
-export function ItemDetail({ item, onClose }: { item: VaultItem; onClose: () => void }) {
+export function ItemDetail({
+  item,
+  accessToken,
+  onChanged,
+  onClose,
+}: {
+  item: VaultItem;
+  accessToken: string;
+  onChanged: () => void;
+  onClose: () => void;
+}) {
   const [loaded, setLoaded] = useState<{ templateId: string; facts: ProductFacts }>();
   const heading = useRef<HTMLHeadingElement>(null);
   const name = item.templateName ?? "Unnamed item";
@@ -60,6 +71,10 @@ export function ItemDetail({ item, onClose }: { item: VaultItem; onClose: () => 
       <p className={styles.state} data-tone={state.tone}>
         {state.text}
       </p>
+      {/* only a settled card can be sent; the rest say why in the line above */}
+      {(state.tone === "good" || item.reserved) && (
+        <SendCard key={item.adcId} adcId={item.adcId} offered={item.reserved} accessToken={accessToken} onSent={onChanged} />
+      )}
       <dl className="details">
         {item.brandName && (
           <>

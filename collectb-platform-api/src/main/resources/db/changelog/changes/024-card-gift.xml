@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- A card offered to another collector for free (TR-06; ADC context). The card is reserved while the offer is open;
+	     ownership moves only when the recipient accepts. recipient_code is what the sender typed, kept so that a repeat
+	     of the request can be told from another one; it stops naming anyone when its owner renews it. -->
+	<changeSet id="024-01-card-gift" author="claude">
+		<sql><![CDATA[
+			CREATE TABLE card_gift (
+				gift_id UUID NOT NULL CONSTRAINT pk_card_gift PRIMARY KEY,
+				adc_id UUID NOT NULL CONSTRAINT fk_card_gift_adc REFERENCES adc (adc_id) ON DELETE RESTRICT,
+				from_collector_id UUID NOT NULL CONSTRAINT fk_card_gift_from
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				to_collector_id UUID NOT NULL CONSTRAINT fk_card_gift_to
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				recipient_code VARCHAR(12) NOT NULL,
+				idempotency_key VARCHAR(100) NOT NULL,
+				status VARCHAR(20) NOT NULL DEFAULT 'OFFERED',
+				created_at TIMESTAMPTZ NOT NULL,
+				expires_at TIMESTAMPTZ NOT NULL,
+				ended_at TIMESTAMPTZ,
+				CONSTRAINT uq_card_gift_key UNIQUE (from_collector_id, idempotency_key),
+				CONSTRAINT ck_card_gift_key CHECK (length(btrim(idempotency_key)) > 0),
+				CONSTRAINT ck_card_gift_parties CHECK (from_collector_id <> to_collector_id),
+				CONSTRAINT ck_card_gift_expiry CHECK (expires_at > created_at),
+				CONSTRAINT ck_card_gift_status
+					CHECK (status IN ('OFFERED', 'ACCEPTED', 'DECLINED', 'CANCELLED', 'EXPIRED')),
+				CONSTRAINT ck_card_gift_ended CHECK ((status = 'OFFERED') = (ended_at IS NULL))
+			);
+			CREATE INDEX ix_card_gift_to ON card_gift (to_collector_id, created_at);
+			CREATE INDEX ix_card_gift_open ON card_gift (expires_at) WHERE status = 'OFFERED';
+		]]></sql>
+	</changeSet>
+</databaseChangeLog>

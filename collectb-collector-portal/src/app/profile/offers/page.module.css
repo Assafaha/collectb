@@ -1,0 +1,40 @@
+.list {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  padding: 0;
+  list-style: none;
+}
+
+.offer {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.offer h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.offer p {
+  margin: var(--space-1) 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.earlier {
+  padding: 0;
+  list-style: none;
+}
+
+.earlier li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}

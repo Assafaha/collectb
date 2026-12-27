@@ -10,7 +10,7 @@ Drafted 2026-12-08. The order of work, for web and mobile. Task ids refer to the
 
 The collector app is `collectb-collector-portal` (Next.js web). Mobile (React Native with Expo) comes after the web flow is proven (D-12).
 
-A collector should be able to: sign up and sign in, browse and buy sealed packs, open them, see their collection, check that an item is authentic, and transfer a sealed pack. Resale, listings and trading stay out.
+A collector should be able to: sign up and sign in, browse and buy sealed packs, open them, see their collection, check that an item is authentic, and transfer a sealed pack. Listings and swaps stay out. Sending a single card and bidding for one were requested on 2026-12-27 and are designed in [collector-trading.md](collector-trading.md).
 
 ## Where it stands
 

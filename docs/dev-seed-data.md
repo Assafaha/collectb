@@ -82,7 +82,8 @@ collector, readable at `GET /api/v1/collectors/me/adcs`. Eight are `ISSUED`; Gya
 `SUBMITTED` mint, so the confirming state can be seen. They did not go through issuance or any chain (the `CONFIRMED`
 mint status is only there because the schema requires it) and have no registry entries. ADC ids are
 `66666666-0000-0000-0000-000000000NNN`, where `NNN` is the Pokedex number; their edition serials are marked taken in
-the pool. The Celebrations Charizard is deliberately left without ADCs, because ADC tests use it as their scratch
+the pool. The eight issued cards have tokens on the pretend chain (`025-seed-card-tokens-demo.xml`), so they can be sent to another
+collector. The Celebrations Charizard is deliberately left without ADCs, because ADC tests use it as their scratch
 template.
 
 | Template | Rarity | Serial |

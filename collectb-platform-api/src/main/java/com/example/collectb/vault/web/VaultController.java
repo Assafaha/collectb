@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.collectb.adc.service.CardTransferService;
 import com.example.collectb.adc.service.VaultItem;
 import com.example.collectb.adc.service.VaultQueryService;
 import com.example.collectb.brand.service.BrandService;
@@ -31,13 +32,16 @@ public class VaultController {
 	private final CollectorService collectorService;
 	private final VaultQueryService vaultQueryService;
 	private final TemplateSummaryService templateSummaryService;
+	private final CardTransferService cardTransferService;
 	private final BrandService brandService;
 
 	public VaultController(CollectorService collectorService, VaultQueryService vaultQueryService,
-			TemplateSummaryService templateSummaryService, BrandService brandService) {
+			TemplateSummaryService templateSummaryService, CardTransferService cardTransferService,
+			BrandService brandService) {
 		this.collectorService = collectorService;
 		this.vaultQueryService = vaultQueryService;
 		this.templateSummaryService = templateSummaryService;
+		this.cardTransferService = cardTransferService;
 		this.brandService = brandService;
 	}
 
@@ -56,7 +60,8 @@ public class VaultController {
 				.findByIds(holdings.stream().map(VaultItem::templateId).distinct().toList());
 		Map<UUID, String> brandNames = brandService
 				.namesOf(holdings.stream().map(VaultItem::brandId).distinct().toList());
-		return ResponseEntity.ok(VaultPageResponse.from(holdings, templates, brandNames));
+		return ResponseEntity.ok(VaultPageResponse.from(holdings, templates,
+				cardTransferService.standingOf(holdings.stream().map(VaultItem::adcId).toList()), brandNames));
 	}
 
 	@ExceptionHandler(CollectorNotFoundException.class)

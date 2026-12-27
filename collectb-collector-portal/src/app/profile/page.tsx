@@ -65,6 +65,12 @@ function Collection() {
 
   useEffect(load, [load]);
 
+  // an offer may have been answered while the collector was away
+  useEffect(() => {
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [load]);
+
   // an item being confirmed changes on the server, so ask again until none is
   const waiting = state.kind === "ready" && state.items.some((item) => ["Confirming", "Transfer pending"].includes(itemState(item).badge ?? ""));
   useEffect(() => {
@@ -171,7 +177,9 @@ function Collection() {
           </section>
         ))}
       </div>
-      {selected && <ItemDetail item={selected} onClose={close} />}
+      {selected && session && (
+        <ItemDetail item={selected} accessToken={session.accessToken} onChanged={load} onClose={close} />
+      )}
     </div>
   );
 }

@@ -19,7 +19,7 @@ Every page shares one menu: Packs on sale, Collections, Profile (Sign in for a v
 
 - Public: `/` landing, `/register` sign-up, `/packs` the shop (one 3D pack at a time, `?page=` is its place in the list; see `src/components/pack/`), `/collections` and `/collections/{id}`.
 - Signed in: `/checkout`, and everything that is the collector's own under Profile: `/profile` (My collection),
-  `/profile/packs` (My packs), `/profile/account` (details for the age and place checks).
+  `/profile/packs` (My packs), `/profile/offers` (cards offered to and by the collector), `/profile/account` (details for the age and place checks).
 
 ## Sign-in
 

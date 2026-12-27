@@ -18,6 +18,9 @@ describe("itemState", () => {
     [{ assetStatus: "REVOKED" }, "Revoked"],
     [{ assetStatus: "BURNED" }, "Retired"],
     [{ ownershipStatus: "TRANSFER_PENDING" }, "Transfer pending"],
+    [{ reserved: true }, "Offered"],
+    [{ transferConfirming: true }, "Confirming"],
+    [{ reserved: true, assetStatus: "FROZEN" }, "Frozen"],
   ])("badges %o as %s", (change, badge) => {
     expect(itemState({ ...issued, ...change }).badge).toBe(badge);
   });
