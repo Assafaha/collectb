@@ -96,10 +96,11 @@ The blockchain module can already move one card. The job around it handles packs
 
 ### When things happen at the same time
 
-Lock order: trade order, its payment attempt, its transaction, the bid, answer or gift, the original purchase order, the pack, the card, the reservation, the open ownership row. Confirming a bid locks the bid and then inserts the trade order. Placing a bid and withdrawing money carry an idempotency key; every other change names one bid, answer or sale and gives the same result when repeated.
+Lock order: trade order (its payment is in the same row), the bid, answer or gift, the original purchase order, the pack, the card, the reservation, the open ownership row. Confirming a bid locks the bid and then inserts the trade order. Placing a bid and withdrawing money carry an idempotency key; every other change names one bid, answer or sale and gives the same result when repeated.
 
 | Case | Result |
 |---|---|
+| A buyer reserves cards and never pays | After 10 unpaid cards in 24 hours no more can be reserved. |
 | Two buyers choose the same card | The first reservation wins. Answers on other bids are hidden when read and checked again on confirm. |
 | The card is frozen | Before capture the payment is voided; after capture but before the move the buyer is refunded; after the move only the chain transfer waits. |
 | A collector is suspended | Both are checked again before the money is taken. After that the move finishes, and the seller's proceeds are held. |
@@ -109,7 +110,7 @@ Lock order: trade order, its payment attempt, its transaction, the bid, answer o
 ### What can be reused in payments
 
 - **As it is:** the payment port, payment attempts, webhook events, settlement records, custody wallets, eligibility checks, the outbox.
-- **Must change:** `transaction` requires a pack and brand terms and allows only primary sales. Provider events and reconciliation know only pack orders, so a sale between collectors would raise false alerts. System refunds and payouts are tied to pack orders and brands.
+- **Kept apart (built, TR-10):** `transaction`, `payment_attempt` and the purchase order describe a brand's pack sale and stay as they are. A sale between collectors has its own `trade_order`, with its one payment in the same row, and its own list of provider reports. `PaymentEventRouter` hands each provider report to the pack purchase or the trade it is about, and reconciliation does the same, so neither raises false alerts about the other.
 
 ### API sketch
 

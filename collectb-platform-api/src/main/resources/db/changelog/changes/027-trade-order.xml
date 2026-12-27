@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<changeSet id="027-01-reserve-for-sale" author="claude">
+		<sql><![CDATA[
+			ALTER TABLE card_reservation DROP CONSTRAINT ck_card_reservation_purpose;
+			ALTER TABLE card_reservation ADD CONSTRAINT ck_card_reservation_purpose CHECK (purpose IN ('GIFT', 'SALE'));
+		]]></sql>
+	</changeSet>
+
+	<!-- One sale of one card between two collectors (TR-10; Commerce context), with its one payment in the same row, so
+	     that the two states are always saved together. Separate from transaction and payment_attempt, which describe a
+	     brand's pack sale. payment_status is null until the buyer pays. The terms never change; see the trigger. -->
+	<changeSet id="027-02-trade-order" author="claude">
+		<sql splitStatements="false"><![CDATA[
+			CREATE TABLE trade_order (
+				trade_id UUID NOT NULL CONSTRAINT pk_trade_order PRIMARY KEY,
+				answer_id UUID NOT NULL CONSTRAINT fk_trade_order_answer REFERENCES bid_answer (answer_id) ON DELETE RESTRICT,
+				buyer_collector_id UUID NOT NULL CONSTRAINT fk_trade_order_buyer
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				seller_collector_id UUID NOT NULL CONSTRAINT fk_trade_order_seller
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				adc_id UUID NOT NULL CONSTRAINT fk_trade_order_adc REFERENCES adc (adc_id) ON DELETE RESTRICT,
+				price_minor BIGINT NOT NULL,
+				charge_minor BIGINT NOT NULL,
+				currency CHAR(3) NOT NULL,
+				status VARCHAR(20) NOT NULL DEFAULT 'RESERVED',
+				attempt_id UUID NOT NULL CONSTRAINT uq_trade_order_attempt UNIQUE,
+				provider VARCHAR(40),
+				provider_ref VARCHAR(200),
+				payment_status VARCHAR(20),
+				refund_reason VARCHAR(40),
+				created_at TIMESTAMPTZ NOT NULL,
+				expires_at TIMESTAMPTZ NOT NULL,
+				capture_requested_at TIMESTAMPTZ,
+				completed_at TIMESTAMPTZ,
+				updated_at TIMESTAMPTZ NOT NULL,
+				recovered_at TIMESTAMPTZ,
+				CONSTRAINT uq_trade_order_provider_ref UNIQUE (provider, provider_ref),
+				CONSTRAINT ck_trade_order_parties CHECK (buyer_collector_id <> seller_collector_id),
+				CONSTRAINT ck_trade_order_price CHECK (charge_minor >= 0 AND price_minor > charge_minor),
+				CONSTRAINT ck_trade_order_status CHECK (status IN ('RESERVED', 'PAYMENT_PENDING', 'PAID', 'COMPLETED',
+					'EXPIRED', 'FAILED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED')),
+				CONSTRAINT ck_trade_order_payment CHECK (payment_status IN ('CREATED', 'AUTHORIZED', 'CAPTURED', 'FAILED',
+					'VOIDED', 'REFUNDED')),
+				CONSTRAINT ck_trade_order_provider CHECK ((payment_status IS NULL) = (provider IS NULL)),
+				CONSTRAINT ck_trade_order_completed CHECK ((status = 'COMPLETED') = (completed_at IS NOT NULL))
+			);
+			CREATE UNIQUE INDEX uq_trade_order_running ON trade_order (adc_id)
+				WHERE status IN ('RESERVED', 'PAYMENT_PENDING', 'PAID');
+			CREATE INDEX ix_trade_order_buyer ON trade_order (buyer_collector_id, created_at DESC);
+			CREATE INDEX ix_trade_order_seller ON trade_order (seller_collector_id) WHERE status = 'COMPLETED';
+
+			CREATE FUNCTION refuse_trade_terms_change() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN
+				RAISE EXCEPTION 'the terms of a trade order never change';
+			END $$;
+			CREATE TRIGGER trg_trade_order_terms BEFORE UPDATE ON trade_order FOR EACH ROW
+				WHEN ((OLD.trade_id, OLD.answer_id, OLD.buyer_collector_id, OLD.seller_collector_id, OLD.adc_id, OLD.price_minor,
+					OLD.charge_minor, OLD.currency, OLD.attempt_id) IS DISTINCT FROM (NEW.trade_id, NEW.answer_id,
+					NEW.buyer_collector_id, NEW.seller_collector_id, NEW.adc_id, NEW.price_minor, NEW.charge_minor,
+					NEW.currency, NEW.attempt_id))
+				EXECUTE FUNCTION refuse_trade_terms_change();
+
+			-- What the provider reported, each report once.
+			CREATE TABLE trade_payment_event (
+				provider VARCHAR(40) NOT NULL,
+				event_id VARCHAR(200) NOT NULL,
+				trade_id UUID NOT NULL CONSTRAINT fk_trade_payment_event_trade
+					REFERENCES trade_order (trade_id) ON DELETE RESTRICT,
+				event_type VARCHAR(20) NOT NULL,
+				outcome VARCHAR(20) NOT NULL,
+				provider_ref VARCHAR(200) NOT NULL,
+				amount_minor BIGINT NOT NULL,
+				currency CHAR(3) NOT NULL,
+				received_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT pk_trade_payment_event PRIMARY KEY (provider, event_id)
+			);
+			CREATE INDEX ix_trade_payment_event_trade ON trade_payment_event (trade_id);
+			ALTER TABLE bid ADD CONSTRAINT fk_bid_trade FOREIGN KEY (trade_id) REFERENCES trade_order (trade_id)
+				ON DELETE RESTRICT;
+		]]></sql>
+	</changeSet>
+</databaseChangeLog>

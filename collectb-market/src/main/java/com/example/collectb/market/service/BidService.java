@@ -206,6 +206,40 @@ public class BidService {
 				""").param("s", sellerCollectorId).param("limit", LIST_LIMIT).query(BidService::answerRow).list();
 	}
 
+	/** A locked, open bid and one of its answers became a sale. The other answers wait: it may still fail. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void confirm(UUID bidId, UUID answerId, UUID tradeId) {
+		jdbc.sql("UPDATE bid SET status = 'CONFIRMED', trade_id = :t WHERE bid_id = :b AND status = 'OPEN'")
+				.param("t", tradeId).param("b", bidId).update();
+		jdbc.sql("UPDATE bid_answer SET status = 'CHOSEN' WHERE answer_id = :a AND bid_id = :b AND status = 'OFFERED'")
+				.param("a", answerId).param("b", bidId).update();
+	}
+
+	/** The sale went through: the bid is done and nobody else needs to wait. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void complete(UUID tradeId) {
+		UUID bidId = lockByTrade(tradeId);
+		jdbc.sql("UPDATE bid SET status = 'COMPLETED', ended_at = now() WHERE bid_id = :b").param("b", bidId).update();
+		closeAnswers(bidId);
+	}
+
+	/** The sale failed: the bid is open again for the time it has left, and so is the chosen answer. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void reopen(UUID tradeId) {
+		UUID bidId = lockByTrade(tradeId);
+		jdbc.sql("UPDATE bid SET status = 'OPEN', trade_id = NULL WHERE bid_id = :b").param("b", bidId).update();
+		jdbc.sql("UPDATE bid_answer SET status = 'OFFERED' WHERE bid_id = :b AND status = 'CHOSEN'").param("b", bidId)
+				.update();
+		if (find(bidId).orElseThrow().status() == Bid.Status.EXPIRED) {
+			end(bidId, Bid.Status.EXPIRED);
+		}
+	}
+
+	private UUID lockByTrade(UUID tradeId) {
+		return jdbc.sql("SELECT bid_id FROM bid WHERE trade_id = :t AND status = 'CONFIRMED' FOR UPDATE")
+				.param("t", tradeId).query(UUID.class).single();
+	}
+
 	/** Those of the given bids whose sale is complete. */
 	@Transactional(readOnly = true)
 	public Set<UUID> completedAmong(Collection<UUID> bidIds) {

@@ -1383,3 +1383,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - New module `collectb-market` and the `market` package in the API: place and withdraw a bid, an inbox worked out from the cards an owner can sell at that moment, answers with one exact card, "Not interested", expiry. Buyers and sellers pass the same account, age and place checks.
 - The seller sends back the amount they were shown; a different charge is refused. The example charge is 2.6% plus 10 cents (`SaleCharge`), to be replaced with the real provider's.
 - `collectb.market.enabled` is on in development only; startup fails if it is set outside development and test. Tested in `BidIT`, including that a sealed pack never shows through.
+
+## 2026-12-27 - Payments for sales between collectors (TR-10)
+- `trade_order` in Commerce holds one sale of one card with its one payment, apart from the pack purchase tables, so pack payments are unchanged. `TradeService` follows the purchase rules: authorize, check again, capture, hand over; void or refund when that fails; recovery and reconciliation for lost reports.
+- `PaymentEventRouter` is now the one entrance for provider reports. Mock provider only. Tested with TR-11 in `TradeIT`.
