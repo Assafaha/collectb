@@ -31,7 +31,7 @@ Both need the same thing underneath: reserving and moving a single card. Today o
 
 1. **Bid.** On a card's page in Collections the buyer enters a price and how long the bid stays open (7 days by default). Nothing is charged. The buyer must already meet the age and place rules for buying (PK-63).
 2. **Message.** Every collector with a copy they can sell sees the bid under Offers, with a count on Profile. E-mail and push follow when notifications exist (E-08, E-09).
-3. **Answer.** An owner picks one exact card and either accepts the price or asks another. They see the fee and what they would receive. They can take the answer back until the buyer goes to pay.
+3. **Answer.** An owner picks one exact card and either accepts the price or asks another. They see what they would receive. The platform takes nothing from the sale. They can take the answer back until the buyer goes to pay.
 4. **Choose.** The buyer sees each answer's serial number and price and picks one. Now both sides have agreed on the card and the price.
 5. **Pay.** The card is reserved for 10 minutes. The platform checks both collectors and the card again, then takes the payment.
 6. **Transfer.** Once the payment is confirmed, ownership moves, the bid closes and the seller's proceeds are recorded. The blockchain transfer follows. If the card can no longer move, the buyer is refunded.
@@ -145,16 +145,16 @@ Bids stay switched off in production until the lawyer and the provider have answ
 
 ## Decisions for the owner
 
-Accepted by the owner on 2026-12-27: **1**, **5**, and **7** for gift recipients. The rest are open.
+Accepted by the owner on 2026-12-27: **1**, **5**, and **7** for gift recipients. Decided the same day: **3**, no platform earnings (two parts of it stay open). The rest are open.
 
 | # | Question | Proposed |
 |---|---|---|
 | 1 | Does ownership of a single card move first, with the chain following? | **Accepted.** Yes, as for sealed packs |
 | 2 | Is resale by bids now in scope? | Yes, on the mock provider only |
-| 3 | What does the platform earn on a sale between collectors, and does the brand get a share? | A percentage from the seller; the rate, and any brand share, are the owner's to set |
+| 3 | What does the platform earn on a sale between collectors, and does the brand get a share? | **Decided: the platform earns nothing.** Open: whether the brand gets a share (proposed: no), and who pays the payment provider's charge for each sale (proposed: taken from the seller at cost and shown before they accept; otherwise the platform loses money on every sale) |
 | 4 | How long after buying a pack can its cards be sold, and when does the seller's money become available? | 14 days for each |
 | 5 | Can cards from a new pack be **sent** at once? | **Accepted.** Yes; sealed packs already can |
-| 6 | If a pack payment is disputed, what happens to a card someone else now owns? | They keep it and the platform bears the loss |
+| 6 | If a pack payment is disputed, what happens to a card someone else now owns? | They keep it and the platform bears the loss. With no earnings from sales (3), nothing offsets it |
 | 7 | Must sellers and gift recipients pass age and place checks? | Recipients only need an active account (**accepted**). Sellers yes (open, with bids) |
 | 8 | Who is the seller on the receipt, and who handles tax? | Ask the lawyer |
 | 9 | Limits | 10 open bids per collector, 10 open gifts and 30 gift offers a day per sender, US dollars only |
