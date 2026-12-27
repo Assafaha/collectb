@@ -18,6 +18,7 @@ export interface PublicTemplate {
   rarity: string | null;
   editionSize: number;
   mediaUrl: string | null;
+  traits?: Record<string, string>;
 }
 
 export interface CatalogPage<T> {
@@ -54,6 +55,16 @@ export async function getBrandCollections(page: number) {
     })),
   );
   return { items, page: brands.page, totalPages: brands.totalPages };
+}
+
+/** One card with its collection. A card asked for under another collection is not there. */
+export async function getCard(collectionId: string, templateId: string) {
+  const [collection, template] = await Promise.all([
+    read<PublicCollection>(`/collections/${encodeURIComponent(collectionId)}`),
+    read<PublicTemplate & { collectionId: string }>(`/templates/${encodeURIComponent(templateId)}`),
+  ]);
+  if (template.collectionId !== collection.collectionId) throw new NotPublicError();
+  return { collection, template };
 }
 
 export async function getCollection(collectionId: string, page: number) {

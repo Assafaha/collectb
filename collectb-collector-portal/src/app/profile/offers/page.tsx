@@ -6,9 +6,12 @@ import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { CollectibleCard } from "@/components/CollectibleCard";
+import { Earnings } from "@/components/Earnings";
+import { BidsForMyCards, MyAnswers, MyBids, pastOf } from "@/components/MarketOffers";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError, artworkUrl } from "@/lib/api";
 import { answerGift, getGifts, OFFERS_CHANGED, type Gift } from "@/lib/gifts";
+import { getMarket, getProceeds, type Market, type Proceeds } from "@/lib/market";
 import { leaveIfSignedOut, useSession } from "@/lib/useSession";
 import styles from "./page.module.css";
 
@@ -27,7 +30,7 @@ const DONE: Record<Answer, string> = {
 
 const nameOf = (gift: Gift) => gift.templateName ?? "Unnamed item";
 
-/** Cards offered to the collector, and the ones they offered to others. */
+/** Cards offered to the collector and by them, bids both ways, and the money from sales. */
 export default function OffersPage() {
   return (
     <AppShell current="profile" section="offers">
@@ -42,6 +45,9 @@ function Offers() {
   const token = useSession()?.accessToken;
   const router = useRouter();
   const [gifts, setGifts] = useState<Gift[]>();
+  const [market, setMarket] = useState<Market>();
+  const [proceeds, setProceeds] = useState<Proceeds>();
+  const [marketFailed, setMarketFailed] = useState(false);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState("");
@@ -53,6 +59,15 @@ function Offers() {
       leaveIfSignedOut(failure, router);
       setFailed(true);
     });
+    // the gifts are worth showing without the rest
+    Promise.all([getMarket(token), getProceeds(token)]).then(
+      ([found, money]) => {
+        setMarket(found);
+        setProceeds(money);
+        setMarketFailed(false);
+      },
+      () => setMarketFailed(true),
+    );
   }, [token, router]);
 
   useEffect(load, [load]);
@@ -62,14 +77,13 @@ function Offers() {
     return () => window.removeEventListener("focus", load);
   }, [load]);
 
-  async function answer(gift: Gift, how: Answer) {
-    if (!token) return;
-    setBusy(gift.giftId);
+  async function run(id: string, action: () => Promise<unknown>, whenDone: string) {
+    setBusy(id);
     setError("");
     setDone("");
     try {
-      await answerGift(token, gift.giftId, how);
-      setDone(DONE[how]);
+      await action();
+      setDone(whenDone);
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "Could not reach your offers. Try again.");
     } finally {
@@ -79,7 +93,10 @@ function Offers() {
     }
   }
 
-  if (!gifts) {
+  const answer = (gift: Gift, how: Answer) =>
+    token && run(gift.giftId, () => answerGift(token, gift.giftId, how), DONE[how]);
+
+  if (!gifts || !token) {
     return failed ? <ErrorState message="Could not load your offers." retryHref="/profile/offers" /> : <Loading />;
   }
 
@@ -87,17 +104,39 @@ function Offers() {
     gifts.filter((gift) => gift.direction === direction && gift.status === "OFFERED");
   const incoming = open("INCOMING");
   const outgoing = open("OUTGOING");
-  const earlier = gifts.filter((gift) => gift.status !== "OFFERED");
+  const running =
+    (market?.inbox.bids.length ?? 0) +
+    (market?.bids.filter((bid) => bid.status === "OPEN" || bid.status === "CONFIRMED").length ?? 0) +
+    (market?.inbox.answers.filter((own) => own.status === "OFFERED" || own.status === "CHOSEN").length ?? 0);
+  const earlier = [
+    ...gifts
+      .filter((gift) => gift.status !== "OFFERED")
+      .map((gift) => ({
+        id: gift.giftId,
+        text: gift.direction === "INCOMING" ? "Offered to you: " : "Offered by you: ",
+        name: `${nameOf(gift)} no. ${gift.serial}`,
+        outcome: ENDED[gift.direction][gift.status] ?? "Closed",
+        at: gift.endedAt ?? gift.expiresAt,
+      })),
+    ...pastOf(market),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
   return (
     <>
       {error && <p role="alert">{error}</p>}
       {done && <p role="status">{done}</p>}
-      {incoming.length + outgoing.length === 0 && (
+      {marketFailed && <p role="alert">Could not load your bids. Reload the page to try again.</p>}
+      {incoming.length + outgoing.length + running === 0 && !marketFailed && (
         <EmptyState title="No offers waiting">
           <p className="muted">
             To receive a card, give the sender your code from <Link href="/profile/account#collector-code">Account</Link>. To send one, open
             it in <Link href="/profile">My collection</Link>.
+            {market && (
+              <>
+                {" "}
+                To buy a single card, find it in <Link href="/collections">Collections</Link> and bid for it.
+              </>
+            )}
           </p>
         </EmptyState>
       )}
@@ -119,10 +158,17 @@ function Offers() {
           </ul>
         </>
       )}
+      {market && (
+        <>
+          <BidsForMyCards market={market} token={token} busy={busy} run={run} />
+          <MyBids market={market} token={token} busy={busy} run={run} />
+          <MyAnswers market={market} token={token} busy={busy} run={run} />
+        </>
+      )}
       {outgoing.length > 0 && (
         <>
-          <h2>Waiting for an answer</h2>
-          <p className="muted">Cards you offered. They stay yours until the other collector accepts.</p>
+          <h2>Cards you are sending</h2>
+          <p className="muted">They are free for the other collector. They stay yours until the other collector accepts.</p>
           <ul className={styles.list}>
             {outgoing.map((gift) => (
               <Offer key={gift.giftId} gift={gift}>
@@ -134,16 +180,17 @@ function Offers() {
           </ul>
         </>
       )}
+      {proceeds && <Earnings proceeds={proceeds} token={token} busy={busy} run={run} />}
       {earlier.length > 0 && (
         <>
           <h2>Earlier</h2>
           <ul className={styles.earlier}>
-            {earlier.map((gift) => (
-              <li key={gift.giftId}>
-                {gift.direction === "INCOMING" ? "Offered to you: " : "Offered by you: "}
-                <strong>{nameOf(gift)}</strong> no. {gift.serial}{" "}
+            {earlier.map((item) => (
+              <li key={item.id}>
+                {item.text}
+                <strong>{item.name}</strong>{" "}
                 <span className="muted">
-                  · {ENDED[gift.direction][gift.status] ?? "Closed"} · {new Date(gift.endedAt ?? gift.expiresAt).toLocaleDateString()}
+                  · {item.outcome} · {new Date(item.at).toLocaleDateString()}
                 </span>
               </li>
             ))}

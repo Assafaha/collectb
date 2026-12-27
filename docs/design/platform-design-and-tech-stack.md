@@ -44,7 +44,7 @@ The first MVP will not include a full marketplace, auctions, complex trading, AI
 
 **Exception (decided 2026-12-05):** primary pack sales are in the MVP. A collector buys a sealed pack from a brand; the cards are created and minted only after the payment is confirmed, and a sealed pack can be transferred. Resale, listings and trading stay deferred.
 
-**Exception (decided 2026-12-27):** a collector can send one card to another collector for free. **Also decided 2026-12-27, with test payments only:** a collector can bid for a single card that others own. The design, and the legal and payment questions that keep bids off in production, are in [collector-trading.md](collector-trading.md). Listings, auctions and swaps stay deferred.
+**Exception (decided 2026-12-27):** a collector can send one card to another collector for free. **Also decided 2026-12-27, with test payments only:** a collector can bid for a single card that others own (built, see §4.5). The design, and the legal and payment questions that keep bids off in production, are in [collector-trading.md](collector-trading.md). Listings, auctions and swaps stay deferred.
 
 ### 1.3 Architecture style and core decisions
 
@@ -94,7 +94,7 @@ These principles recur throughout the source and are collected here so they can 
 | Contract interface (B-06) | Drafted, awaiting the owner’s review: [blockchain-contract-spec.md](blockchain-contract-spec.md). Nothing is compiled or deployed. Holder transfers are blocked and can be released one card at a time (2026-12-26). No self-custody for now (D-14, 2026-12-26): the release role is not granted at deployment; it may be enabled later. The platform keeps the power to move or burn a released card, for exceptions only, with two approvals. The contract has no royalties. |
 | Card metadata (CAT-09) | Built (2026-12-21). The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. A card is not minted until its file exists. Served at `/api/v1/card-metadata/{token}`; the same 404 for anything not yet public. |
 | Sending a single card (TR-01 to TR-07) | Decided by the owner and built (2026-12-27): free, to a collector code, and the recipient must accept. Ownership moves first and the chain follows. Cards from a new pack may be sent at once. The recipient needs only an active account. |
-| Bidding for single cards | Decided by the owner (2026-12-27), test payments only: [collector-trading.md](collector-trading.md). The platform and the brand earn nothing; the payment provider's charge is taken from the seller at cost and shown first. No waiting time to sell or to withdraw. Sellers pass the same age and place checks as buyers. Who is the seller on the receipt, and tax, are questions for the lawyer (PK-06). |
+| Bidding for single cards | Decided and built (2026-12-27), test payments only; the switch is refused outside development: [collector-trading.md](collector-trading.md). The platform and the brand earn nothing; the payment provider's charge is taken from the seller at cost and shown first. No waiting time to sell or to withdraw. Sellers pass the same age and place checks as buyers. Who is the seller on the receipt, and tax, are questions for the lawyer (PK-06). |
 
 ## 2. Domain model
 
@@ -253,6 +253,9 @@ The source proposes these state progressions. They are a starting vocabulary, no
 | Purchase Order | `HELD` → `PAYMENT_PENDING` → `PAID` → `FULFILLED`; or `EXPIRED`, `FAILED`, `CANCELLED`; then `REFUND_PENDING` → `REFUNDED` |
 | Pack | `HELD` → `SEALED` → `OPENED`; or `RELEASED`, `VOIDED` |
 | Card offer (gift) | `OFFERED` → `ACCEPTED` / `DECLINED` / `CANCELLED` / `EXPIRED` |
+| Bid | `OPEN` → `CONFIRMED` → `COMPLETED`; or `WITHDRAWN`, `EXPIRED`; back to `OPEN` when the sale fails |
+| Answer to a bid | `OFFERED` → `CHOSEN`; or `WITHDRAWN`, `CLOSED` |
+| Sale between collectors (trade order) | `RESERVED` → `PAYMENT_PENDING` → `PAID` → `COMPLETED`; or `EXPIRED`, `FAILED`, `CANCELLED`; then `REFUND_PENDING` → `REFUNDED` |
 | Ownership Record | `ACTIVE` → `TRANSFER_PENDING` → `TRANSFERRED` → `REVOKED` / `RECOVERED` |
 | Custodial Wallet | `CREATED` → `ACTIVE` → `SUSPENDED` → `RECOVERY_PENDING` → `CLOSED` |
 | Brand Application / Brand | `DRAFT` → `SUBMITTED` → `UNDER_REVIEW` → `APPROVED` → `BRAND_CREATED` → `ACTIVE`; `UNDER_REVIEW` → `REJECTED`; `ACTIVE` → `SUSPENDED` → `REVOKED` |
@@ -553,6 +556,15 @@ Design rule: the Digital Passport is mutable only through append-only version cr
 | Pack | packId, orderId, status, seal (keyed hash) | The instance a collector holds, sealed or opened. |
 | BrandCommercialTerms | brandId, effectiveFrom, holdDuration, platformFee, payoutSchedule | The terms a sale keeps, whatever changes later. |
 
+#### Sales between collectors
+
+| Object | Main fields | Purpose |
+|---|---|---|
+| Bid | buyerId, templateId, price, currency, expiresAt, status | What a collector would pay for any copy of a card. |
+| BidAnswer | bidId, sellerId, adcId, price, card charge, status | One exact card an owner would sell, and for how much. |
+| TradeOrder | tradeId, answerId, buyerId, sellerId, adcId, price, card charge, expiresAt, payment fields, status | The sale and its one payment. |
+| SellerPayout | sellerId, amount, idempotencyKey, the sales it covers | Money a seller took out. Written once. |
+
 #### Supporting objects
 
 | Object | Recommended Fields | Purpose |
@@ -584,7 +596,8 @@ The platform should define clear service ownership boundaries so that each servi
 | Blockchain Service | Owns blockchain integration and on-chain proof operations. | Registers ADC blockchain proof, submits ERC-721 transactions, monitors blockchain events, reconciles token state, stores contract and token references, handles idempotent transaction submission, and coordinates freeze, transfer, and recovery operations where supported. |
 | Marketplace Service | Owns listing and discovery for collectible trading. | Manages marketplace listings, pricing, listing status, expiration, searchable marketplace views, seller validation, availability checks, and marketplace read models. |
 | Pack Service | Owns what is sold as a pack. | Pack definitions, slots and rarity odds, frozen template lists, the review lifecycle and whether a pack can still be offered. Owns no pack instances or serials. |
-| Commerce Service | Owns money for primary pack sales. | Checkout holds, payments, transactions, settlement, the brand payout ledger and purchase orchestration, behind a payment provider port. |
+| Commerce Service | Owns money for primary pack sales and for sales between collectors. | Trade orders and seller payouts; checkout holds, payments, transactions, settlement, the brand payout ledger and purchase orchestration, behind a payment provider port. |
+| Market (`collectb-market`) | Owns bids between collectors. | Bids, answers with one card and a price, and hidden bids. Holds no money and no ownership; the sale itself is in Commerce. |
 | Trading Service | Owns trade execution and settlement flow. | Coordinates purchase, sale, trade, reservation, payment, settlement, ownership transfer, and transaction status updates. |
 | Notification Service | Owns user and brand communication. | Sends transactional notifications for issuance, assignment, sale, transfer, recovery, freeze, failed operations, and security-sensitive events across email, push, and in-app channels. |
 | Audit Service | Owns immutable operational and security audit history. | Records business-critical and security-sensitive events, including actor, action type, object reference, timestamp, source service, correlation ID, and investigation metadata for compliance and recovery use cases. |
@@ -765,6 +778,21 @@ A collector gives one card to another collector, free (decided and built 2026-12
 
 - Only an issued, active card outside a sealed pack can be sent, and only after its last transfer, and its pack's, is confirmed on the chain. A card whose pack was refunded cannot be sent.
 - An unknown code and one whose owner may not receive cards get the same answer. Neither side sees the other's name or id.
+
+### 4.5 Bid for a single card
+
+A collector buys one card from another collector (decided and built 2026-12-27, test payments only). Details: [collector-trading.md](collector-trading.md).
+
+1. The buyer opens a card in Collections, names a price in US dollars and keeps the bid open for 7, 14 or 30 days. Nothing is charged. At most 10 bids are open at once.
+2. Every collector who owns a copy they can sell sees the bid under Offers. They offer one exact card at the bid price or a higher one, and see first what they receive after the card payment charge.
+3. The buyer sees each offered card's serial number and price, and chooses one. The card is reserved for 10 minutes.
+4. The buyer pays. Both collectors and the card are checked again before the money is taken.
+5. Once the payment is confirmed, ownership moves in the ledger and the blockchain transfer follows. If the card can no longer move, the buyer is refunded.
+6. The seller can withdraw the money at once.
+
+- The buyer is never told how many collectors own the card, or that none do, because that would show what sealed packs hold. Neither side sees the other's name or id.
+- Buyers and sellers both pass the age and place checks. The platform and the brand earn nothing.
+- Which cards can be sold is the same as which can be sent (§4.4).
 
 ## 5. Identity and access control
 

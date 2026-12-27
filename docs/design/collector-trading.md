@@ -1,6 +1,6 @@
 # Sending a card and buying one with a bid
 
-Drafted 2026-12-27. **Sending a card is decided and built (TR-01 to TR-07); bids are decided and being built with test payments only (TR-09 to TR-13).** The owner answered every choice the same day except 8, which is for the lawyer (see [Decisions for the owner](#decisions-for-the-owner)).
+Drafted 2026-12-27. **Sending a card is decided and built (TR-01 to TR-07); bids are decided and built with test payments only (TR-09 to TR-13).** Freezing a card (TR-08) is still to be built, and bids stay off in production until the lawyer and the payment provider have answered. The owner answered every choice the same day except 8, which is for the lawyer (see [Decisions for the owner](#decisions-for-the-owner)).
 
 **Screen mock-ups:** [collector-trading.html](collector-trading.html) (open in a browser).
 
@@ -27,7 +27,7 @@ Both need the same thing underneath: reserving and moving a single card. Today o
 - An unknown code and a collector who may not receive cards get the same answer. Attempts and open gifts per sender are limited, and the card is checked before the code.
 - Sealed packs keep their existing transfer.
 
-## Bid for a card
+## Bid for a card (built, test payments only)
 
 1. **Bid.** On a card's page in Collections the buyer enters a price and how long the bid stays open (7 days by default). Nothing is charged. The buyer must already meet the age and place rules for buying (PK-63).
 2. **Message.** Every collector with a copy they can sell sees the bid under Offers, with a count on Profile. E-mail and push follow when notifications exist (E-08, E-09).

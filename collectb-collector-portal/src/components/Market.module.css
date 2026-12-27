@@ -1,0 +1,75 @@
+.title {
+  margin-top: 0;
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.art {
+  align-self: start;
+  width: 6rem;
+  aspect-ratio: 5 / 7;
+  object-fit: contain;
+}
+
+.below {
+  grid-column: 1 / -1;
+}
+
+.answers {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.answers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.sums {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-3) 0;
+}
+
+.sums dd {
+  margin: 0;
+  text-align: right;
+}
+
+.total {
+  font-weight: 600;
+}
+
+.answer {
+  max-width: none;
+}
+
+.facts {
+  margin-bottom: var(--space-6);
+}
+
+.cardPage {
+  display: grid;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.cardPage > img {
+  width: min(100%, 18rem);
+  margin: 0 auto;
+}
+
+@media (min-width: 40rem) {
+  .cardPage {
+    grid-template-columns: 18rem minmax(0, 1fr);
+  }
+}

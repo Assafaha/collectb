@@ -1395,3 +1395,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-27 - Seller proceeds and pretend withdrawal (TR-12)
 - A seller's balance is every completed sale not paid out yet: the price less the card charge, available at once. Withdrawing takes all of it, once, with an idempotency key. Money that went back to the buyer, or that the provider contradicts, is held; a suspended account's money waits.
 - Only the mock provider can pay out, so no money moves. Tested in `TradeIT`, including two withdrawals at once.
+
+## 2026-12-27 - Bids in the collector portal (TR-13)
+- Each card in Collections has its own page with "Bid for this card". Offers now shows bids for the collector's cards, their own bids with the cards offered, cards they offered to sell, and the money from sales with a pretend withdrawal. A chosen card is paid for at `/checkout/card?trade=`. The seller sees the card charge and what they receive before offering.
+- Where bidding is switched off none of it shows: the endpoints are absent, and `GET /api/v1/catalog/bidding` tells the page of a visitor.
+- The help is on the screens themselves; no guide describes this flow. Vitest, lint and the production build pass.

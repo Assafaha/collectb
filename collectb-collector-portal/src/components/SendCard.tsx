@@ -64,7 +64,7 @@ export function SendCard({ adcId, offered, accessToken, onSent }: Props) {
             know.
           </p>
         )}
-        <Link href="/profile/offers">See or cancel it in Offers</Link>
+        <Link href="/profile/offers">See it in Offers</Link>
       </div>
     );
   }

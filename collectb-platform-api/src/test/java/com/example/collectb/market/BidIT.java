@@ -1,6 +1,7 @@
 package com.example.collectb.market;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -40,6 +41,11 @@ class BidIT extends MarketScenario {
 		inbox(alice).andExpect(jsonPath("$.bids").isEmpty());
 		assertThat(jdbc.queryForObject("SELECT payload::text FROM outbox_event WHERE event_type = 'bid.opened'",
 				String.class)).matches("\\{\"bidId\": \"[0-9a-f-]{36}\"}");
+	}
+
+	@Test
+	void aVisitorLearnsThatBiddingIsOpen() throws Exception {
+		mockMvc.perform(get("/api/v1/catalog/bidding")).andExpect(status().isNoContent());
 	}
 
 	@Test
