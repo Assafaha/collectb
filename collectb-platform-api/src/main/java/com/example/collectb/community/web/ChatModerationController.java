@@ -51,7 +51,7 @@ public class ChatModerationController {
 			Map<ReportReason, Long> reasons, Instant firstReportedAt) {
 	}
 
-	public record RestrictionResponse(UUID restrictionId, String nickname, RestrictionKind kind, ReportReason reason,
+	public record RestrictionResponse(long no, UUID restrictionId, String nickname, RestrictionKind kind, ReportReason reason,
 			String note, Instant createdAt, Instant until) {
 	}
 
@@ -82,11 +82,12 @@ public class ChatModerationController {
 	}
 
 	@GetMapping("/restrictions")
-	public Items<RestrictionResponse> restrictions(@PathVariable UUID brandId) {
-		Items<ActiveRestriction> found = queue.restrictions(brandId);
+	public Items<RestrictionResponse> restrictions(@PathVariable UUID brandId,
+			@RequestParam(required = false) Long before) {
+		Items<ActiveRestriction> found = queue.restrictions(brandId, before);
 		Map<UUID, String> names = nicknames.of(found.items().stream().map(ActiveRestriction::collectorId).toList());
 		return new Items<>(found.items().stream()
-				.map(item -> new RestrictionResponse(item.restrictionId(), names.get(item.collectorId()), item.kind(),
+				.map(item -> new RestrictionResponse(item.no(), item.restrictionId(), names.get(item.collectorId()), item.kind(),
 						item.reason(), item.note(), item.createdAt(), item.until()))
 				.toList(), found.more());
 	}

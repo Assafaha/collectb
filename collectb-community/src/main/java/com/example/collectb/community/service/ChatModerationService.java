@@ -50,10 +50,10 @@ public class ChatModerationService {
 		if (!state.equals("VISIBLE") && !state.equals("HELD")) {
 			throw new ModerationRefusedException(Reason.ALREADY_DECIDED);
 		}
-		requireNotOverruled(moderator, messageId, ModerationAction.RESTORE);
+		requireNotOverruled(moderator, messageId, "('RESTORE')");
 		UUID action = record(ModerationAction.REMOVE, moderator, target.brandId(), messageId, target.author(), reason,
 				note);
-		closeReports(moderator, messageId, action);
+		closeReports(messageId, action, moderator.platform());
 		if (state.equals("VISIBLE")) {
 			change(target.brandId(), messageId, "REMOVED");
 		}
@@ -72,7 +72,7 @@ public class ChatModerationService {
 		}
 		UUID action = record(ModerationAction.RELEASE, moderator, target.brandId(), messageId, target.author(), null,
 				note);
-		closeReports(moderator, messageId, action);
+		closeReports(messageId, action, moderator.platform());
 		change(target.brandId(), messageId, "VISIBLE");
 	}
 
@@ -88,11 +88,14 @@ public class ChatModerationService {
 		if (open == 0) {
 			throw new ModerationRefusedException(Reason.ALREADY_DECIDED);
 		}
-		closeReports(moderator, messageId, record(ModerationAction.CLOSE_REPORTS, moderator, target.brandId(), messageId,
-				target.author(), null, note));
+		closeReports(messageId, record(ModerationAction.CLOSE_REPORTS, moderator, target.brandId(), messageId,
+				target.author(), null, note), moderator.platform());
 	}
 
-	/** Brings back a removed message. Platform only; an open appeal against the removal is thereby won. */
+	/**
+	 * Brings back a removed message. Platform only; an open appeal against the removal is thereby won. Reports that only
+	 * the platform sees stay open: whoever answers an appeal may not have seen them.
+	 */
 	@Transactional
 	public void restore(Moderator moderator, UUID messageId, String note) {
 		requirePlatform(moderator);
@@ -102,7 +105,7 @@ public class ChatModerationService {
 		}
 		UUID action = record(ModerationAction.RESTORE, moderator, target.brandId(), messageId, target.author(), null,
 				note);
-		closeReports(moderator, messageId, action);
+		closeReports(messageId, action, false);
 		change(target.brandId(), messageId, "VISIBLE");
 		jdbc.update("UPDATE chat_appeal SET state = 'REVERSED', decided_by_user_id = ?, decided_at = ?, note = ? "
 				+ "WHERE state = 'OPEN' AND action_id IN (SELECT action_id FROM chat_moderation_action "
@@ -131,7 +134,13 @@ public class ChatModerationService {
 			throw new ModerationRefusedException(Reason.NO_AUTHOR);
 		}
 		lockParticipant(target.author());
-		requireNotOverruled(moderator, messageId, ModerationAction.LIFT);
+		requireNotOverruled(moderator, messageId, "('RESTORE', 'LIFT', 'APPEAL_REVERSED')");
+		// or a brand could lift, restrict again and make the person ask anew each time
+		if (!moderator.platform() && jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM chat_appeal p "
+				+ "JOIN chat_moderation_action a USING (action_id) WHERE p.state = 'OPEN' AND a.message_id = ? "
+				+ "AND a.action IN ('MUTE', 'BAN'))", Boolean.class, messageId)) {
+			throw new ModerationRefusedException(Reason.APPEAL_OPEN);
+		}
 		UUID room = everywhere ? null : target.brandId();
 		if (jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM chat_restriction WHERE collector_id = ? AND kind = ? "
 				+ "AND brand_id IS NOT DISTINCT FROM ? AND by_platform = ? AND " + ChatRoomService.ACTIVE + ")",
@@ -145,7 +154,7 @@ public class ChatModerationService {
 				kind.name(), moderator.platform(), hours);
 	}
 
-	/** Ends a mute or ban early. A brand can end only its own; an open appeal against it is thereby won. */
+	/** Ends a mute or ban early. A brand can end only its own. When the platform does it, an open appeal is won. */
 	@Transactional
 	public void lift(Moderator moderator, UUID brandId, UUID restrictionId, String note) {
 		Restriction found = jdbc.query("SELECT r.*, a.message_id FROM chat_restriction r "
@@ -165,6 +174,9 @@ public class ChatModerationService {
 			throw new ModerationRefusedException(Reason.ALREADY_DECIDED);
 		}
 		record(ModerationAction.LIFT, moderator, found.brandId(), found.messageId(), found.collectorId(), null, note);
+		if (!moderator.platform()) {
+			return;
+		}
 		jdbc.update("UPDATE chat_appeal SET state = 'REVERSED', decided_by_user_id = ?, decided_at = ?, note = ? "
 				+ "WHERE state = 'OPEN' AND action_id = (SELECT action_id FROM chat_restriction WHERE restriction_id = ?)",
 				moderator.userId(), now(), note(note), restrictionId);
@@ -195,7 +207,7 @@ public class ChatModerationService {
 
 	/** Locks the room and reads the message's state under the lock, so that the second of two moderators sees the first. */
 	private String lockedState(Moderator moderator, Target target, UUID messageId) {
-		jdbc.queryForList("SELECT 1 FROM chat_room WHERE brand_id = ? FOR UPDATE", Integer.class, target.brandId());
+		lockRoom(target.brandId());
 		String state = jdbc.queryForObject("SELECT state FROM chat_message WHERE message_id = ?", String.class,
 				messageId);
 		if (!moderator.platform() && state.equals("HELD") && jdbc.queryForObject(
@@ -206,9 +218,9 @@ public class ChatModerationService {
 		return state;
 	}
 
-	private void closeReports(Moderator moderator, UUID messageId, UUID action) {
+	private void closeReports(UUID messageId, UUID action, boolean all) {
 		jdbc.update("UPDATE chat_report SET action_id = ? WHERE message_id = ? AND action_id IS NULL "
-				+ "AND (? OR reason NOT IN " + FOR_PLATFORM + ")", action, messageId, moderator.platform());
+				+ "AND (? OR reason NOT IN " + FOR_PLATFORM + ")", action, messageId, all);
 	}
 
 	private void change(UUID brandId, UUID messageId, String state) {
@@ -218,22 +230,26 @@ public class ChatModerationService {
 		jdbc.update("UPDATE chat_message SET state = ?, change_no = ? WHERE message_id = ?", state, change, messageId);
 	}
 
+	void lockRoom(UUID brandId) {
+		jdbc.queryForList("SELECT 1 FROM chat_room WHERE brand_id = ? FOR UPDATE", Integer.class, brandId);
+	}
+
 	/** The row that posting locks. Somebody restricted before they ever wrote gets one that says no rules accepted. */
-	private void lockParticipant(UUID collectorId) {
+	void lockParticipant(UUID collectorId) {
 		jdbc.update("INSERT INTO chat_participant (collector_id, rules_version) VALUES (?, 0) ON CONFLICT DO NOTHING",
 				collectorId);
 		jdbc.queryForList("SELECT 1 FROM chat_participant WHERE collector_id = ? FOR UPDATE", Integer.class, collectorId);
 	}
 
 	/** What the platform has undone stays undone, or a brand could silence a critic again and again. */
-	private void requireNotOverruled(Moderator moderator, UUID messageId, ModerationAction undone) {
+	private void requireNotOverruled(Moderator moderator, UUID messageId, String undoing) {
 		if (!moderator.platform() && jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM chat_moderation_action "
-				+ "WHERE message_id = ? AND by_platform AND action = ?)", Boolean.class, messageId, undone.name())) {
+				+ "WHERE message_id = ? AND by_platform AND action IN " + undoing + ")", Boolean.class, messageId)) {
 			throw new ModerationRefusedException(Reason.OVERRULED);
 		}
 	}
 
-	private UUID record(ModerationAction action, Moderator moderator, UUID brandId, UUID messageId, UUID collectorId,
+	UUID record(ModerationAction action, Moderator moderator, UUID brandId, UUID messageId, UUID collectorId,
 			ReportReason reason, String note) {
 		return jdbc.queryForObject("""
 				INSERT INTO chat_moderation_action (action, brand_id, message_id, collector_id, actor_user_id, by_platform,

@@ -394,6 +394,92 @@ class ChatModerationIT {
 	}
 
 	@Test
+	void whatThePlatformUndidTheBrandCannotDoAgainOverTheSameMessage() throws Exception {
+		UUID restored = say(author, "too expensive");
+		brandDoes("messages/" + restored + "/remove", REASON).andExpect(status().isNoContent());
+		platformDoes("messages/" + restored + "/restore", "{}").andExpect(status().isNoContent());
+		brandDoes("messages/" + restored + "/ban-author", REASON).andExpect(jsonPath("$.reason").value("OVERRULED"));
+
+		// lifting does not make an appeal go away, and it cannot be started afresh before the platform has answered
+		UUID message = say(author, "still too expensive");
+		brandDoes("messages/" + message + "/mute-author", MUTE).andExpect(status().isNoContent());
+		UUID appeal = appeal(author, "MUTE");
+		brandDoes("restrictions/" + restriction(author) + "/lift", "{}").andExpect(status().isNoContent());
+		assertThat(platformSees("appeals")).contains(appeal.toString());
+		brandDoes("messages/" + message + "/mute-author", MUTE).andExpect(jsonPath("$.reason").value("APPEAL_OPEN"));
+		// it is over by now, but reversing it still counts
+		platformDoes("appeals/" + appeal + "/reverse", "{}").andExpect(status().isNoContent());
+		brandDoes("messages/" + message + "/mute-author", MUTE).andExpect(jsonPath("$.reason").value("OVERRULED"));
+		assertThat(brandSees("log")).contains("APPEAL_REVERSED");
+	}
+
+	@Test
+	void theBrandsLogDoesNotGiveBackATextThePlatformTookAway() throws Exception {
+		UUID message = say(author, "watch out");
+		report(message, ReportReason.THREAT, 1);
+		brandDoes("messages/" + message + "/mute-author", MUTE).andExpect(status().isNoContent());
+		assertThat(brandSees("log")).contains("MUTE").doesNotContain("watch out");
+		platformDoes("messages/" + message + "/remove", REASON).andExpect(status().isNoContent());
+		brandDoes("messages/" + message + "/ban-author", REASON).andExpect(status().isNoContent());
+		assertThat(brandSees("log")).contains("BAN").doesNotContain("watch out");
+		assertThat(platformSees("log")).contains("watch out");
+	}
+
+	@Test
+	void winningAnAppealLeavesAnUrgentReportNobodyLookedAtOpen() throws Exception {
+		UUID message = say(author, "hello");
+		reports.report(chat.newcomer().userId(), brand, message, ReportReason.CHILD_SAFETY);
+		report(message, ReportReason.SPAM, 1);
+		brandDoes("messages/" + message + "/remove", REASON).andExpect(status().isNoContent());
+		platformDoes("appeals/" + appeal(author, "REMOVE") + "/reverse", "{}").andExpect(status().isNoContent());
+		assertThat(state(message)).isEqualTo("VISIBLE");
+		assertThat(platformSees("reports")).contains(message.toString(), "CHILD_SAFETY");
+	}
+
+	@Test
+	void anAppealIsAnsweredOnce() throws Exception {
+		UUID message = say(author, "hello");
+		brandDoes("messages/" + message + "/remove", REASON).andExpect(status().isNoContent());
+		UUID appeal = appeal(author, "REMOVE");
+		CountDownLatch start = new CountDownLatch(1);
+		List<Integer> answers = new java.util.ArrayList<>();
+		try (var pool = Executors.newFixedThreadPool(2)) {
+			List<Future<Integer>> all = new java.util.ArrayList<>();
+			for (String answer : new String[] { "uphold", "reverse" }) {
+				all.add(pool.submit(() -> {
+					start.await();
+					return platformDoes("appeals/" + appeal + "/" + answer, "{}").andReturn().getResponse().getStatus();
+				}));
+			}
+			start.countDown();
+			for (Future<Integer> one : all) {
+				answers.add(one.get());
+			}
+		}
+		assertThat(answers).containsExactlyInAnyOrder(204, 409);
+		assertThat(jdbc.queryForObject("SELECT state FROM chat_appeal WHERE appeal_id = ?", String.class, appeal))
+				.isEqualTo(state(message).equals("VISIBLE") ? "REVERSED" : "UPHELD");
+	}
+
+	@Test
+	void everyRestrictionCanBeReachedHoweverManyThereAre() throws Exception {
+		jdbc.update("""
+				WITH a AS (INSERT INTO chat_moderation_action (action, brand_id, collector_id, actor_user_id, by_platform,
+					reason, created_at) SELECT 'BAN', ?, ?, ?, false, 'SPAM', now() FROM generate_series(1, 101)
+					RETURNING action_id, brand_id, collector_id)
+				INSERT INTO chat_restriction (action_id, collector_id, brand_id, kind, by_platform)
+				SELECT action_id, collector_id, brand_id, 'BAN', false FROM a
+				""", brand, author.collectorId(), staff);
+		long last = jdbc.queryForObject("SELECT min(action_no) FROM chat_moderation_action WHERE brand_id = ?",
+				Long.class, brand) + 1;
+		mockMvc.perform(get(ROOMS + "/" + brand + "/moderation/restrictions").with(brandAdmin()))
+				.andExpect(jsonPath("$.items.length()").value(100)).andExpect(jsonPath("$.more").value(true))
+				.andExpect(jsonPath("$.items[99].no").value(last));
+		mockMvc.perform(get(ROOMS + "/" + brand + "/moderation/restrictions?before=" + last).with(brandAdmin()))
+				.andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.more").value(false));
+	}
+
+	@Test
 	void onlyOnesOwnDecisionsCanBeAppealedAndOnlyWhileInForce() throws Exception {
 		UUID message = say(author, "hello");
 		brandDoes("messages/" + message + "/mute-author", MUTE).andExpect(status().isNoContent());

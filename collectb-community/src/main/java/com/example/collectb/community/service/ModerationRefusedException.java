@@ -12,6 +12,8 @@ public class ModerationRefusedException extends RuntimeException {
 		HIDDEN,
 		/** The platform has undone this once; the brand cannot do it again. */
 		OVERRULED,
+		/** The platform has still to answer an appeal about the same message. */
+		APPEAL_OPEN,
 		ALREADY_RESTRICTED,
 		/** The account of whoever wrote it is gone. */
 		NO_AUTHOR,

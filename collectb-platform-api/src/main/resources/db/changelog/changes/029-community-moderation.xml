@@ -21,45 +21,6 @@
 
 	<changeSet id="029-02-chat-moderation" author="claude">
 		<sql>
-			ALTER TABLE chat_message DROP CONSTRAINT ck_chat_message_state;
-			ALTER TABLE chat_message ADD CONSTRAINT ck_chat_message_state
-				CHECK (state IN ('VISIBLE', 'HELD', 'REMOVED', 'DELETED'));
-
-			ALTER TABLE chat_room ADD COLUMN slow_mode BOOLEAN NOT NULL DEFAULT false;
-
-			-- a restriction locks this row, so it makes one for somebody who never accepted the rules: version 0
-			ALTER TABLE chat_participant ALTER COLUMN rules_accepted_at DROP NOT NULL;
-			ALTER TABLE chat_participant ADD CONSTRAINT ck_chat_participant_rules
-				CHECK ((rules_version = 0) = (rules_accepted_at IS NULL));
-
-			CREATE TABLE chat_moderation_action (
-				action_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-				action_no BIGINT GENERATED ALWAYS AS IDENTITY CONSTRAINT uq_chat_action_no UNIQUE,
-				action VARCHAR(20) NOT NULL CONSTRAINT ck_chat_action CHECK (action IN ('REMOVE', 'RELEASE', 'RESTORE',
-					'CLOSE_REPORTS', 'MUTE', 'BAN', 'LIFT', 'SLOW_MODE_ON', 'SLOW_MODE_OFF')),
-				-- empty means every room
-				brand_id UUID CONSTRAINT fk_chat_action_brand REFERENCES brand (brand_id) ON DELETE RESTRICT,
-				message_id UUID CONSTRAINT fk_chat_action_message REFERENCES chat_message (message_id) ON DELETE RESTRICT,
-				-- whom it is about
-				collector_id UUID CONSTRAINT fk_chat_action_collector REFERENCES collector (collector_id) ON DELETE SET NULL,
-				actor_user_id UUID NOT NULL,
-				by_platform BOOLEAN NOT NULL,
-				-- told to the person it is about; the note is for moderators only
-				reason VARCHAR(20) CONSTRAINT ck_chat_action_reason
-					CHECK (reason IN ('SPAM', 'INSULT', 'HATE', 'THREAT', 'CHILD_SAFETY', 'OTHER')),
-				note VARCHAR(500),
-				created_at TIMESTAMPTZ NOT NULL,
-				CONSTRAINT ck_chat_action_has_reason CHECK (action NOT IN ('REMOVE', 'MUTE', 'BAN') OR reason IS NOT NULL)
-			);
-			CREATE INDEX ix_chat_action_brand ON chat_moderation_action (brand_id, action_no);
-			CREATE INDEX ix_chat_action_message ON chat_moderation_action (message_id, action_no);
-			CREATE INDEX ix_chat_action_collector ON chat_moderation_action (collector_id, action_no);
-
-			-- the decision that dealt with the report; reports without one are open, and only those can hide a message
-			ALTER TABLE chat_report ADD COLUMN action_id UUID
-				CONSTRAINT fk_chat_report_action REFERENCES chat_moderation_action (action_id) ON DELETE RESTRICT;
-			CREATE INDEX ix_chat_report_open ON chat_report (message_id) WHERE action_id IS NULL;
-
 			CREATE TABLE chat_restriction (
 				restriction_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 				action_id UUID NOT NULL CONSTRAINT uq_chat_restriction_action UNIQUE
@@ -92,22 +53,6 @@
 					AND (state = 'OPEN') = (decided_by_user_id IS NULL))
 			);
 			CREATE INDEX ix_chat_appeal_open ON chat_appeal (created_at) WHERE state = 'OPEN';
-		</sql>
-	</changeSet>
-
-	<!-- The log is written once. Deleting stays possible, because old entries have to go one day (CM-10), and so does
-	     forgetting the person when their account is erased. -->
-	<changeSet id="029-03-chat-moderation-log-immutable" author="claude">
-		<sql splitStatements="false">
-			CREATE FUNCTION refuse_chat_action_change() RETURNS trigger LANGUAGE plpgsql AS $$
-			BEGIN
-				RAISE EXCEPTION 'the chat moderation log is written once' USING ERRCODE = 'integrity_constraint_violation';
-			END $$;
-		</sql>
-		<sql>
-			CREATE TRIGGER trg_chat_action_immutable BEFORE UPDATE OF action_id, action, brand_id, message_id,
-				actor_user_id, by_platform, reason, note, created_at ON chat_moderation_action
-				FOR EACH ROW EXECUTE FUNCTION refuse_chat_action_change();
 		</sql>
 	</changeSet>
 

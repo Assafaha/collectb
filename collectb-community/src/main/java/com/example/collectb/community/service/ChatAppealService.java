@@ -52,7 +52,7 @@ public class ChatAppealService {
 	private static final String IN_FORCE = "CASE WHEN a.action = 'REMOVE' THEN m.state = 'REMOVED' "
 			+ "AND NOT EXISTS (SELECT 1 FROM chat_moderation_action later WHERE later.message_id = a.message_id "
 			+ "AND later.action = 'REMOVE' AND later.action_no > a.action_no) "
-			+ "ELSE r.lifted_at IS NULL AND (r.until IS NULL OR r.until > now()) END";
+			+ "ELSE r.restriction_id IS NOT NULL AND r.lifted_at IS NULL AND (r.until IS NULL OR r.until > now()) END";
 
 	private static final String DECISIONS = "SELECT a.*, m.body, r.restriction_id, r.until, " + IN_FORCE + " AS in_force, "
 			+ "p.appeal_id, p.body AS appeal_body, p.state AS appeal_state, p.created_at AS appealed_at "
@@ -113,18 +113,22 @@ public class ChatAppealService {
 	@Transactional
 	public void decide(Moderator moderator, UUID appealId, boolean reverse, String note) {
 		ChatModerationService.requirePlatform(moderator);
-		record Found(UUID messageId, UUID restrictionId, Decision decision) {
+		Found asked = find(appealId);
+		boolean removal = asked.decision().action() == ModerationAction.REMOVE;
+		if (removal) {
+			moderation.lockRoom(asked.decision().brandId());
 		}
-		Found found = jdbc.query(DECISIONS + "AND p.appeal_id = ?",
-				(row, index) -> new Found(row.getObject("message_id", UUID.class),
-						row.getObject("restriction_id", UUID.class), decision(row)),
-				appealId).stream().findFirst().orElseThrow(ModerationNotFoundException::new);
+		else if (asked.collectorId() != null) {
+			moderation.lockParticipant(asked.collectorId());
+		}
+		// again, under the lock: somebody else may have answered or undone it meanwhile
+		Found found = find(appealId);
 		if (found.decision().appeal() != AppealState.OPEN) {
 			throw new ModerationRefusedException(Reason.ALREADY_DECIDED);
 		}
 		if (reverse && found.decision().inForce()) {
-			// closes the appeal too
-			if (found.decision().action() == ModerationAction.REMOVE) {
+			// these answer the appeal too
+			if (removal) {
 				moderation.restore(moderator, found.messageId(), note);
 			}
 			else {
@@ -132,11 +136,22 @@ public class ChatAppealService {
 			}
 			return;
 		}
-		if (jdbc.update("UPDATE chat_appeal SET state = ?, decided_by_user_id = ?, decided_at = ?, note = ? "
-				+ "WHERE appeal_id = ? AND state = 'OPEN'", (reverse ? AppealState.REVERSED : AppealState.UPHELD).name(),
-				moderator.userId(), Timestamp.from(Instant.now()), ChatModerationService.note(note), appealId) == 0) {
-			throw new ModerationRefusedException(Reason.ALREADY_DECIDED);
-		}
+		jdbc.update("UPDATE chat_appeal SET state = ?, decided_by_user_id = ?, decided_at = ?, note = ? "
+				+ "WHERE appeal_id = ?", (reverse ? AppealState.REVERSED : AppealState.UPHELD).name(), moderator.userId(),
+				Timestamp.from(Instant.now()), ChatModerationService.note(note), appealId);
+		moderation.record(reverse ? ModerationAction.APPEAL_REVERSED : ModerationAction.APPEAL_UPHELD, moderator,
+				found.decision().brandId(), found.messageId(), found.collectorId(), null, note);
+	}
+
+	private record Found(UUID messageId, UUID restrictionId, UUID collectorId, Decision decision) {
+	}
+
+	private Found find(UUID appealId) {
+		return jdbc.query(DECISIONS + "AND p.appeal_id = ?",
+				(row, index) -> new Found(row.getObject("message_id", UUID.class),
+						row.getObject("restriction_id", UUID.class), row.getObject("collector_id", UUID.class),
+						decision(row)),
+				appealId).stream().findFirst().orElseThrow(ModerationNotFoundException::new);
 	}
 
 	private static Decision decision(ResultSet row) throws SQLException {

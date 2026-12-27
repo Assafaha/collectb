@@ -30,8 +30,8 @@ public class ChatModerationQueueService {
 			String state, boolean urgent, Map<ReportReason, Long> reasons, Instant firstReportedAt) {
 	}
 
-	/** @param collectorId for looking up the name; must not leave the platform */
-	public record ActiveRestriction(UUID restrictionId, UUID collectorId, UUID brandId, RestrictionKind kind,
+	/** @param no what to ask older ones with; @param collectorId for looking up the name; must not leave the platform */
+	public record ActiveRestriction(long no, UUID restrictionId, UUID collectorId, UUID brandId, RestrictionKind kind,
 			boolean byPlatform, ReportReason reason, String note, Instant createdAt, Instant until) {
 	}
 
@@ -85,26 +85,26 @@ public class ChatModerationQueueService {
 
 	/** Mutes and bans in force, newest first. A brand sees its own only: those it can lift. */
 	@Transactional(readOnly = true)
-	public Items<ActiveRestriction> restrictions(UUID brandId) {
+	public Items<ActiveRestriction> restrictions(UUID brandId, Long before) {
 		if (brandId != null) {
 			rooms.requireRoom(brandId);
 		}
-		return items(jdbc.query("SELECT r.*, a.reason, a.note, a.created_at FROM chat_restriction r "
-				+ "JOIN chat_moderation_action a USING (action_id) WHERE " + ChatRoomService.ACTIVE
+		return items(jdbc.query("SELECT r.*, a.action_no, a.reason, a.note, a.created_at FROM chat_restriction r "
+				+ "JOIN chat_moderation_action a USING (action_id) WHERE a.action_no < ? AND " + ChatRoomService.ACTIVE
 				+ (brandId == null ? "" : " AND r.brand_id = ? AND NOT r.by_platform")
 				+ " ORDER BY a.action_no DESC LIMIT " + (PAGE + 1),
-				(row, index) -> new ActiveRestriction(row.getObject("restriction_id", UUID.class),
+				(row, index) -> new ActiveRestriction(row.getLong("action_no"), row.getObject("restriction_id", UUID.class),
 						row.getObject("collector_id", UUID.class), row.getObject("brand_id", UUID.class),
 						RestrictionKind.valueOf(row.getString("kind")), row.getBoolean("by_platform"),
 						ReportReason.valueOf(row.getString("reason")), row.getString("note"),
 						instant(row.getTimestamp("created_at")), instant(row.getTimestamp("until"))),
-				brandId == null ? new Object[0] : new Object[] { brandId }));
+				brandId == null ? new Object[] { before(before) } : new Object[] { before(before), brandId }));
 	}
 
 	/** Everything the platform and the brands did, newest first. */
 	@Transactional(readOnly = true)
 	public Items<Entry> log(Long before) {
-		return entries("", before);
+		return entries("", "", before);
 	}
 
 	/**
@@ -114,18 +114,24 @@ public class ChatModerationQueueService {
 	@Transactional(readOnly = true)
 	public Items<Entry> log(UUID brandId, Long before) {
 		rooms.requireRoom(brandId);
-		Items<Entry> found = entries("AND a.brand_id = ? "
-				+ "AND NOT (a.by_platform AND a.action IN ('RELEASE', 'CLOSE_REPORTS')) ", before, brandId);
+		// also in the brand's own entries about it: muting the author would otherwise show what was taken away
+		String secret = "OR (m.state = 'REMOVED' AND EXISTS (SELECT 1 FROM chat_moderation_action x "
+				+ "WHERE x.message_id = m.message_id AND x.by_platform AND x.action = 'REMOVE')) "
+				+ "OR (m.state = 'HELD' AND EXISTS (SELECT 1 FROM chat_report u WHERE u.message_id = m.message_id "
+				+ "AND u.action_id IS NULL AND u.reason IN " + ChatModerationService.URGENT + ")) ";
+		Items<Entry> found = entries(secret, "AND a.brand_id = ? AND NOT (a.by_platform "
+				+ "AND a.action IN ('RELEASE', 'CLOSE_REPORTS', 'APPEAL_UPHELD')) ", before, brandId);
 		return new Items<>(found.items().stream().map(entry -> entry.byPlatform()
 				? new Entry(entry.no(), entry.action(), entry.brandId(), entry.messageId(), null, entry.collectorId(),
 						null, true, null, null, entry.createdAt())
 				: entry).toList(), found.more());
 	}
 
-	private Items<Entry> entries(String which, Long before, Object... parameters) {
-		List<Object> all = new ArrayList<>(List.of(before == null ? Long.MAX_VALUE : before));
+	private Items<Entry> entries(String withoutText, String which, Long before, Object... parameters) {
+		List<Object> all = new ArrayList<>(List.of(before(before)));
 		all.addAll(Arrays.asList(parameters));
-		return items(jdbc.query("SELECT a.*, m.body FROM chat_moderation_action a "
+		return items(jdbc.query("SELECT a.*, CASE WHEN false " + withoutText
+				+ "THEN NULL ELSE m.body END AS body FROM chat_moderation_action a "
 				+ "LEFT JOIN chat_message m USING (message_id) WHERE a.action_no < ? " + which
 				+ "ORDER BY a.action_no DESC LIMIT " + (PAGE + 1),
 				(row, index) -> new Entry(row.getLong("action_no"), ModerationAction.valueOf(row.getString("action")),
@@ -135,6 +141,10 @@ public class ChatModerationQueueService {
 						row.getString("reason") == null ? null : ReportReason.valueOf(row.getString("reason")),
 						row.getString("note"), instant(row.getTimestamp("created_at"))),
 				all.toArray()));
+	}
+
+	private static long before(Long before) {
+		return before == null ? Long.MAX_VALUE : before;
 	}
 
 	static <T> Items<T> items(List<T> found) {

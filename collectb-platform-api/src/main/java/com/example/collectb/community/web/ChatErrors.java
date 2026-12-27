@@ -41,7 +41,8 @@ class ChatErrors {
 		HttpStatus status = switch (ex.getReason()) {
 			case REASON_MISSING, BAD_TEXT, BAD_DURATION -> HttpStatus.BAD_REQUEST;
 			case STEP_UP_REQUIRED -> HttpStatus.FORBIDDEN;
-			case ALREADY_DECIDED, HIDDEN, OVERRULED, ALREADY_RESTRICTED, NO_AUTHOR, ALREADY_APPEALED, NOT_IN_FORCE ->
+			case ALREADY_DECIDED, HIDDEN, OVERRULED, APPEAL_OPEN, ALREADY_RESTRICTED, NO_AUTHOR, ALREADY_APPEALED,
+					NOT_IN_FORCE ->
 				HttpStatus.CONFLICT;
 		};
 		return ResponseEntity.status(status).body(Map.of("reason", ex.getReason().name()));

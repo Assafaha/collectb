@@ -87,13 +87,13 @@ A brand could use its powers to silence critics. So every removal, mute and ban 
 | Close reports and leave the message as it is | Ordinary ones | All |
 | Slow mode | Own room | Every room |
 
-- **The platform has the last word.** Once it has restored a message or lifted a restriction, the brand cannot remove that message again, or restrict its author again because of it.
-- **The brand does not learn about threat, child-safety and nickname reports.** A message hidden for one is not in its list, and trying to decide on it gives the same answer as for a message that is removed already. Its log shows what the platform did in its room, without the reason, note or text.
+- **The platform has the last word.** Once it has restored a message or lifted a restriction, the brand cannot remove that message again, or restrict its author because of it. While a mute or ban is being appealed, the brand can lift it but not impose a new one over the same message.
+- **The brand does not learn about threat, child-safety and nickname reports.** A message hidden for one is not in its list, and trying to decide on it gives the same answer as for a message that is removed already. Its log shows what the platform did in its room, without the reason, note or text. **Known limit:** a moderator who saw a message and then finds it gone from the room and the list, with no removal in the log, can guess that the platform has it.
 - **A mute lasts 1 hour to 30 days. A ban lasts up to a year, or until it is lifted.** Both start from a message, so nobody has to be looked up.
 - **A reason is told to the person, a note is for moderators only.**
 - **The log is written once:** the database refuses changes to an entry.
 
-The person concerned finds the decision and its reason under **Community decisions** on the Account page, and can ask the platform to look again, once per decision and while it is in force. This works while they are banned. Undoing a decision directly also answers an open request.
+The person concerned finds the decision and its reason under **Community decisions** on the Account page, and can ask the platform to look again, once per decision and while it is in force. This works while they are banned. When the platform undoes a decision directly, that also answers an open request. A restored message keeps its open threat and child-safety reports, so that they are still looked at.
 
 ## What must not leak
 

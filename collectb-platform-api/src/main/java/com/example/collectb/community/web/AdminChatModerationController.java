@@ -52,7 +52,7 @@ public class AdminChatModerationController {
 	}
 
 	/** @param brandId null for all rooms, here and below */
-	public record RestrictionResponse(UUID restrictionId, UUID brandId, String nickname, RestrictionKind kind,
+	public record RestrictionResponse(long no, UUID restrictionId, UUID brandId, String nickname, RestrictionKind kind,
 			boolean byPlatform, ReportReason reason, String note, Instant createdAt, Instant until) {
 	}
 
@@ -101,11 +101,11 @@ public class AdminChatModerationController {
 	}
 
 	@GetMapping("/restrictions")
-	public Items<RestrictionResponse> restrictions() {
-		Items<ActiveRestriction> found = queue.restrictions(null);
+	public Items<RestrictionResponse> restrictions(@RequestParam(required = false) Long before) {
+		Items<ActiveRestriction> found = queue.restrictions(null, before);
 		Map<UUID, String> names = nicknames.of(found.items().stream().map(ActiveRestriction::collectorId).toList());
 		return new Items<>(found.items().stream()
-				.map(item -> new RestrictionResponse(item.restrictionId(), item.brandId(),
+				.map(item -> new RestrictionResponse(item.no(), item.restrictionId(), item.brandId(),
 						names.get(item.collectorId()), item.kind(), item.byPlatform(), item.reason(), item.note(),
 						item.createdAt(), item.until()))
 				.toList(), found.more());
