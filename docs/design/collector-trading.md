@@ -1,6 +1,6 @@
 # Sending a card and buying one with a bid
 
-Drafted 2026-12-27. **Proposed, nothing is built.** The owner asked for both features in chat; the choices marked "proposed" below wait for their answer (see [Decisions for the owner](#decisions-for-the-owner)).
+Drafted 2026-12-27. **Sending a card is decided and comes first; bids are a proposal and are not built.** The owner accepted choices 1, 5 and 7 (for gifts) the same day; the others wait for their answer (see [Decisions for the owner](#decisions-for-the-owner)).
 
 **Screen mock-ups:** [collector-trading.html](collector-trading.html) (open in a browser).
 
@@ -76,9 +76,9 @@ One table for both features. A partial unique index allows one `ACTIVE` reservat
 
 `OwnershipStatus.TRANSFER_PENDING` is not used for this. The ledger's rows may only be closed, and its move does not check that status.
 
-### Ownership first, chain follows (proposed)
+### Ownership first, chain follows (owner decision, 2026-12-27)
 
-The existing rule for a single card is to wait for the chain before changing the owner; only sealed packs move ownership first. We propose the pack rule here as well: all wallets are the platform's, so the ledger is the authority. The card shows "Confirming" until the chain agrees. A failed chain transfer is retried and never moves ownership back.
+The earlier rule for a single card was to wait for the chain before changing the owner; only sealed packs moved ownership first. The pack rule now applies here as well: all wallets are the platform's, so the ledger is the authority. The card shows "Confirming" until the chain agrees. A failed chain transfer is retried and never moves ownership back.
 
 The blockchain module can already move one card. The job around it handles packs only, so single cards get their own, on the same pattern.
 
@@ -145,19 +145,21 @@ Bids stay switched off in production until the lawyer and the provider have answ
 
 ## Decisions for the owner
 
+Accepted by the owner on 2026-12-27: **1**, **5**, and **7** for gift recipients. The rest are open.
+
 | # | Question | Proposed |
 |---|---|---|
-| 1 | Does ownership of a single card move first, with the chain following? | Yes, as for sealed packs |
+| 1 | Does ownership of a single card move first, with the chain following? | **Accepted.** Yes, as for sealed packs |
 | 2 | Is resale by bids now in scope? | Yes, on the mock provider only |
 | 3 | What does the platform earn on a sale between collectors, and does the brand get a share? | A percentage from the seller; the rate, and any brand share, are the owner's to set |
 | 4 | How long after buying a pack can its cards be sold, and when does the seller's money become available? | 14 days for each |
-| 5 | Can cards from a new pack be **sent** at once? | Yes; sealed packs already can |
+| 5 | Can cards from a new pack be **sent** at once? | **Accepted.** Yes; sealed packs already can |
 | 6 | If a pack payment is disputed, what happens to a card someone else now owns? | They keep it and the platform bears the loss |
-| 7 | Must sellers and gift recipients pass age and place checks? | Sellers yes; recipients only need an active account |
+| 7 | Must sellers and gift recipients pass age and place checks? | Recipients only need an active account (**accepted**). Sellers yes (open, with bids) |
 | 8 | Who is the seller on the receipt, and who handles tax? | Ask the lawyer |
 | 9 | Limits | 10 open bids and 10 open gifts per collector, US dollars only |
 
-**Sending cards needs only 1, 5 and 7.**
+**Sending cards needs only 1, 5 and 7.** Its limit of 10 open gifts is a setting we chose, easy to change.
 
 ## Work breakdown
 

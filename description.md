@@ -1338,3 +1338,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Sending is recommended first: it proves reserving and moving one card without money. Bids stay on the mock provider until the lawyer and the payment provider answer, because resale can also affect pack sales.
 - Architect review changed the draft: ownership-first for single cards is a new decision, a card must wait for the unconfirmed transfer of its pack, and the trade order belongs in commerce.
 - Nine product choices are proposed and wait for the owner. Mock-ups checked in a browser at phone and desktop width; documents only, so no test suite was run.
+
+## 2026-12-27 - Owner decisions on sending a card (TR-01)
+- The owner accepted three TR-00 choices: ownership of a single card moves in the ledger first and the chain follows (this replaces the confirm-first rule), cards from a new pack may be sent at once, and a gift recipient needs only an active account.
+- The other choices concern bids and stay open. Documents only.
