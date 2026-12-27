@@ -24,7 +24,7 @@
 - Keep rich metadata, passport snapshots, registry records, custody mapping, and history off-chain. Use the blockchain for independently verifiable issuance, authenticity, ownership, and provenance proof.
 - Model a Digital Passport as a current profile backed by immutable, versioned snapshots.
 - Make issuance idempotent and asynchronous across custody/blockchain boundaries, with pending/failure states, reconciliation, and audit history.
-- Defer marketplace, auctions, complex trading, AI recommendations, multi-chain support, and advanced fraud detection until core issuance, custody, ownership, verification, and registry flows work. The owner has since asked for two narrow exceptions (2026-12-27): sending a card for free, which is decided and in scope, and bidding for one, which is a proposal: [collector-trading.md](collector-trading.md).
+- Defer marketplace, auctions, complex trading, AI recommendations, multi-chain support, and advanced fraud detection until core issuance, custody, ownership, verification, and registry flows work. The owner has since asked for two narrow exceptions (2026-12-27): sending a card for free, which is decided and in scope, and bidding for one, which is in scope with test payments only: [collector-trading.md](collector-trading.md).
 - Only a Brand with an ACTIVE license may create or publish collections, issue ADCs, register passports, or mint; Brand creation follows an approved application, never open self-service (see "Brand onboarding and approval").
 - Design so ownership, verification, and exports survive the operator: collector assets are segregated from company assets and verification must work without the commercial platform (see "Platform continuity requirements").
 
@@ -437,8 +437,9 @@ Open: whether consumer-law withdrawal rights (PK-06) require refunds that the se
 
 | Area | What to ask |
 |---|---|
-| Chance and prize law | Paid packs with random contents of tradable items can be treated as gambling, a lottery or an illegal sweepstakes in some US states when there is payment, chance and a prize of value. Which states need blocking or design changes (guaranteed minimum content, no cash-out, odds disclosure)? Does the deferred resale feature change the answer? |
+| Chance and prize law | Paid packs with random contents of tradable items can be treated as gambling, a lottery or an illegal sweepstakes in some US states when there is payment, chance and a prize of value. Which states need blocking or design changes (guaranteed minimum content, no cash-out, odds disclosure)? Does resale by bids between collectors (requested 2026-12-27) change the answer? |
 | Sales tax | Digital goods are taxed differently by state; as seller of record the platform collects and remits. Which states, and does the payment provider or a tax service handle it? |
+| Sales between collectors (added 2026-12-27) | When a collector buys a single card from another collector: who is the seller on the receipt, the platform or the collector who sells? Who collects and pays sales tax, and must the platform report what sellers earn? The platform earns nothing on these sales but holds the seller's money until they withdraw it. |
 | Money handling | If the platform holds money on behalf of brands, state money-transmitter rules may apply; a provider with built-in split payouts may avoid this (PK-60). Brand onboarding checks (KYC/KYB) and sanctions screening. |
 | Digital assets | Whether tradable ADCs on a public chain raise securities or other regulatory questions, and what custodial wallets imply. |
 | Consumers | State consumer-protection and refund-disclosure rules, advertising of odds, terms of service, privacy, and children's data rules for under-13 or under-18 users. |

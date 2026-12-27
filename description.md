@@ -1374,3 +1374,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-27 - No waiting times for sales between collectors (TR-00)
 - The owner decided that a card can be sold at any time after its pack was bought, and that the seller can withdraw the money whenever they want (choice 4; this replaces the proposed 14 days for each). Documents and mock-ups only.
 - Recorded risk: cards bought with a stolen payment card can be sold and the money withdrawn before the chargeback. To be revisited before real payments.
+
+## 2026-12-27 - Bids decided, with test payments only (TR-00)
+- The owner accepted the remaining bid choices: test payments only, the card charge taken from the seller at cost and shown first, no brand share, the new owner keeps a card whose pack payment is disputed, sellers pass the age and place checks, 10 open bids, US dollars.
+- Who is the seller on the receipt and who handles tax went to the lawyer's list (PK-06), at the owner's request. Documents only.

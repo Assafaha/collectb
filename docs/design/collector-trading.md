@@ -1,6 +1,6 @@
 # Sending a card and buying one with a bid
 
-Drafted 2026-12-27. **Sending a card is decided and built (TR-01 to TR-07); bids are a proposal and are not built.** The owner accepted choices 1, 5 and 7 (for gifts) the same day; the others wait for their answer (see [Decisions for the owner](#decisions-for-the-owner)).
+Drafted 2026-12-27. **Sending a card is decided and built (TR-01 to TR-07); bids are decided and being built with test payments only (TR-09 to TR-13).** The owner answered every choice the same day except 8, which is for the lawyer (see [Decisions for the owner](#decisions-for-the-owner)).
 
 **Screen mock-ups:** [collector-trading.html](collector-trading.html) (open in a browser).
 
@@ -31,7 +31,7 @@ Both need the same thing underneath: reserving and moving a single card. Today o
 
 1. **Bid.** On a card's page in Collections the buyer enters a price and how long the bid stays open (7 days by default). Nothing is charged. The buyer must already meet the age and place rules for buying (PK-63).
 2. **Message.** Every collector with a copy they can sell sees the bid under Offers, with a count on Profile. E-mail and push follow when notifications exist (E-08, E-09).
-3. **Answer.** An owner picks one exact card and either accepts the price or asks another. They see what they would receive. The platform takes nothing from the sale. They can take the answer back until the buyer goes to pay.
+3. **Answer.** An owner picks one exact card and either accepts the price or asks another. They see what they would receive: the price less the payment provider's charge, at cost. The platform and the brand take nothing. They can take the answer back until the buyer goes to pay.
 4. **Choose.** The buyer sees each answer's serial number and price and picks one. Now both sides have agreed on the card and the price.
 5. **Pay.** The card is reserved for 10 minutes. The platform checks both collectors and the card again, then takes the payment.
 6. **Transfer.** Once the payment is confirmed, ownership moves, the bid closes and the seller's proceeds are recorded. The blockchain transfer follows. If the card can no longer move, the buyer is refunded.
@@ -145,19 +145,19 @@ Bids stay switched off in production until the lawyer and the provider have answ
 
 ## Decisions for the owner
 
-Accepted by the owner on 2026-12-27: **1**, **5**, and **7** for gift recipients. Decided the same day: **3**, no platform earnings (two parts of it stay open), and **4**, no waiting times. The rest are open.
+All answered by the owner on 2026-12-27, except 8.
 
-| # | Question | Proposed |
+| # | Question | Answer |
 |---|---|---|
 | 1 | Does ownership of a single card move first, with the chain following? | **Accepted.** Yes, as for sealed packs |
-| 2 | Is resale by bids now in scope? | Yes, on the mock provider only |
-| 3 | What does the platform earn on a sale between collectors, and does the brand get a share? | **Decided: the platform earns nothing.** Open: whether the brand gets a share (proposed: no), and who pays the payment provider's charge for each sale (proposed: taken from the seller at cost and shown before they accept; otherwise the platform loses money on every sale) |
+| 2 | Is resale by bids now in scope? | **Accepted.** Yes, on the mock provider only |
+| 3 | What does the platform earn on a sale between collectors, and does the brand get a share? | **Decided: the platform earns nothing,** and the brand gets no share. The payment provider's charge is taken from the seller at cost and shown before they accept |
 | 4 | How long after buying a pack can its cards be sold, and when does the seller's money become available? | **Decided:** no waiting time and no time limit for selling; the seller withdraws whenever they want |
 | 5 | Can cards from a new pack be **sent** at once? | **Accepted.** Yes; sealed packs already can |
-| 6 | If a pack payment is disputed, what happens to a card someone else now owns? | They keep it and the platform bears the loss. With no earnings from sales (3) nothing offsets it, and with no waiting times (4) it is more likely |
-| 7 | Must sellers and gift recipients pass age and place checks? | Recipients only need an active account (**accepted**). Sellers yes (open, with bids) |
-| 8 | Who is the seller on the receipt, and who handles tax? | Ask the lawyer |
-| 9 | Limits | 10 open bids per collector, 10 open gifts and 30 gift offers a day per sender, US dollars only |
+| 6 | If a pack payment is disputed, what happens to a card someone else now owns? | **Accepted.** They keep it and the platform bears the loss. With no earnings from sales (3) nothing offsets it, and with no waiting times (4) it is more likely |
+| 7 | Must sellers and gift recipients pass age and place checks? | Recipients only need an active account (**accepted**). Sellers yes (**accepted**) |
+| 8 | Who is the seller on the receipt, and who handles tax? | Open. A question for the lawyer, on the legal card PK-06. Not needed for test payments |
+| 9 | Limits | **Accepted.** 10 open bids per collector, 10 open gifts and 30 gift offers a day per sender, US dollars only |
 
 **Sending cards needs only 1, 5 and 7.** Its limits (10 open gifts, 30 offers a day) are values we chose, easy to change.
 
