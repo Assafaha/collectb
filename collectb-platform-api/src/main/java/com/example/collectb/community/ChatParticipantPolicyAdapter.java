@@ -1,5 +1,7 @@
 package com.example.collectb.community;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
 import java.time.ZoneOffset;
@@ -18,6 +20,8 @@ import com.example.collectb.community.service.ChatParticipantPolicy;
 /** Tells the community who a collector is without handing over the birth date itself. */
 @Component
 public class ChatParticipantPolicyAdapter implements ChatParticipantPolicy {
+
+	private static final Duration ESTABLISHED_AFTER = Duration.ofHours(24);
 
 	private final CollectorService collectors;
 	private final int minimumAge;
@@ -39,7 +43,8 @@ public class ChatParticipantPolicyAdapter implements ChatParticipantPolicy {
 		}
 		return Optional.of(new Participant(collector.getCollectorId(),
 				collector.getAccountStatus() == CollectorAccountStatus.ACTIVE, age(collector.getBirthDate()),
-				collector.getNickname() != null));
+				collector.getNickname() != null,
+				collector.getCreatedAt().isBefore(Instant.now().minus(ESTABLISHED_AFTER))));
 	}
 
 	private Age age(LocalDate birthDate) {

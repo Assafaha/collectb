@@ -18,6 +18,7 @@ import {
 } from "@/lib/chat";
 import { leaveIfSignedOut } from "@/lib/useSession";
 import { ChatRules } from "./ChatRules";
+import { ReportForm, type Outcome } from "./ReportForm";
 import styles from "./ChatRoom.module.css";
 
 export const POLL_MS = 4_000;
@@ -54,6 +55,11 @@ export function ChatRoom({
   const [problem, setProblem] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const [unseen, setUnseen] = useState(false);
+  const [reporting, setReporting] = useState<ChatMessage | null>(null);
+  const [notice, setNotice] = useState<Outcome | null>(null);
+  /** Messages reported during this visit. */
+  const [reported, setReported] = useState<ReadonlySet<string>>(new Set());
+  const [blockedSomebody, setBlockedSomebody] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   /** Distance from the end to keep when older messages are put in above. */
@@ -61,6 +67,8 @@ export function ChatRoom({
   const cursor = useRef(history.cursor);
   /** Kept, because an older page asked for before a deletion can arrive after it. */
   const deleted = useRef(new Set<string>());
+  /** Goes up when somebody is blocked: answers asked for before that may still hold their messages. */
+  const round = useRef(0);
   const token = useRef(accessToken);
 
   useEffect(() => {
@@ -112,13 +120,18 @@ export function ChatRoom({
       try {
         let page;
         do {
+          const asked = round.current;
           page = await getChanges(token.current, brandId, cursor.current);
           if (stopped) return;
+          if (asked !== round.current) continue;
           cursor.current = page.cursor;
           const { items } = page;
           if (items.length > 0) {
             lastNews = Date.now();
-            for (const message of items) if (message.deleted) deleted.current.add(message.messageId);
+            for (const message of items) {
+              if (message.deleted) deleted.current.add(message.messageId);
+              else deleted.current.delete(message.messageId);
+            }
             setMessages((shown) => merge(shown, items));
             if (!atEnd.current && items.some((message) => !message.deleted && !message.mine)) setUnseen(true);
           }
@@ -166,7 +179,9 @@ export function ChatRoom({
     setLoadingOlder(true);
     setProblem(null);
     try {
+      const asked = round.current;
       const page = await getHistory(token.current, brandId, messages[0]?.position);
+      if (asked !== round.current) return;
       const box = list.current;
       if (box) keep.current = box.scrollHeight - box.scrollTop;
       const present = page.items.filter((message) => !deleted.current.has(message.messageId));
@@ -177,6 +192,41 @@ export function ChatRoom({
     } finally {
       setLoadingOlder(false);
     }
+  }
+
+  /** Starts the list afresh without the person who was blocked: who wrote what is known to the server only. */
+  async function reload() {
+    // a later block starts a list of its own, and this one is then too old
+    const asked = ++round.current;
+    try {
+      const page = await getHistory(token.current, brandId);
+      if (asked !== round.current) return;
+      round.current++;
+      cursor.current = page.cursor;
+      setMessages(page.items);
+      setOlder(page.more);
+    } catch {
+      if (asked === round.current) setProblem("They are blocked. Reload the page to hide their messages.");
+    }
+  }
+
+  function doneReporting(messageId: string, outcome: Outcome) {
+    // another one may have been opened while this was being sent
+    setReporting((now) => (now?.messageId === messageId ? null : now));
+    setNotice(outcome);
+    if (outcome.reported) setReported((before) => new Set(before).add(messageId));
+    if (outcome.blocked) {
+      setBlockedSomebody(true);
+      reload();
+    }
+    // the button that was pressed is gone
+    if (reporting?.messageId === messageId) list.current?.focus();
+  }
+
+  function cancelReporting(messageId: string) {
+    setReporting(null);
+    // back to where the form was opened, unless the message is gone by now
+    (document.getElementById(`report-${messageId}`) ?? list.current)?.focus();
   }
 
   async function remove(message: ChatMessage) {
@@ -202,7 +252,7 @@ export function ChatRoom({
               {loadingOlder ? "Loading…" : "Show older messages"}
             </button>
           )}
-          {messages.length === 0 && <p className="muted">No messages yet.{room.refusal === null && " Say hello."}</p>}
+          {messages.length === 0 && <p className="muted">{blockedSomebody ? "No messages to show." : `No messages yet.${room.refusal === null ? " Say hello." : ""}`}</p>}
           {messages.map((message) => (
             <article key={message.messageId} className={message.mine ? styles.mine : styles.message}>
               <header>
@@ -211,9 +261,25 @@ export function ChatRoom({
                 <time className="muted" dateTime={message.createdAt}>
                   {when(message.createdAt)}
                 </time>
+                {reported.has(message.messageId) && <span className="muted"> Reported</span>}
+                {!message.mine && (
+                  <button
+                    id={`report-${message.messageId}`}
+                    className={styles.action}
+                    type="button"
+                    onClick={() => {
+                      setNotice(null);
+                      setReporting(message);
+                    }}
+                  >
+                    Report or block{" "}
+                    <span className={styles.hidden}>message: {message.text}</span>
+                  </button>
+                )}
                 {message.mine && (
-                  <button className={styles.delete} type="button" onClick={() => remove(message)}>
-                    Delete<span className={styles.hidden}> message: {message.text}</span>
+                  <button className={styles.action} type="button" onClick={() => remove(message)}>
+                    Delete{" "}
+                    <span className={styles.hidden}>message: {message.text}</span>
                   </button>
                 )}
               </header>
@@ -229,7 +295,31 @@ export function ChatRoom({
       </div>
       {offline && <p role="status">No connection. Trying again…</p>}
       {problem && <p role="alert">{problem}</p>}
-      <div className={styles.writing}>
+      {notice && (
+        <p role="status">
+          {notice.text}
+          {notice.blocked && (
+            <>
+              {" "}
+              <Link href="/profile/account#blocked">Undo it on your Account page</Link>
+            </>
+          )}
+        </p>
+      )}
+      {reporting && (
+        <div className={styles.writing}>
+          <ReportForm
+            key={reporting.messageId}
+            message={reporting}
+            brandId={brandId}
+            token={token}
+            onDone={(outcome) => doneReporting(reporting.messageId, outcome)}
+            onCancel={() => cancelReporting(reporting.messageId)}
+          />
+        </div>
+      )}
+      {/* hidden, not removed: it may hold a message that is half written */}
+      <div className={styles.writing} hidden={reporting !== null}>
         <Writing
           room={room}
           token={token}

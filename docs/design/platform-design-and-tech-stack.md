@@ -46,7 +46,7 @@ The first MVP will not include a full marketplace, auctions, complex trading, AI
 
 **Exception (decided 2026-12-27):** a collector can send one card to another collector for free. **Requested, designed, not built:** a collector can bid for a single card that others own. The open choices for bids, and the legal and payment questions that keep bids off in production, are in [collector-trading.md](collector-trading.md). Listings, auctions and swaps stay deferred.
 
-**Community (requested by the owner, 2026-12-27), partly built, off in production:** a chat room for each brand, open to signed-in collectors; posting from age 13. Reading and posting work (CM-01 to CM-04); reports, blocking and moderation are still to come and are needed first. See [community-chat.md](community-chat.md).
+**Community (requested by the owner, 2026-12-27), partly built, off in production:** a chat room for each brand, open to signed-in collectors; posting from age 13. Reading, posting, reporting and blocking work (CM-01 to CM-05); moderation is still to come and is needed first. See [community-chat.md](community-chat.md).
 
 ### 1.3 Architecture style and core decisions
 
@@ -97,7 +97,7 @@ These principles recur throughout the source and are collected here so they can 
 | Card metadata (CAT-09) | Built (2026-12-21). The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. A card is not minted until its file exists. Served at `/api/v1/card-metadata/{token}`; the same 404 for anything not yet public. |
 | Sending a single card (TR-01 to TR-07) | Decided by the owner and built (2026-12-27): free, to a collector code, and the recipient must accept. Ownership moves first and the chain follows. Cards from a new pack may be sent at once. The recipient needs only an active account. |
 | Bidding for single cards | Requested by the owner (2026-12-27); a proposal with open decisions: [collector-trading.md](collector-trading.md). Nothing is built. |
-| Community chat (CM-00) | Decided 2026-12-27; nickname, rooms, reading and posting built (CM-01 to CM-04), reports and moderation not. One text room per active brand. Any signed-in collector reads; posting needs age 13 or over and a unique public nickname, never the display name. The brand moderates its own room and the platform every room. Off in production until moderation is built and the legal review is done. Design and all choices: [community-chat.md](community-chat.md). |
+| Community chat (CM-00) | Decided 2026-12-27; nickname, rooms, reading, posting, reporting with automatic hiding and blocking built (CM-01 to CM-05), moderation not. One text room per active brand. Any signed-in collector reads; posting needs age 13 or over and a unique public nickname, never the display name. The brand moderates its own room and the platform every room. Off in production until moderation is built and the legal review is done. Design and all choices: [community-chat.md](community-chat.md). |
 
 ## 2. Domain model
 
@@ -590,7 +590,7 @@ The platform should define clear service ownership boundaries so that each servi
 | Pack Service | Owns what is sold as a pack. | Pack definitions, slots and rarity odds, frozen template lists, the review lifecycle and whether a pack can still be offered. Owns no pack instances or serials. |
 | Commerce Service | Owns money for primary pack sales. | Checkout holds, payments, transactions, settlement, the brand payout ledger and purchase orchestration, behind a payment provider port. |
 | Trading Service | Owns trade execution and settlement flow. | Coordinates purchase, sale, trade, reservation, payment, settlement, ownership transfer, and transaction status updates. |
-| Community Service (CM-00) | Owns brand chat rooms. | Rooms, messages and acceptance of the rules; planned: reports, blocks, mutes and bans, and the moderation log. Knows nothing about what a collector owns. |
+| Community Service (CM-00) | Owns brand chat rooms. | Rooms, messages, acceptance of the rules, reports and blocks; planned: mutes and bans, and the moderation log. Knows nothing about what a collector owns. |
 | Notification Service | Owns user and brand communication. | Sends transactional notifications for issuance, assignment, sale, transfer, recovery, freeze, failed operations, and security-sensitive events across email, push, and in-app channels. |
 | Audit Service | Owns immutable operational and security audit history. | Records business-critical and security-sensitive events, including actor, action type, object reference, timestamp, source service, correlation ID, and investigation metadata for compliance and recovery use cases. |
 

@@ -41,7 +41,7 @@
   font-size: var(--text-sm);
 }
 
-.delete {
+.action {
   margin-left: var(--space-2);
   min-width: 2.75rem;
   min-height: 2.75rem;
@@ -53,6 +53,21 @@
   font-size: var(--text-sm);
   text-decoration: underline;
   cursor: pointer;
+}
+
+form label.check {
+  display: flex;
+  align-items: center;
+}
+
+.quote {
+  max-height: 6rem;
+  margin: 0;
+  padding-inline-start: var(--space-3);
+  overflow: auto;
+  border-inline-start: 3px solid var(--color-border);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .unseen {

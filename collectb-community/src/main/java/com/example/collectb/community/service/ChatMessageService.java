@@ -36,7 +36,14 @@ public class ChatMessageService {
 	static final Duration WINDOW = Duration.ofMinutes(5);
 	static final int PER_WINDOW = 20;
 
-	/** @param authorCollectorId for looking up the name; must not leave the platform */
+	/** Leaves out whoever the reader blocked. Takes the reader's id as its parameter. */
+	private static final String BLOCKED = "EXISTS (SELECT 1 FROM chat_block WHERE blocker_collector_id = ? "
+			+ "AND blocked_collector_id = author_collector_id)";
+
+	/**
+	 * @param authorCollectorId for looking up the name; must not leave the platform
+	 * @param deleted not shown any more: deleted by its author, or hidden after reports. Nobody is told which
+	 */
 	public record Message(UUID messageId, long position, UUID authorCollectorId, boolean mine, String body,
 			Instant createdAt, boolean deleted) {
 	}
@@ -48,7 +55,7 @@ public class ChatMessageService {
 	public record Posted(Message message, boolean replayed) {
 	}
 
-	private record Row(Message message, long changeNo) {
+	private record Row(Message message, long changeNo, boolean blocked) {
 	}
 
 	private final JdbcTemplate jdbc;
@@ -90,7 +97,7 @@ public class ChatMessageService {
 		int rules = acceptedRules(author.collectorId(), true);
 		Optional<Message> before = jdbc.query("SELECT * FROM chat_message WHERE brand_id = ? "
 				+ "AND author_collector_id = ? AND client_message_id = ?", rows(author.collectorId()), brandId,
-				author.collectorId(), clientMessageId).stream().map(Row::message).findFirst();
+				author.collectorId(), clientMessageId).stream().findFirst();
 		if (before.isPresent()) {
 			if (!before.get().body().equals(check.stored(text))) {
 				throw new ChatRefusedException(Reason.ID_REUSED);
@@ -115,7 +122,7 @@ public class ChatMessageService {
 				SELECT brand_id, ?, ?, ?, last_position, last_change, ? FROM room
 				RETURNING *
 				""", rows(author.collectorId()), brandId, author.collectorId(), clientMessageId, body,
-				Timestamp.from(now)).message();
+				Timestamp.from(now));
 		return new Posted(message, false);
 	}
 
@@ -129,12 +136,18 @@ public class ChatMessageService {
 		String state = jdbc.queryForList("SELECT state FROM chat_message WHERE message_id = ? AND brand_id = ? "
 				+ "AND author_collector_id = ?", String.class, messageId, brandId, author).stream().findFirst()
 				.orElseThrow(ChatMessageNotFoundException::new);
+		Timestamp now = Timestamp.from(Instant.now());
 		if (state.equals("VISIBLE")) {
 			Long change = jdbc.queryForObject(
 					"UPDATE chat_room SET last_change = last_change + 1 WHERE brand_id = ? RETURNING last_change",
 					Long.class, brandId);
 			jdbc.update("UPDATE chat_message SET state = 'DELETED', deleted_at = ?, change_no = ? WHERE message_id = ?",
-					Timestamp.from(Instant.now()), change, messageId);
+					now, change, messageId);
+		}
+		else if (state.equals("HELD")) {
+			// so that a moderator cannot bring back what its author took away. Not a change for readers: a second one
+			// would tell that it had been hidden first
+			jdbc.update("UPDATE chat_message SET state = 'DELETED', deleted_at = ? WHERE message_id = ?", now, messageId);
 		}
 	}
 
@@ -146,24 +159,29 @@ public class ChatMessageService {
 		long cursor = jdbc.queryForList("SELECT last_change FROM chat_room WHERE brand_id = ?", Long.class, brandId)
 				.stream().findFirst().orElse(0L);
 		List<Message> newestFirst = jdbc.query("SELECT * FROM chat_message WHERE brand_id = ? AND state = 'VISIBLE' "
-				+ "AND position < ? ORDER BY position DESC LIMIT ?", rows(viewer), brandId,
-				before == null ? Long.MAX_VALUE : before, PAGE + 1).stream().map(Row::message).toList();
+				+ "AND position < ? AND NOT " + BLOCKED + " ORDER BY position DESC LIMIT ?", rows(viewer), brandId,
+				before == null ? Long.MAX_VALUE : before, viewer, PAGE + 1);
 		boolean more = newestFirst.size() > PAGE;
 		List<Message> items = new ArrayList<>(more ? newestFirst.subList(0, PAGE) : newestFirst);
 		Collections.reverse(items);
 		return new Page(items, cursor, more);
 	}
 
-	/** Every message that is new or changed after {@code since}, in the order it happened. */
+	/**
+	 * Every message that is new or changed after {@code since}, in the order it happened. The cursor also passes those
+	 * left out because of a block, or the reader would get stuck behind them. That one of theirs is gone is still told:
+	 * another open tab may show it.
+	 */
 	@Transactional(readOnly = true)
 	public Page changes(UUID userId, UUID brandId, long since) {
 		UUID viewer = rooms.requireReader(userId).collectorId();
 		rooms.requireRoom(brandId);
-		List<Row> found = jdbc.query("SELECT * FROM chat_message WHERE brand_id = ? AND change_no > ? "
-				+ "ORDER BY change_no LIMIT ?", rows(viewer), brandId, since, PAGE + 1);
+		List<Row> found = jdbc.query("SELECT *, " + BLOCKED + " AS blocked FROM chat_message WHERE brand_id = ? "
+				+ "AND change_no > ? ORDER BY change_no LIMIT ?", (row, index) -> new Row(message(row, viewer),
+						row.getLong("change_no"), row.getBoolean("blocked")), viewer, brandId, since, PAGE + 1);
 		boolean more = found.size() > PAGE;
 		List<Row> page = more ? found.subList(0, PAGE) : found;
-		return new Page(page.stream().map(Row::message).toList(), page.isEmpty() ? since : page.getLast().changeNo(),
+		return new Page(page.stream().filter(row -> !row.blocked() || row.message().deleted()).map(Row::message).toList(), page.isEmpty() ? since : page.getLast().changeNo(),
 				more);
 	}
 
@@ -199,14 +217,14 @@ public class ChatMessageService {
 		}
 	}
 
-	private static RowMapper<Row> rows(UUID viewer) {
-		return (ResultSet row, int index) -> new Row(message(row, viewer), row.getLong("change_no"));
+	private static RowMapper<Message> rows(UUID viewer) {
+		return (row, index) -> message(row, viewer);
 	}
 
 	private static Message message(ResultSet row, UUID viewer) throws SQLException {
 		UUID author = row.getObject("author_collector_id", UUID.class);
 		return new Message(row.getObject("message_id", UUID.class), row.getLong("position"), author,
 				viewer.equals(author), row.getString("body"), row.getTimestamp("created_at").toInstant(),
-				"DELETED".equals(row.getString("state")));
+				!"VISIBLE".equals(row.getString("state")));
 	}
 }

@@ -1401,6 +1401,12 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - `GET /api/v1/collectors/me/adcs` now returns `brandName`, whatever the brand's license status, so an owned item keeps its brand after the brand stops being public. The item detail uses it instead of the public brand route.
 - Verified with the full backend suite, the portal tests, lint and build, and in a browser at phone and desktop widths against a mock API with three brands.
 
+## 2026-12-27 - Reporting and blocking in brand chat (CM-05)
+- A collector can report a message with a reason. Three people's reports hide it from everybody, a threat or child-safety report at once; accounts younger than 24 hours hide nothing. Added to the design: one person's urgent reports hide at most 5 messages a day, or one person could silence a room.
+- Blocking is one way, for every room, and undone on the Account page. Nobody learns who reported or blocked, or whether a message was hidden or deleted.
+- Nobody can decide on a report yet: that is CM-06 to CM-09. Until then an urgent report leaves a warning in the server log with the message id. New changelog 028, so a local database needs no reset. Verified by `ChatReportIT`, `ChatRoom.test` and `BlockedPeople.test`.
+- The security and code reviews found that the daily limit could be got around by reporting again after a day or in several rooms at once, and that blocking the author of a removed message told who wrote it. Both fixed; the report form can now block in the same step, before the report hides the message.
+
 ## 2026-12-27 - Seed brand users renamed, assaf added
 - Owner request: the development seed has a new Pokemon brand admin, `assaf@example.com`. `reviewer@example.com` is now `breviewer1@example.com` and `Satoshi@example.com` is now `breviewer2@example.com`, still the author of the sample catalog and packs.
 - The seed was edited in place (pre-release rule), so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.

@@ -59,6 +59,14 @@ final class ChatTestSupport {
 		return new Account(account.token(), account.userId(), account.collectorId(), nickname);
 	}
 
+	/** An account older than a day, so that its reports count. */
+	Account reporter() throws Exception {
+		Account account = newcomer();
+		jdbc.update("UPDATE collector SET created_at = now() - interval '2 days' WHERE collector_id = ?",
+				account.collectorId());
+		return account;
+	}
+
 	void acceptRules(Account account) {
 		jdbc.update("INSERT INTO chat_participant (collector_id, rules_version, rules_accepted_at) VALUES (?, 1, now())",
 				account.collectorId());
