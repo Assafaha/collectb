@@ -35,6 +35,7 @@ public class ChatMessageService {
 	static final Duration BETWEEN_MESSAGES = Duration.ofSeconds(3);
 	static final Duration WINDOW = Duration.ofMinutes(5);
 	static final int PER_WINDOW = 20;
+	static final Duration SLOW_MODE = Duration.ofSeconds(30);
 
 	/** Leaves out whoever the reader blocked. Takes the reader's id as its parameter. */
 	private static final String BLOCKED = "EXISTS (SELECT 1 FROM chat_block WHERE blocker_collector_id = ? "
@@ -42,7 +43,7 @@ public class ChatMessageService {
 
 	/**
 	 * @param authorCollectorId for looking up the name; must not leave the platform
-	 * @param deleted not shown any more: deleted by its author, or hidden after reports. Nobody is told which
+	 * @param deleted not shown any more: deleted by its author, hidden after reports or removed. Nobody is told which
 	 */
 	public record Message(UUID messageId, long position, UUID authorCollectorId, boolean mine, String body,
 			Instant createdAt, boolean deleted) {
@@ -71,7 +72,7 @@ public class ChatMessageService {
 	/** What keeps the caller from writing in this room, most basic first; empty when nothing does. */
 	@Transactional(readOnly = true)
 	public Optional<Reason> refusal(UUID userId, UUID brandId) {
-		Participant participant = rooms.requireReader(userId);
+		Participant participant = rooms.requireVisitor(userId, brandId);
 		return refusal(participant, rooms.requireRoom(brandId), acceptedRules(participant.collectorId(), false));
 	}
 
@@ -95,6 +96,8 @@ public class ChatMessageService {
 		Participant author = rooms.requireReader(userId);
 		BrandRoom room = rooms.requireRoom(brandId);
 		int rules = acceptedRules(author.collectorId(), true);
+		// after the lock, which every mute and ban takes too: nothing gets in once one is there
+		rooms.requireNotBanned(author, brandId);
 		Optional<Message> before = jdbc.query("SELECT * FROM chat_message WHERE brand_id = ? "
 				+ "AND author_collector_id = ? AND client_message_id = ?", rows(author.collectorId()), brandId,
 				author.collectorId(), clientMessageId).stream().findFirst();
@@ -109,7 +112,7 @@ public class ChatMessageService {
 		});
 		String body = check.accept(text);
 		Instant now = Instant.now();
-		requireWithinLimits(author.collectorId(), now);
+		requireWithinLimits(author.collectorId(), brandId, now);
 
 		jdbc.update("INSERT INTO chat_room (brand_id) VALUES (?) ON CONFLICT DO NOTHING", brandId);
 		Message message = jdbc.queryForObject("""
@@ -129,8 +132,7 @@ public class ChatMessageService {
 	/** Deletes the caller's own message, also in a room that is read-only by now. Repeating it changes nothing. */
 	@Transactional
 	public void deleteOwn(UUID userId, UUID brandId, UUID messageId) {
-		UUID author = rooms.requireReader(userId).collectorId();
-		rooms.requireRoom(brandId);
+		UUID author = rooms.requireVisitor(userId, brandId).collectorId();
 		// the room first, as everywhere: the message's state is read under its lock
 		jdbc.queryForList("SELECT 1 FROM chat_room WHERE brand_id = ? FOR UPDATE", Integer.class, brandId);
 		String state = jdbc.queryForList("SELECT state FROM chat_message WHERE message_id = ? AND brand_id = ? "
@@ -154,8 +156,7 @@ public class ChatMessageService {
 	/** The newest messages, or those before a position; oldest first. The cursor is read before the messages. */
 	@Transactional(readOnly = true)
 	public Page history(UUID userId, UUID brandId, Long before) {
-		UUID viewer = rooms.requireReader(userId).collectorId();
-		rooms.requireRoom(brandId);
+		UUID viewer = rooms.requireVisitor(userId, brandId).collectorId();
 		long cursor = jdbc.queryForList("SELECT last_change FROM chat_room WHERE brand_id = ?", Long.class, brandId)
 				.stream().findFirst().orElse(0L);
 		List<Message> newestFirst = jdbc.query("SELECT * FROM chat_message WHERE brand_id = ? AND state = 'VISIBLE' "
@@ -174,15 +175,14 @@ public class ChatMessageService {
 	 */
 	@Transactional(readOnly = true)
 	public Page changes(UUID userId, UUID brandId, long since) {
-		UUID viewer = rooms.requireReader(userId).collectorId();
-		rooms.requireRoom(brandId);
+		UUID viewer = rooms.requireVisitor(userId, brandId).collectorId();
 		List<Row> found = jdbc.query("SELECT *, " + BLOCKED + " AS blocked FROM chat_message WHERE brand_id = ? "
 				+ "AND change_no > ? ORDER BY change_no LIMIT ?", (row, index) -> new Row(message(row, viewer),
 						row.getLong("change_no"), row.getBoolean("blocked")), viewer, brandId, since, PAGE + 1);
 		boolean more = found.size() > PAGE;
 		List<Row> page = more ? found.subList(0, PAGE) : found;
-		return new Page(page.stream().filter(row -> !row.blocked() || row.message().deleted()).map(Row::message).toList(), page.isEmpty() ? since : page.getLast().changeNo(),
-				more);
+		return new Page(page.stream().filter(row -> !row.blocked() || row.message().deleted()).map(Row::message).toList(),
+				page.isEmpty() ? since : page.getLast().changeNo(), more);
 	}
 
 	/** 0 when never accepted. With {@code lock} the row stays locked to the end of the transaction. */
@@ -191,9 +191,12 @@ public class ChatMessageService {
 				+ (lock ? " FOR UPDATE" : ""), Integer.class, collectorId).stream().findFirst().orElse(0);
 	}
 
-	private static Optional<Reason> refusal(Participant participant, BrandRoom room, int acceptedRules) {
+	private Optional<Reason> refusal(Participant participant, BrandRoom room, int acceptedRules) {
 		if (!room.open()) {
 			return Optional.of(Reason.ROOM_READ_ONLY);
+		}
+		if (rooms.restricted(participant, room.brandId(), RestrictionKind.MUTE)) {
+			return Optional.of(Reason.MUTED);
 		}
 		if (participant.age() != Age.OLD_ENOUGH) {
 			return Optional.of(Reason.BIRTH_DATE_MISSING);
@@ -205,7 +208,7 @@ public class ChatMessageService {
 	}
 
 	/** Deleted messages count too, or deleting would be a way around the limits. */
-	private void requireWithinLimits(UUID collectorId, Instant now) {
+	private void requireWithinLimits(UUID collectorId, UUID brandId, Instant now) {
 		List<Timestamp> recent = jdbc.queryForList("SELECT created_at FROM chat_message WHERE author_collector_id = ? "
 				+ "AND created_at > ? ORDER BY created_at DESC LIMIT ?", Timestamp.class, collectorId,
 				Timestamp.from(now.minus(WINDOW)), PER_WINDOW);
@@ -214,6 +217,11 @@ public class ChatMessageService {
 		}
 		if (recent.size() >= PER_WINDOW) {
 			throw new ChatRefusedException(Reason.TOO_MANY);
+		}
+		if (jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM chat_room JOIN chat_message USING (brand_id) "
+				+ "WHERE brand_id = ? AND slow_mode AND author_collector_id = ? AND chat_message.created_at > ?)",
+				Boolean.class, brandId, collectorId, Timestamp.from(now.minus(SLOW_MODE)))) {
+			throw new ChatRefusedException(Reason.SLOW_MODE);
 		}
 	}
 

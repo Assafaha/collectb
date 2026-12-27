@@ -1411,3 +1411,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Owner request: the development seed has a new Pokemon brand admin, `assaf@example.com`. `reviewer@example.com` is now `breviewer1@example.com` and `Satoshi@example.com` is now `breviewer2@example.com`, still the author of the sample catalog and packs.
 - The seed was edited in place (pre-release rule), so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.
 - Verified with the full backend suite; a new test signs in as `assaf@example.com` and checks the Pokemon role.
+
+## 2026-12-27 - Moderation API for brand chat (CM-06)
+- Brand Admins moderate their own room, platform admins every room: remove, release, close reports, mute, ban, lift, slow mode and a log that is written once. Only the platform restores, answers appeals and restricts somebody in all rooms, which needs a fresh second factor. No screens yet.
+- Rules settled while building: the brand never learns of threat, child-safety or nickname reports; what the platform has undone the brand cannot do again over the same message; the person is told the reason, never the moderator's note.
+- Posting reads mutes and bans after taking the lock that every mute and ban takes, so nothing gets in once a ban is there; tested for one room and for all. New changelog 029, no reset needed.

@@ -4,7 +4,7 @@ package com.example.collectb.community.service;
 public class ChatAccessDeniedException extends RuntimeException {
 
 	public enum Reason {
-		NOT_A_COLLECTOR, ACCOUNT_NOT_ACTIVE, TOO_YOUNG
+		NOT_A_COLLECTOR, ACCOUNT_NOT_ACTIVE, TOO_YOUNG, BANNED
 	}
 
 	private final Reason reason;

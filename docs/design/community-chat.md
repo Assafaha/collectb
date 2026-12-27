@@ -1,6 +1,6 @@
 # Community: a chat room for each brand
 
-Drafted 2026-12-27. **Built: CM-01 to CM-05**, a room that works in development: nickname, rooms, posting, reading, deleting one's own messages, reporting with automatic hiding, blocking, and the collector portal's screens. Moderation, the brand and platform screens and clean-up are not built, and it is off in production until they are. The owner asked for community features, starting with a chat room for each brand, and settled the choices below in chat.
+Drafted 2026-12-27. **Built: CM-01 to CM-06**, a room that works in development: nickname, rooms, posting, reading, deleting one's own messages, reporting with automatic hiding, blocking, the collector portal's screens, and the API for moderation. The screens for moderators and for appeals, and clean-up, are not built, and it is off in production until they are. The owner asked for community features, starting with a chat room for each brand, and settled the choices below in chat.
 
 ## Decided (CM-00, 2026-12-27)
 
@@ -63,12 +63,12 @@ Rooms mix adults with people aged 13 to 17, so these are part of the first versi
 - **A blocked-words list** managed by the platform, with room for an outside checking service behind the same port later.
 - **Ages are never shown,** to other collectors, to the brand or in the moderation screens. The platform admin sees "may be under 18" on a child-safety report only.
 - **Reports** carry a reason: spam, insult, hate, threat, child safety, nickname, other. One per person and message; a later one corrects the reason, but never makes an urgent one ordinary. Threats and child safety go **straight to the platform** and hide the message at once; the brand sees only that it was removed. Other reports go to the brand and the platform.
-- **Three reports from different collectors** hide a message until someone decides. Only reports made since the last moderator decision count, so a restored message is not hidden again by the next one.
+- **Three reports from different collectors** hide a message until someone decides. Only reports made since the last moderator decision count, so a restored message is not hidden again by the next one. The same person reporting again adds nothing, except that making their report urgent opens it again, once.
 - **Accounts younger than 24 hours cannot hide anything.** Their reports reach the queue, urgent ones included, but neither count towards the three nor hide a message at once. This makes it harder to silence people with new accounts.
 - **One person's urgent reports hide at most 5 messages in 24 hours.** Further ones are recorded and count towards the three, but do not hide a message alone; otherwise one person could silence a room. Reports sent again as urgent count from then.
 - **Nobody is told** who reported or blocked, how many reports there are, or whether a message was hidden or deleted.
 - **Only the author of a message that is still shown can be blocked.** Otherwise the list of blocked people would tell who wrote a removed one. The report form therefore offers to block in the same step.
-- **Until the platform queue exists** (CM-09), the only sign of an urgent report is a warning in the server log with the message id.
+- **Until the platform queue has a screen** (CM-09), the only sign of an urgent report is a warning in the server log with the message id.
 - **Messages written as the brand** can be reported, but not blocked or muted.
 - **Limits:** 1 message every 3 seconds, 20 every 5 minutes; a moderator can switch on slow mode (1 message every 30 seconds).
 - Removed messages are hidden, not deleted, so that evidence survives.
@@ -84,8 +84,16 @@ A brand could use its powers to silence critics. So every removal, mute and ban 
 | Decide on threats and child safety | No | Yes |
 | Restore a removed message | No | Yes |
 | Lift a mute or ban | Only its own | Any |
+| Close reports and leave the message as it is | Ordinary ones | All |
+| Slow mode | Own room | Every room |
 
-The person concerned finds the decision and its reason under **Community decisions** on the Account page, and can ask the platform to look again, once per decision. This works while they are banned.
+- **The platform has the last word.** Once it has restored a message or lifted a restriction, the brand cannot remove that message again, or restrict its author again because of it.
+- **The brand does not learn about threat, child-safety and nickname reports.** A message hidden for one is not in its list, and trying to decide on it gives the same answer as for a message that is removed already. Its log shows what the platform did in its room, without the reason, note or text.
+- **A mute lasts 1 hour to 30 days. A ban lasts up to a year, or until it is lifted.** Both start from a message, so nobody has to be looked up.
+- **A reason is told to the person, a note is for moderators only.**
+- **The log is written once:** the database refuses changes to an entry.
+
+The person concerned finds the decision and its reason under **Community decisions** on the Account page, and can ask the platform to look again, once per decision and while it is in force. This works while they are banned. Undoing a decision directly also answers an open request.
 
 ## What must not leak
 
@@ -119,16 +127,16 @@ Nicknames are joined in `collectb-platform-api` when a page of messages is built
 
 | Table | Holds |
 |---|---|
-| `chat_room` | One row per brand (`brand_id` is the key): `last_change` and `last_position`; later slow mode and closed by the platform or not. Created by the first message |
+| `chat_room` | One row per brand (`brand_id` is the key): `last_change`, `last_position` and slow mode; later closed by the platform or not. Created by the first message |
 | `chat_message` | Room, author (a collector, or a brand with the user who wrote it), text up to 500 characters, time, state, `position` and `change_no`, the client's own message id |
 | `chat_participant` | One row per collector, made when they accept the rules: which version and when. Also the row that posting and restrictions lock, so restricting somebody who never accepted must create it |
 | `chat_restriction` | Mute or ban: collector, room (empty means every room), reason, by whom, until when, lifted or not |
 | `chat_block` | Who does not want to see whom |
-| `chat_report` | Message, reporter, reason, whether it counts towards hiding; later the outcome. One per reporter and message |
+| `chat_report` | Message, reporter, reason, whether it counts towards hiding, and the decision that dealt with it; without one it is open. One per reporter and message |
 | `chat_moderation_action` | Append-only: who did what to which message or person, and why |
 | `chat_appeal` | A request to look again: decision, state, outcome. One per decision |
 
-Message states: `VISIBLE → HELD` (reports) `→ VISIBLE / REMOVED`; `VISIBLE → REMOVED` (moderator); `VISIBLE` or `HELD → DELETED` (author, so a moderator cannot bring back what its author took away; the text is kept as evidence); `REMOVED → VISIBLE` (platform, on review).
+Message states: `VISIBLE → HELD` (reports) `→ VISIBLE / REMOVED`; `VISIBLE → REMOVED` (moderator); `VISIBLE` or `HELD → DELETED` (author, so a moderator cannot bring back what its author took away; the text is kept as evidence); `REMOVED → VISIBLE` (platform, on review). Removing a held message is not a change for readers: a second one would tell that it had been hidden first.
 
 ### New messages: polling first
 
@@ -175,10 +183,10 @@ Lock order: the collector's `chat_participant` row, then the room. Posting takes
 | `GET /api/v1/community/me/decisions`, `POST …/{id}/appeal` | Decisions about me; ask for another look. Works while banned |
 | `POST /api/v1/community/me/rules` | Accept the community rules |
 | `GET /api/v1/community/me/blocks`, `DELETE …/{blockId}` | My blocks |
-| `…/rooms/{brandId}/moderation/…` | Reports, remove, release, mute, ban, lift own, slow mode, log, write as the brand |
-| `/api/v1/admin/community/…` | Read and moderate every room; restore, appeals, platform-wide bans, forced nickname change, closing a room |
+| `…/rooms/{brandId}/moderation/…` | `reports`, `restrictions`, `log`; `messages/{id}/remove`, `release`, `close-reports`, `mute-author`, `ban-author`; `restrictions/{id}/lift`; `slow-mode`. To come: reading the room and writing as the brand (CM-08) |
+| `/api/v1/admin/community/…` | The same for every room, and `messages/{id}/restore`, `appeals`, `appeals/{id}/uphold` and `reverse`, mutes and bans in all rooms. To come: reading the rooms, forced nickname change, closing a room, opening the collector behind a report (CM-09) |
 
-A message, room or brand the caller may not see gives the same 404.
+A message, room or brand the caller may not see gives the same 404. The moderation endpoints give a 403 for every brand that is not the caller's, whether it exists or not.
 
 ### Permissions
 
@@ -189,11 +197,11 @@ A message, room or brand the caller may not see gives the same 404.
 | `CHAT_ROOM:MODERATE` | Brand Admin, for their brand only | Moderate and write as the brand |
 | `CHAT:MODERATE_ANY` | Platform Admin | Every room, and platform-wide bans |
 
-Only `CHAT:PARTICIPATE` exists so far; the others come with the screens that use them (CM-06, CM-08, CM-09).
+`CHAT_ROOM:READ` does not exist yet; it comes with the screen that uses it (CM-08).
 
 - The two brand permissions are not enough alone: the brand scope is always checked too. `brandScopeAuthorizationService` compares role names, so each check lists the roles it allows.
 - `/api/v1/admin/**` also requires `PLATFORM_BRAND:MANAGE` or `PLATFORM_IDENTITY:MANAGE`. Platform Admin has them; a separate moderator role later would need that rule widened.
-- Platform-wide bans need the same step-up as other platform administration (M-04). Moderating single messages does not, so that it stays fast.
+- Mutes and bans in all rooms, and ending them, need the same step-up as other platform administration (M-04). Moderating single messages does not, so that it stays fast.
 
 ### Screens
 
@@ -220,10 +228,10 @@ Chat stays **switched off in production** (`collectb.community.enabled`, off by 
 | CM-03 (built) | Post, read, delete my own, accept the rules; numbering, limits, word and contact check, "Former collector", with race and leak tests | 1, 2 |
 | CM-04 (built) | Collector portal: rooms list, room, accepting the rules | 3 |
 | CM-05 (built) | Report and block, automatic hiding, routing of urgent reports; their buttons in the room | 4 |
-| CM-06 | Moderation API: remove, release, restore, mute, ban, slow mode, log, decisions and appeals, with the ban race test | 5 |
+| CM-06 (built) | Moderation API: remove, release, restore, close reports, mute, ban, slow mode, log, decisions and appeals, with the ban race test | 5 |
 | CM-07 | Collector portal: community decisions and asking for another look | 6 |
 | CM-08 | Brand portal Community tab, and writing as the brand | 6 |
-| CM-09 | Platform queue, appeals, platform-wide bans, forced nickname change | 6 |
+| CM-09 | Platform screens: queue, appeals, bans in all rooms; forced nickname change, closing a room | 6 |
 | CM-10 | Clean-up of old messages; deletion on request | 3 |
 
 Tasks 1 to 4 give a room that works in development. **5 to 10 are needed before real users.**

@@ -399,6 +399,8 @@ function Writing({
   switch (room.refusal) {
     case "ROOM_READ_ONLY":
       return <p className="card">This room is read-only for now. You can still read it.</p>;
+    case "MUTED":
+      return <p className="card">You are muted in this room for now. You can still read it.</p>;
     case "BIRTH_DATE_MISSING":
       return (
         <p className="card">
