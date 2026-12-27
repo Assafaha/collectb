@@ -1395,3 +1395,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Security and code review found nothing critical. Fixed: a phone number could be a nickname; "Pokemon_Support" and "Adm1n" passed; the contact check missed other dashes, digits of other scripts and domains in other alphabets, and took "12/27/2026 10:30" for a phone number; refused posts and repeated deletes were not limited (now 60 requests a minute per person).
 - In the portal: text typed while a message was being sent was lost, a deleted message could come back with an older page, and the room could open at its oldest message. After the UX review: Send beside the box, refusals in the error colour, and a way back to the chat from Account.
 - A person who wants to can still get around the contact check, so reporting (CM-05) stays a condition for real users. Verified by the full backend suite before the fixes, the chat and collector tests after them, and by using a room in the browser.
+
+## 2026-12-27 - My collection is grouped by brand
+- Owner decision: a collector's items from several brands are no longer mixed in one grid. Each brand has its own section with its name and item count, newest item first, and the brand of the newest item comes first. The rarity filter works across the sections; a brand with no match is left out and the others keep their order.
+- `GET /api/v1/collectors/me/adcs` now returns `brandName`, whatever the brand's license status, so an owned item keeps its brand after the brand stops being public. The item detail uses it instead of the public brand route.
+- Verified with the full backend suite, the portal tests, lint and build, and in a browser at phone and desktop widths against a mock API with three brands.

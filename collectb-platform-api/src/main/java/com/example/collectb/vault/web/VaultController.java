@@ -16,13 +16,14 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.collectb.adc.service.CardTransferService;
 import com.example.collectb.adc.service.VaultItem;
 import com.example.collectb.adc.service.VaultQueryService;
+import com.example.collectb.brand.service.BrandService;
 import com.example.collectb.catalog.service.TemplateSummary;
 import com.example.collectb.catalog.service.TemplateSummaryService;
 import com.example.collectb.collector.service.CollectorActor;
 import com.example.collectb.collector.service.CollectorNotFoundException;
 import com.example.collectb.collector.service.CollectorService;
 
-/** The collector's Vault (R-01), composed from the Collector, ADC and Catalog contexts. */
+/** The collector's Vault (R-01), composed from the Collector, ADC, Catalog and Brand contexts. */
 @RestController
 public class VaultController {
 
@@ -32,13 +33,16 @@ public class VaultController {
 	private final VaultQueryService vaultQueryService;
 	private final TemplateSummaryService templateSummaryService;
 	private final CardTransferService cardTransferService;
+	private final BrandService brandService;
 
 	public VaultController(CollectorService collectorService, VaultQueryService vaultQueryService,
-			TemplateSummaryService templateSummaryService, CardTransferService cardTransferService) {
+			TemplateSummaryService templateSummaryService, CardTransferService cardTransferService,
+			BrandService brandService) {
 		this.collectorService = collectorService;
 		this.vaultQueryService = vaultQueryService;
 		this.templateSummaryService = templateSummaryService;
 		this.cardTransferService = cardTransferService;
+		this.brandService = brandService;
 	}
 
 	/** The ADCs the authenticated collector holds. No collector id is accepted, so no other Vault is reachable. */
@@ -54,8 +58,10 @@ public class VaultController {
 		Page<VaultItem> holdings = vaultQueryService.holdings(collectorId, page, size);
 		Map<UUID, TemplateSummary> templates = templateSummaryService
 				.findByIds(holdings.stream().map(VaultItem::templateId).distinct().toList());
+		Map<UUID, String> brandNames = brandService
+				.namesOf(holdings.stream().map(VaultItem::brandId).distinct().toList());
 		return ResponseEntity.ok(VaultPageResponse.from(holdings, templates,
-				cardTransferService.standingOf(holdings.stream().map(VaultItem::adcId).toList())));
+				cardTransferService.standingOf(holdings.stream().map(VaultItem::adcId).toList()), brandNames));
 	}
 
 	@ExceptionHandler(CollectorNotFoundException.class)

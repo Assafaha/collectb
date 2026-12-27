@@ -1,7 +1,10 @@
 package com.example.collectb.brand.service;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,6 +84,12 @@ public class BrandService {
 	public Brand getBrand(UUID brandId) {
 		return brandRepository.findById(brandId)
 				.orElseThrow(() -> new BrandNotFoundException("No brand for id " + brandId));
+	}
+
+	/** Names by brand id, whatever the license status: an owned item keeps its brand's name. Unknown ids are left out. */
+	@Transactional(readOnly = true)
+	public Map<UUID, String> namesOf(Collection<UUID> brandIds) {
+		return brandRepository.findAllById(brandIds).stream().collect(Collectors.toMap(Brand::getBrandId, Brand::getName));
 	}
 
 	/**
