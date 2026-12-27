@@ -156,7 +156,7 @@ public class PackOpenService {
 				.toList();
 	}
 
-	private static Instant instant(Object value) {
+	static Instant instant(Object value) {
 		if (value instanceof Instant instant) {
 			return instant;
 		}

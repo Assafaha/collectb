@@ -110,6 +110,10 @@ export interface VaultItem {
   ownershipStatus: string;
   acquisitionType: string;
   acquiredAt: string;
+  /** Offered to another collector, who has not answered yet. */
+  reserved: boolean;
+  /** Yours already; the transfer that brought it is not confirmed yet, so it cannot be sent on. */
+  transferConfirming: boolean;
 }
 
 interface VaultPage {

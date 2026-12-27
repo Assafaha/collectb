@@ -44,6 +44,8 @@ The first MVP will not include a full marketplace, auctions, complex trading, AI
 
 **Exception (decided 2026-12-05):** primary pack sales are in the MVP. A collector buys a sealed pack from a brand; the cards are created and minted only after the payment is confirmed, and a sealed pack can be transferred. Resale, listings and trading stay deferred.
 
+**Exception (decided 2026-12-27):** a collector can send one card to another collector for free. **Requested, designed, not built:** a collector can bid for a single card that others own. The open choices for bids, and the legal and payment questions that keep bids off in production, are in [collector-trading.md](collector-trading.md). Listings, auctions and swaps stay deferred.
+
 **Community (requested by the owner, 2026-12-27), designed, not built:** a chat room for each brand, open to signed-in collectors; posting from age 13. See [community-chat.md](community-chat.md).
 
 ### 1.3 Architecture style and core decisions
@@ -86,13 +88,15 @@ These principles recur throughout the source and are collected here so they can 
 | ADC states (D-02) | `issuance_status`, `mint_status` and `asset_status` are separate fields. |
 | Providers (D-03) | Sandbox custody and chain adapters only; they are refused in production. Final means at least N confirmations. A real chain adapter on Polygon Amoy comes before any public launch; the custody provider is not chosen (Fireblocks below is a candidate). |
 | On-chain anchoring (D-04) | Issuance hash and initial passport hash at mint; later passport versions by periodic Merkle checkpoints. SHA-256 over canonical JSON. No personal data. |
-| Wallets and transfers (D-05) | One platform-managed wallet per collector for now; transfers only between platform wallets. For a sealed pack the ledger moves first and the chain follows. |
+| Wallets and transfers (D-05) | One platform-managed wallet per collector for now; transfers only between platform wallets. For a sealed pack, and since 2026-12-27 for a single card, the ledger moves first and the chain follows. |
 | Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
 | Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
 | Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
 | Contract interface (B-06) | Drafted, awaiting the owner’s review: [blockchain-contract-spec.md](blockchain-contract-spec.md). Nothing is compiled or deployed. Holder transfers are blocked and can be released one card at a time (2026-12-26). No self-custody for now (D-14, 2026-12-26): the release role is not granted at deployment; it may be enabled later. The platform keeps the power to move or burn a released card, for exceptions only, with two approvals. The contract has no royalties. |
 | Card metadata (CAT-09) | Built (2026-12-21). The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. A card is not minted until its file exists. Served at `/api/v1/card-metadata/{token}`; the same 404 for anything not yet public. |
+| Sending a single card (TR-01 to TR-07) | Decided by the owner and built (2026-12-27): free, to a collector code, and the recipient must accept. Ownership moves first and the chain follows. Cards from a new pack may be sent at once. The recipient needs only an active account. |
+| Bidding for single cards | Requested by the owner (2026-12-27); a proposal with open decisions: [collector-trading.md](collector-trading.md). Nothing is built. |
 | Community chat (CM-00) | Decided 2026-12-27, not built. One text room per active brand. Any signed-in collector reads; posting needs age 13 or over and a unique public nickname, never the display name. The brand moderates its own room and the platform every room. Off in production until legal review. Design and all choices: [community-chat.md](community-chat.md). |
 
 ## 2. Domain model
@@ -251,6 +255,7 @@ The source proposes these state progressions. They are a starting vocabulary, no
 | Pack Definition | `DRAFT` → `READY_FOR_REVIEW` → `APPROVED` → `PUBLISHED` → `RETIRED` (or `CHANGES_REQUESTED`) |
 | Purchase Order | `HELD` → `PAYMENT_PENDING` → `PAID` → `FULFILLED`; or `EXPIRED`, `FAILED`, `CANCELLED`; then `REFUND_PENDING` → `REFUNDED` |
 | Pack | `HELD` → `SEALED` → `OPENED`; or `RELEASED`, `VOIDED` |
+| Card offer (gift) | `OFFERED` → `ACCEPTED` / `DECLINED` / `CANCELLED` / `EXPIRED` |
 | Ownership Record | `ACTIVE` → `TRANSFER_PENDING` → `TRANSFERRED` → `REVOKED` / `RECOVERED` |
 | Custodial Wallet | `CREATED` → `ACTIVE` → `SUSPENDED` → `RECOVERY_PENDING` → `CLOSED` |
 | Brand Application / Brand | `DRAFT` → `SUBMITTED` → `UNDER_REVIEW` → `APPROVED` → `BRAND_CREATED` → `ACTIVE`; `UNDER_REVIEW` → `REJECTED`; `ACTIVE` → `SUSPENDED` → `REVOKED` |
@@ -753,6 +758,18 @@ sequenceDiagram
 - A mint that cannot progress is flagged as stuck for a platform operator to retry or release.
 - A refund voids the pack at once. Its tokens are burned afterwards, retried until the chain confirms, with an alert when a burn is stuck.
 - Designed and not yet built: the one-time reveal of its address and the salt on the chain at opening (until then a token carries only a generic placeholder), and a real payment provider.
+
+### 4.4 Send a single card
+
+A collector gives one card to another collector, free (decided and built 2026-12-27). Details: [collector-trading.md](collector-trading.md).
+
+1. The recipient gives the sender their collector code: random, replaceable, and it shows nothing about them.
+2. The sender offers the card to that code. The card is reserved for up to 7 days and stays the sender's. A sender has at most 10 open offers and makes at most 30 a day.
+3. The recipient accepts or declines; the sender can cancel until then.
+4. On accept, ownership moves in the ledger at once and the blockchain transfer follows. A failed chain transfer is retried and never moves ownership back.
+
+- Only an issued, active card outside a sealed pack can be sent, and only after its last transfer, and its pack's, is confirmed on the chain. A card whose pack was refunded cannot be sent.
+- An unknown code and one whose owner may not receive cards get the same answer. Neither side sees the other's name or id.
 
 ## 5. Identity and access control
 

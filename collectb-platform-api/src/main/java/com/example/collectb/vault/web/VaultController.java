@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.collectb.adc.service.CardTransferService;
 import com.example.collectb.adc.service.VaultItem;
 import com.example.collectb.adc.service.VaultQueryService;
 import com.example.collectb.catalog.service.TemplateSummary;
@@ -30,12 +31,14 @@ public class VaultController {
 	private final CollectorService collectorService;
 	private final VaultQueryService vaultQueryService;
 	private final TemplateSummaryService templateSummaryService;
+	private final CardTransferService cardTransferService;
 
 	public VaultController(CollectorService collectorService, VaultQueryService vaultQueryService,
-			TemplateSummaryService templateSummaryService) {
+			TemplateSummaryService templateSummaryService, CardTransferService cardTransferService) {
 		this.collectorService = collectorService;
 		this.vaultQueryService = vaultQueryService;
 		this.templateSummaryService = templateSummaryService;
+		this.cardTransferService = cardTransferService;
 	}
 
 	/** The ADCs the authenticated collector holds. No collector id is accepted, so no other Vault is reachable. */
@@ -51,7 +54,8 @@ public class VaultController {
 		Page<VaultItem> holdings = vaultQueryService.holdings(collectorId, page, size);
 		Map<UUID, TemplateSummary> templates = templateSummaryService
 				.findByIds(holdings.stream().map(VaultItem::templateId).distinct().toList());
-		return ResponseEntity.ok(VaultPageResponse.from(holdings, templates));
+		return ResponseEntity.ok(VaultPageResponse.from(holdings, templates,
+				cardTransferService.standingOf(holdings.stream().map(VaultItem::adcId).toList())));
 	}
 
 	@ExceptionHandler(CollectorNotFoundException.class)

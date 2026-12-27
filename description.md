@@ -1333,6 +1333,40 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The draft contract already allows it; the two approvals are for the off-chain flow, not built. Documents only.
 - Owner decision, same day: no royalties; the contract does not provide ERC-2981.
 
+## 2026-12-27 - Design for sending a card and bidding for one (TR-00)
+- Owner request: a collector can send a card from their collection to another collector, and can bid for a single card, since brands sell only packs. Design and mock-ups: `docs/design/collector-trading.md` and `.html`. Nothing is built.
+- Sending is recommended first: it proves reserving and moving one card without money. Bids stay on the mock provider until the lawyer and the payment provider answer, because resale can also affect pack sales.
+- Architect review changed the draft: ownership-first for single cards is a new decision, a card must wait for the unconfirmed transfer of its pack, and the trade order belongs in commerce.
+- Nine product choices are proposed and wait for the owner. Mock-ups checked in a browser at phone and desktop width; documents only, so no test suite was run.
+
+## 2026-12-27 - Owner decisions on sending a card (TR-01)
+- The owner accepted three TR-00 choices: ownership of a single card moves in the ledger first and the chain follows (this replaces the confirm-first rule), cards from a new pack may be sent at once, and a gift recipient needs only an active account.
+- The other choices concern bids and stay open. Documents only.
+
+## 2026-12-27 - Reserve one card (TR-02)
+- New table `card_reservation` and `CardReservationService` in `collectb-adc`: at most one active promise per card, only for a card that can move, and the ledger refuses to move or close a reserved card for anything else.
+- A card also waits for its pack's unconfirmed chain transfer; moving it first would make that transfer fail for ever. Tested in `OwnershipLedgerIT`.
+
+## 2026-12-27 - Move one card in the ledger (TR-03)
+- `CardTransferService` moves a reserved card, uses the reservation up and writes `card_transfer`, written once except for its chain progress. The card is checked again under its lock, so one frozen meanwhile stays put. Tested in `OwnershipLedgerIT`.
+- `AcquisitionType` stays TRANSFER for a gift.
+
+## 2026-12-27 - Single-card transfers on the chain (TR-04)
+- `CardTransferOrchestrator` follows the pack-transfer pattern (`collectb.card-transfer.enabled`, on in development): idempotent keys, a new key only after a recorded failure, one `card_transfer_stuck` alert, and it waits for a frozen card or a suspended recipient.
+- The demo cards got tokens on the pretend chain, so they can be sent too. New changelogs 022 to 025 are appended, so a local database needs no reset. Tested with the gift flow in `CardGiftIT`.
+
+## 2026-12-27 - Collector code (TR-05)
+- Each collector has a random 12-character code (about 59 bits), made when first asked for and replaceable; the old one stops working at once. It is the only way to name another collector. Tested in `CollectorCodeIT`.
+
+## 2026-12-27 - Send a card to another collector (TR-06)
+- Offer to a code, accept, decline, cancel, expiry after 7 days (always on, so a card never stays reserved when sending is switched off). Per sender: 10 open offers, 30 a day, 10 attempts a minute. Accepting checks both collectors, the card, its pack's payment and the time again in one transaction.
+- An unknown and an ineligible code get the same answer, and only for a card the sender can really send. Neither side sees the other's name or id. Events `card.gift-offered` and `card.transferred` hold ids only.
+- The endpoints exist only where the chain job runs. The checkout's per-account limiter became the shared `RequestRateLimiter`. Reviewed for code and security; the small findings are fixed. Verified by `CardGiftIT`, including simultaneous offers and answers, and the full backend suite.
+
+## 2026-12-27 - Screens for sending a card (TR-07)
+- Collector portal: "Send this card" in a card's details, a new Offers section under Profile with a count in the menu, and the collector code on Account. A card on offer reads "Offered"; a received one reads "Confirming" until the chain agrees.
+- On-screen help explains each step; no guide describes the collector portal, so none changed. The ux review's suggestions are applied. Verified with Vitest, lint, the production build and a live run with two collectors.
+
 ## 2026-12-27 - Community design: a chat room for each brand (CM-00)
 - Owner request. Decided in chat: any signed-in collector may take part, under a new unique nickname (never the display name); the brand moderates its own room and the platform every room; posting from age 13.
 - Design in `docs/design/community-chat.md`: a new `collectb-community` module, polling before live connections, message numbers that follow commit order, and safety rules because adults and teenagers share rooms. The owner accepted the six smaller proposals the same day. Off in production until a lawyer has looked at it.

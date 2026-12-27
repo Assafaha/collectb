@@ -7,18 +7,20 @@ import com.example.collectb.adc.model.AcquisitionType;
 import com.example.collectb.adc.model.AssetStatus;
 import com.example.collectb.adc.model.IssuanceStatus;
 import com.example.collectb.adc.model.OwnershipStatus;
+import com.example.collectb.adc.service.CardTransferService.Standing;
 import com.example.collectb.adc.service.VaultItem;
 import com.example.collectb.catalog.service.TemplateSummary;
 
 public record VaultItemResponse(UUID adcId, UUID ownershipId, UUID templateId, UUID brandId, String templateName,
 		String rarity, Integer editionSize, long serial, IssuanceStatus issuanceStatus, AssetStatus assetStatus,
-		OwnershipStatus ownershipStatus, AcquisitionType acquisitionType, Instant acquiredAt) {
+		OwnershipStatus ownershipStatus, AcquisitionType acquisitionType, Instant acquiredAt,
+		boolean reserved, boolean transferConfirming) {
 
-	static VaultItemResponse from(VaultItem item, TemplateSummary template) {
+	static VaultItemResponse from(VaultItem item, TemplateSummary template, Standing standing) {
 		return new VaultItemResponse(item.adcId(), item.ownershipId(), item.templateId(), item.brandId(),
 				template == null ? null : template.displayName(), template == null ? null : template.rarity(),
 				template == null ? null : template.editionSize(),
 				item.serial(), item.issuanceStatus(), item.assetStatus(), item.ownershipStatus(),
-				item.acquisitionType(), item.acquiredAt());
+				item.acquisitionType(), item.acquiredAt(), standing.reserved(), standing.confirming());
 	}
 }

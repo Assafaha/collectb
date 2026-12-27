@@ -29,6 +29,8 @@ function item(overrides: Partial<VaultItem> & { adcId: string }): VaultItem {
     ownershipStatus: "ACTIVE",
     acquisitionType: "ISSUANCE",
     acquiredAt: "2026-12-01T10:00:00Z",
+    reserved: false,
+    transferConfirming: false,
     ...overrides,
   };
 }

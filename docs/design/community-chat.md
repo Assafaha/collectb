@@ -52,7 +52,7 @@ Drafted 2026-12-27. **Nothing is built.** The owner asked for community features
 - Brand names and words such as "admin", "support" and "collectb" are refused.
 - Anyone can report a nickname, by way of a message its owner wrote. Only the platform can force a new one.
 - The Account page warns not to use a real name. Nothing is prefilled.
-- Bids and gifts between collectors (a separate proposal, TR-00, [PR 134](https://github.com/Assafaha/collectb/pull/134)) hide both sides. They must never show the nickname.
+- Gifts, and later bids, between collectors ([collector-trading.md](collector-trading.md)) hide both sides. They must never show the nickname.
 
 ## Safety
 
