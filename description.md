@@ -1376,3 +1376,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Owner decision: a collector's items from several brands are no longer mixed in one grid. Each brand has its own section with its name and item count, newest item first, and the brand of the newest item comes first. The rarity filter works across the sections; a brand with no match is left out and the others keep their order.
 - `GET /api/v1/collectors/me/adcs` now returns `brandName`, whatever the brand's license status, so an owned item keeps its brand after the brand stops being public. The item detail uses it instead of the public brand route.
 - Verified with the full backend suite, the portal tests, lint and build, and in a browser at phone and desktop widths against a mock API with three brands.
+
+## 2026-12-27 - Seed brand users renamed, assaf added
+- Owner request: the development seed has a new Pokemon brand admin, `assaf@example.com`. `reviewer@example.com` is now `breviewer1@example.com` and `Satoshi@example.com` is now `breviewer2@example.com`, still the author of the sample catalog and packs.
+- The seed was edited in place (pre-release rule), so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.
+- Verified with the full backend suite; a new test signs in as `assaf@example.com` and checks the Pokemon role.

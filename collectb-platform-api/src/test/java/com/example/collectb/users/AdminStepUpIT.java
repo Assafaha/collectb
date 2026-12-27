@@ -146,7 +146,7 @@ class AdminStepUpIT {
 	}
 
 	private RequestPostProcessor brandAdmin(String strength, Long mfaAt) {
-		return token("reviewer@example.com",
+		return token("breviewer1@example.com",
 				List.of(Map.of("role", "BRAND_ADMIN", "scope_type", "BRAND", "scope_id", pokemon())), strength,
 				mfaAt);
 	}
