@@ -1,6 +1,6 @@
 # Sending a card and buying one with a bid
 
-Drafted 2026-12-27. **Sending a card is decided and comes first; bids are a proposal and are not built.** The owner accepted choices 1, 5 and 7 (for gifts) the same day; the others wait for their answer (see [Decisions for the owner](#decisions-for-the-owner)).
+Drafted 2026-12-27. **Sending a card is decided and built (TR-01 to TR-07); bids are a proposal and are not built.** The owner accepted choices 1, 5 and 7 (for gifts) the same day; the others wait for their answer (see [Decisions for the owner](#decisions-for-the-owner)).
 
 **Screen mock-ups:** [collector-trading.html](collector-trading.html) (open in a browser).
 
@@ -15,7 +15,7 @@ Both need the same thing underneath: reserving and moving a single card. Today o
 
 **Recommended order: sending first.** It proves the single-card move without money or legal questions. Bids follow.
 
-## Send a card
+## Send a card (built)
 
 1. The recipient gives the sender their **collector code**, shown on their Account page.
 2. The sender opens the card, chooses Send and enters the code. The card is reserved.
@@ -157,9 +157,9 @@ Accepted by the owner on 2026-12-27: **1**, **5**, and **7** for gift recipients
 | 6 | If a pack payment is disputed, what happens to a card someone else now owns? | They keep it and the platform bears the loss |
 | 7 | Must sellers and gift recipients pass age and place checks? | Recipients only need an active account (**accepted**). Sellers yes (open, with bids) |
 | 8 | Who is the seller on the receipt, and who handles tax? | Ask the lawyer |
-| 9 | Limits | 10 open bids and 10 open gifts per collector, US dollars only |
+| 9 | Limits | 10 open bids per collector, 10 open gifts and 30 gift offers a day per sender, US dollars only |
 
-**Sending cards needs only 1, 5 and 7.** Its limit of 10 open gifts is a setting we chose, easy to change.
+**Sending cards needs only 1, 5 and 7.** Its limits (10 open gifts, 30 offers a day) are values we chose, easy to change.
 
 ## Work breakdown
 

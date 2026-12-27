@@ -1357,3 +1357,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 ## 2026-12-27 - Collector code (TR-05)
 - Each collector has a random 12-character code (about 59 bits), made when first asked for and replaceable; the old one stops working at once. It is the only way to name another collector. Tested in `CollectorCodeIT`.
+
+## 2026-12-27 - Send a card to another collector (TR-06)
+- Offer to a code, accept, decline, cancel, expiry after 7 days (always on, so a card never stays reserved when sending is switched off). Per sender: 10 open offers, 30 a day, 10 attempts a minute. Accepting checks both collectors, the card, its pack's payment and the time again in one transaction.
+- An unknown and an ineligible code get the same answer, and only for a card the sender can really send. Neither side sees the other's name or id. Events `card.gift-offered` and `card.transferred` hold ids only.
+- The endpoints exist only where the chain job runs. The checkout's per-account limiter became the shared `RequestRateLimiter`. Reviewed for code and security; the small findings are fixed. Verified by `CardGiftIT`, including simultaneous offers and answers, and the full backend suite.
