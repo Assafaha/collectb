@@ -41,6 +41,28 @@ final class ChatTestSupport {
 				jdbc.queryForObject("SELECT collector_id FROM collector WHERE user_id = ?", UUID.class, userId), null);
 	}
 
+	/** Old enough, with a nickname and the rules accepted. */
+	Account writer() throws Exception {
+		Account account = newcomer();
+		age(account, 13);
+		String nickname = "w_" + UUID.randomUUID().toString().substring(0, 8);
+		jdbc.update("UPDATE collector SET nickname = ?, nickname_changed_at = now() WHERE collector_id = ?", nickname,
+				account.collectorId());
+		acceptRules(account);
+		return new Account(account.token(), account.userId(), account.collectorId(), nickname);
+	}
+
+	void acceptRules(Account account) {
+		jdbc.update("INSERT INTO chat_participant (collector_id, rules_version, rules_accepted_at) VALUES (?, 1, now())",
+				account.collectorId());
+	}
+
+	/** Makes everything the account wrote old enough for the limits not to count it. */
+	void forgetLimits(Account account) {
+		jdbc.update("UPDATE chat_message SET created_at = created_at - interval '10 minutes' "
+				+ "WHERE author_collector_id = ?", account.collectorId());
+	}
+
 	void age(Account account, int years) {
 		jdbc.update("UPDATE collector SET birth_date = current_date - make_interval(years => ?), "
 				+ "age_confirmed_at = now() WHERE collector_id = ?", years, account.collectorId());

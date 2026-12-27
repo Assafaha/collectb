@@ -6,6 +6,8 @@ import static org.mockito.Mockito.mock;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
+import com.example.collectb.collector.service.NicknameService;
+import com.example.collectb.community.service.ChatMessageService;
 import com.example.collectb.community.service.ChatRoomService;
 import com.example.collectb.community.web.ChatController;
 
@@ -14,6 +16,8 @@ class ChatSwitchTest {
 
 	private final ApplicationContextRunner runner = new ApplicationContextRunner()
 			.withBean(ChatRoomService.class, () -> mock(ChatRoomService.class))
+			.withBean(ChatMessageService.class, () -> mock(ChatMessageService.class))
+			.withBean(NicknameService.class, () -> mock(NicknameService.class))
 			.withUserConfiguration(ChatController.class);
 
 	@Test

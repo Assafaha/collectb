@@ -9,8 +9,9 @@ import org.springframework.stereotype.Component;
 
 import com.example.collectb.brand.service.BrandNameDirectory;
 import com.example.collectb.collector.service.ReservedNicknamePort;
+import com.example.collectb.community.service.MessageCheck;
 
-/** Keeps collectors from posing as a brand or as the platform. */
+/** Keeps collectors from posing as a brand or as the platform, and blocked words out of nicknames. */
 @Component
 public class ReservedNicknameAdapter implements ReservedNicknamePort {
 
@@ -21,9 +22,11 @@ public class ReservedNicknameAdapter implements ReservedNicknamePort {
 			"system", "helpdesk", "formercollector");
 
 	private final BrandNameDirectory brands;
+	private final MessageCheck words;
 
-	public ReservedNicknameAdapter(BrandNameDirectory brands) {
+	public ReservedNicknameAdapter(BrandNameDirectory brands, MessageCheck words) {
 		this.brands = brands;
+		this.words = words;
 	}
 
 	@Override
@@ -31,6 +34,7 @@ public class ReservedNicknameAdapter implements ReservedNicknamePort {
 		String plain = plain(nickname);
 		String letters = plain.replaceAll("[0-9]", "");
 		return INSIDE.stream().anyMatch(plain::contains) || WHOLE.contains(letters)
+				|| words.hasBlockedWord(nickname.replaceAll("[0-9_]+", " "))
 				|| brands.names().stream().map(ReservedNicknameAdapter::plain)
 						.anyMatch(brand -> !brand.isEmpty() && (brand.equals(plain) || brand.equals(letters)));
 	}

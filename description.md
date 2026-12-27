@@ -1381,3 +1381,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - New `collectb-community` without sibling dependencies; `ChatBrandPolicy` and `ChatParticipantPolicy` are answered by adapters in platform-api. A room follows its brand's licence (open, read-only, none); nothing is stored for a room until somebody writes.
 - Only collectors with `CHAT:PARTICIPATE`, an active account and no birth date under 13 may enter, checked in the database on every request. The brand and platform permissions come with their screens (CM-08, CM-09).
 - Off by default (`collectb.community.enabled`), on in development. Verified by `ChatRoomIT` and `ChatSwitchTest`.
+
+## 2026-12-27 - Writing and reading in a brand's room (CM-03)
+- Post, read and delete one's own messages, after accepting the community rules. Text only, 500 characters; links, e-mail addresses, phone numbers and blocked words are refused, because adults and teenagers share rooms. One message every 3 seconds, 20 in 5 minutes, across all rooms.
+- Every change to a message takes the next number under the room's row lock, so "what changed since N" cannot miss one; a repeated send with the same client id is one message. Others see the nickname only, or "Former collector" after the account is closed.
+- The blocked-words list in `application.properties` is a short start, also used for nicknames; the full one is needed before real users. Verified by `ChatMessageIT` (with simultaneous writers and a reader) and `MessageCheckTest`.
