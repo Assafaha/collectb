@@ -37,6 +37,7 @@ import com.example.collectb.community.service.ChatRefusedException;
 import com.example.collectb.community.service.ChatRefusedException.Reason;
 import com.example.collectb.community.service.ChatRoomNotFoundException;
 import com.example.collectb.community.service.ChatRoomService;
+import com.example.collectb.web.RequestRateLimiter;
 
 /**
  * Brand chat rooms for collectors (CM-00). Not under /api/v1/brands: GET is open to everybody there. The endpoints exist
@@ -75,6 +76,8 @@ public class ChatController {
 	private final ChatRoomService rooms;
 	private final ChatMessageService messages;
 	private final NicknameService nicknames;
+	/** Counts refused messages and repeated deletes too, which the limits on messages do not. */
+	private final RequestRateLimiter limiter = new RequestRateLimiter(60);
 
 	public ChatController(ChatRoomService rooms, ChatMessageService messages, NicknameService nicknames) {
 		this.rooms = rooms;
@@ -112,7 +115,7 @@ public class ChatController {
 		if (request.clientMessageId() == null) {
 			return ResponseEntity.badRequest().build();
 		}
-		Posted posted = messages.post(CollectorActor.userId(authentication), brandId, request.clientMessageId(),
+		Posted posted = messages.post(writer(authentication), brandId, request.clientMessageId(),
 				request.text());
 		return ResponseEntity.status(posted.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
 				.body(response(List.of(posted.message())).getFirst());
@@ -121,13 +124,21 @@ public class ChatController {
 	@DeleteMapping("/rooms/{brandId}/messages/{messageId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void delete(Authentication authentication, @PathVariable UUID brandId, @PathVariable UUID messageId) {
-		messages.deleteOwn(CollectorActor.userId(authentication), brandId, messageId);
+		messages.deleteOwn(writer(authentication), brandId, messageId);
 	}
 
 	@PostMapping("/me/rules")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void acceptRules(Authentication authentication, @RequestBody RulesRequest request) {
 		messages.acceptRules(CollectorActor.userId(authentication), request.version());
+	}
+
+	private UUID writer(Authentication authentication) {
+		UUID userId = CollectorActor.userId(authentication);
+		if (!limiter.allow(userId)) {
+			throw new ChatRefusedException(Reason.TOO_MANY);
+		}
+		return userId;
 	}
 
 	private MessagesResponse response(Page page) {

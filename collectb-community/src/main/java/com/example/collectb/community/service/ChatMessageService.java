@@ -125,17 +125,17 @@ public class ChatMessageService {
 		UUID author = rooms.requireReader(userId).collectorId();
 		rooms.requireRoom(brandId);
 		// the room first, as everywhere: the message's state is read under its lock
-		List<Long> change = jdbc.queryForList(
-				"UPDATE chat_room SET last_change = last_change + 1 WHERE brand_id = ? RETURNING last_change",
-				Long.class, brandId);
-		List<String> state = jdbc.queryForList("SELECT state FROM chat_message WHERE message_id = ? AND brand_id = ? "
-				+ "AND author_collector_id = ?", String.class, messageId, brandId, author);
-		if (change.isEmpty() || state.isEmpty()) {
-			throw new ChatMessageNotFoundException();
+		jdbc.queryForList("SELECT 1 FROM chat_room WHERE brand_id = ? FOR UPDATE", Integer.class, brandId);
+		String state = jdbc.queryForList("SELECT state FROM chat_message WHERE message_id = ? AND brand_id = ? "
+				+ "AND author_collector_id = ?", String.class, messageId, brandId, author).stream().findFirst()
+				.orElseThrow(ChatMessageNotFoundException::new);
+		if (state.equals("VISIBLE")) {
+			Long change = jdbc.queryForObject(
+					"UPDATE chat_room SET last_change = last_change + 1 WHERE brand_id = ? RETURNING last_change",
+					Long.class, brandId);
+			jdbc.update("UPDATE chat_message SET state = 'DELETED', deleted_at = ?, change_no = ? WHERE message_id = ?",
+					Timestamp.from(Instant.now()), change, messageId);
 		}
-		jdbc.update("UPDATE chat_message SET state = 'DELETED', deleted_at = ?, change_no = ? "
-				+ "WHERE message_id = ? AND state = 'VISIBLE'", Timestamp.from(Instant.now()), change.getFirst(),
-				messageId);
 	}
 
 	/** The newest messages, or those before a position; oldest first. The cursor is read before the messages. */

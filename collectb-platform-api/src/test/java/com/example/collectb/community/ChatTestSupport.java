@@ -28,6 +28,13 @@ final class ChatTestSupport {
 		this.jdbc = jdbc;
 	}
 
+	/** Eight letters: a nickname with many digits is refused, as it may be a phone number. */
+	static String letters() {
+		return UUID.randomUUID().toString().substring(0, 8).chars()
+				.mapToObj(c -> String.valueOf((char) (Character.isDigit(c) ? c - '0' + 'k' : c)))
+				.collect(java.util.stream.Collectors.joining());
+	}
+
 	/** A collector who has only signed up. */
 	Account newcomer() throws Exception {
 		String email = "chat-" + UUID.randomUUID() + "@example.com";

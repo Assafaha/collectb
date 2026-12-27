@@ -89,7 +89,7 @@ class ChatMessageIT {
 		refusalIs(ada, "NICKNAME_MISSING");
 		mockMvc.perform(put("/api/v1/collectors/me/nickname").header("Authorization", ada.bearer())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"nickname\":\"n_" + UUID.randomUUID().toString().substring(0, 8) + "\"}"))
+				.content("{\"nickname\":\"n_" + ChatTestSupport.letters() + "\"}"))
 				.andExpect(status().isOk());
 		refusalIs(ada, "RULES_NOT_ACCEPTED");
 		for (int version : new int[] { 2, 1 }) {
@@ -187,12 +187,22 @@ class ChatMessageIT {
 			mockMvc.perform(delete(path() + "/" + messageId).header("Authorization", ada.bearer()))
 					.andExpect(status().isNoContent());
 		}
+		assertThat(messages.history(bob.userId(), brand, null).cursor()).as("one change").isEqualTo(seen.cursor() + 1);
 		String change = read(bob, "?since=" + seen.cursor()).andExpect(jsonPath("$.items.length()").value(1))
 				.andExpect(jsonPath("$.items[0].messageId").value(messageId.toString()))
 				.andExpect(jsonPath("$.items[0].deleted").value(true)).andReturn().getResponse().getContentAsString();
 		assertThat(change).doesNotContain("oops", ada.nickname());
 		read(bob, "").andExpect(jsonPath("$.items.length()").value(0));
 		say(ada, "right away").andExpect(status().isTooManyRequests());
+	}
+
+	@Test
+	void refusedMessagesAreLimitedToo() throws Exception {
+		Account ada = chat.writer();
+		for (int i = 0; i < 60; i++) {
+			say(ada, "www.x.example").andExpect(status().isBadRequest());
+		}
+		say(ada, "www.x.example").andExpect(status().isTooManyRequests());
 	}
 
 	@Test
