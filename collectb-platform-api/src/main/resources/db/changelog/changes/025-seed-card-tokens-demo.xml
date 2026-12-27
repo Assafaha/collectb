@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- DEVELOPMENT DATA ONLY (context="dev-seed"): tokens on the pretend chain for the demo cards of 012, so that they can
+	     be sent to another collector and the transfer is confirmed (TR-04). The sandbox does not check who owns a token.
+	     Token numbers start far below the ones the sandbox hands out, which begin at the current time in milliseconds. -->
+	<changeSet id="025-seed-card-tokens-demo" author="claude" context="dev-seed">
+		<preConditions onFail="MARK_RAN">
+			<sqlCheck expectedResult="8">SELECT COUNT(*) FROM adc WHERE CAST(adc_id AS TEXT) LIKE '66666666-0000-0000-0000-%' AND issuance_status = 'ISSUED';</sqlCheck>
+			<sqlCheck expectedResult="0">SELECT COUNT(*) FROM blockchain_token t JOIN adc a ON a.adc_id = t.adc_id WHERE CAST(a.adc_id AS TEXT) LIKE '66666666-0000-0000-0000-%';</sqlCheck>
+		</preConditions>
+		<sql><![CDATA[
+			INSERT INTO blockchain_mint_request (request_key, request_kind, item_count, fingerprint)
+			SELECT 'demo:' || adc_id, 'SINGLE', 1, repeat('0', 64) FROM adc
+			WHERE CAST(adc_id AS TEXT) LIKE '66666666-0000-0000-0000-%' AND issuance_status = 'ISSUED';
+
+			INSERT INTO blockchain_token (adc_id, request_key, request_kind, mint_wallet_address, owner_wallet_address,
+				issuance_hash, passport_hash, mint_state, token_status, confirmations, required_confirmations, chain,
+				contract_address, token_number, mint_tx_hash, mint_block_number, mint_log_index)
+			SELECT adc_id, 'demo:' || adc_id, 'SINGLE', '0x' || repeat('d', 40), '0x' || repeat('d', 40),
+				repeat('0', 64), repeat('0', 64), 'CONFIRMED', 'MINTED', 3, 3, 'sandbox-chain',
+				'0x1524678664fa2b50e96eff2fb7dedb938b42a1ab', CAST(CAST(right(CAST(adc_id AS TEXT), 3) AS INTEGER) AS TEXT),
+				'0x' || lpad(right(CAST(adc_id AS TEXT), 3), 64, '0'), 0, 0
+			FROM adc WHERE CAST(adc_id AS TEXT) LIKE '66666666-0000-0000-0000-%' AND issuance_status = 'ISSUED';
+		]]></sql>
+	</changeSet>
+</databaseChangeLog>

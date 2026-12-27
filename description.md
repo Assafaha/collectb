@@ -1350,3 +1350,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-27 - Move one card in the ledger (TR-03)
 - `CardTransferService` moves a reserved card, uses the reservation up and writes `card_transfer`, written once except for its chain progress. The card is checked again under its lock, so one frozen meanwhile stays put. Tested in `OwnershipLedgerIT`.
 - `AcquisitionType` stays TRANSFER for a gift.
+
+## 2026-12-27 - Single-card transfers on the chain (TR-04)
+- `CardTransferOrchestrator` follows the pack-transfer pattern (`collectb.card-transfer.enabled`, on in development): idempotent keys, a new key only after a recorded failure, one `card_transfer_stuck` alert, and it waits for a frozen card or a suspended recipient.
+- The demo cards got tokens on the pretend chain, so they can be sent too. New changelogs 022 to 025 are appended, so a local database needs no reset. Tested with the gift flow in `CardGiftIT`.
