@@ -160,6 +160,21 @@ class VaultIT {
 	}
 
 	@Test
+	void anItemKeepsItsBrandNameWhenTheBrandIsNoLongerActive() throws Exception {
+		adcHeldBy(alice, base());
+		var brand = jdbc.queryForMap("SELECT name, license_status FROM brand WHERE brand_id = ?", brandId);
+		jdbc.update("UPDATE brand SET license_status = 'SUSPENDED' WHERE brand_id = ?", brandId);
+		try {
+			vault(alice.token(), "")
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.items[0].brandId").value(brandId.toString()))
+					.andExpect(jsonPath("$.items[0].brandName").value(brand.get("name")));
+		} finally {
+			jdbc.update("UPDATE brand SET license_status = ? WHERE brand_id = ?", brand.get("license_status"), brandId);
+		}
+	}
+
+	@Test
 	void aCollectorIdInTheRequestIsIgnored() throws Exception {
 		adcHeldBy(bob, base());
 
