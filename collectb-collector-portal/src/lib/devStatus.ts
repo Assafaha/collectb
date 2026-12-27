@@ -92,6 +92,7 @@ export function computeStatus(repoRoot: string): Row[] {
     vault("Open a pack", /\/packs\/\{packId\}\/open"/, /\/open`/),
     vault("See packs I opened", /\/packs\/opened"/, /\/opened[?`"]/),
     vault("Transfer a sealed pack", /\/packs\/\{packId\}\/transfer"/, /\/transfer[?`"]/),
+    vault("Send a card to another collector", /\/adcs\/\{adcId\}\/gift"/, /\/gift[?`"]/),
     {
       area: "Wallet", feature: "Create a wallet for a collector",
       backend: cell(calls("resolveOrCreateWallet"), "Built, automatic at mint time"), app: na("Not visible, by design"),

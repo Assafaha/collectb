@@ -34,6 +34,11 @@ public interface OwnershipRecordRepository extends JpaRepository<OwnershipRecord
 			""")
 	boolean isInSealedPack(@Param("adcId") UUID adcId);
 
+	/** Whether the ADC is promised to something, so only that may move it (TR-02). */
+	@Query(value = "SELECT count(*) > 0 FROM card_reservation WHERE adc_id = :adcId AND status = 'ACTIVE'",
+			nativeQuery = true)
+	boolean isReserved(@Param("adcId") UUID adcId);
+
 	/** The collector's open intervals with their ADCs, leaving out what is still in a sealed pack (PK-04). The id tie-break keeps pages stable. */
 	@Query(value = """
 			select new com.example.collectb.adc.service.VaultItem(a.adcId, o.ownershipId, a.templateId, a.brandId,

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- The code a collector gives to someone who wants to send them a card (TR-05; Collector context). Random, says
+	     nothing about its owner, one per collector, replaced on request; an old code stops working at once. -->
+	<changeSet id="023-01-collector-code" author="claude">
+		<sql><![CDATA[
+			CREATE TABLE collector_code (
+				collector_id UUID NOT NULL CONSTRAINT pk_collector_code PRIMARY KEY
+					CONSTRAINT fk_collector_code_collector REFERENCES collector (collector_id) ON DELETE CASCADE,
+				code VARCHAR(12) NOT NULL CONSTRAINT uq_collector_code UNIQUE,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT ck_collector_code CHECK (code ~ '^[A-HJKMNP-Z2-9]{12}$')
+			);
+		]]></sql>
+	</changeSet>
+</databaseChangeLog>

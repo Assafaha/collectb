@@ -38,6 +38,7 @@ public class OwnershipLedgerService {
 	 * Closes the current interval as TRANSFERRED and appends the new owner's interval, atomically.
 	 *
 	 * @throws SealedPackAdcTransferException the ADC is in a sealed pack, which only moves as a whole
+	 * @throws CardNotMovableException        the ADC is reserved; only what reserved it may move it
 	 */
 	@Transactional
 	public OwnershipRecord transfer(UUID adcId, UUID toCollectorId, UUID toWalletId, AcquisitionType acquisition,
@@ -45,10 +46,19 @@ public class OwnershipLedgerService {
 		if (repository.isInSealedPack(adcId)) {
 			throw new SealedPackAdcTransferException(adcId);
 		}
+		requireNotReserved(adcId);
 		return move(adcId, toCollectorId, toWalletId, acquisition, at);
 	}
 
-	/** The move without the sealed-pack refusal, for {@link PackTransferService}, which moves every card. */
+	/** Under the lock on the open interval, which reserving takes too, so no reservation can slip in between. */
+	private void requireNotReserved(UUID adcId) {
+		repository.findOpenByAdcIdForUpdate(adcId);
+		if (repository.isReserved(adcId)) {
+			throw CardNotMovableException.reserved();
+		}
+	}
+
+	/** The move without those refusals, for {@link PackTransferService} and {@link CardTransferService}. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	OwnershipRecord move(UUID adcId, UUID toCollectorId, UUID toWalletId, AcquisitionType acquisition, Instant at) {
 		if (acquisition == AcquisitionType.ISSUANCE) {
@@ -68,6 +78,7 @@ public class OwnershipLedgerService {
 		if (repository.isInSealedPack(adcId)) {
 			throw new SealedPackAdcTransferException(adcId);
 		}
+		requireNotReserved(adcId);
 		return end(adcId, closedAs, at);
 	}
 

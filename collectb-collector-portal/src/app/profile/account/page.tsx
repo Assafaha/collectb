@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { CollectorCode } from "@/components/CollectorCode";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { ApiError, getMyCollectorProfile, saveMyDetails, type CollectorProfile } from "@/lib/api";
 import { COUNTRIES, US_REGIONS, countryName } from "@/lib/places";
@@ -124,6 +125,7 @@ export default function Profile() {
       {state.kind === "error" && <ErrorState message="Could not load your profile." retryHref="/profile/account" />}
       {state.kind === "ready" && session && (
         <>
+          <CollectorCode accessToken={session.accessToken} />
           <p>{standing(state.profile)}</p>
           <DetailsForm
             profile={state.profile}

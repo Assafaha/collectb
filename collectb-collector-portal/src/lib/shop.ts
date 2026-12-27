@@ -49,7 +49,7 @@ export interface OpenedCard {
 }
 
 /** A POST with the user's token. The API's error bodies here are fixed sentences meant for the collector. */
-async function apiPost<T>(path: string, accessToken: string, body?: unknown, key?: string): Promise<T> {
+export async function apiPost<T>(path: string, accessToken: string, body?: unknown, key?: string): Promise<T> {
   const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}`, Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (key) headers["Idempotency-Key"] = key;
@@ -59,7 +59,7 @@ async function apiPost<T>(path: string, accessToken: string, body?: unknown, key
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    const expected = [400, 403, 409, 429, 503].includes(response.status);
+    const expected = [400, 403, 409, 422, 429, 503].includes(response.status);
     const reason = expected ? await response.text() : "";
     // a JSON body is the framework's, not a sentence for the collector
     throw new ApiError(response.status, reason && !reason.startsWith("{") ? reason : "Something went wrong. Try again.");
