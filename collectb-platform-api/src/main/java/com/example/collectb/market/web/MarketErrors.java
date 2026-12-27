@@ -11,6 +11,9 @@ import com.example.collectb.adc.service.CardNotMovableException;
 import com.example.collectb.collector.service.CollectorNotFoundException;
 import com.example.collectb.commerce.service.BuyerNotEligibleException;
 import com.example.collectb.commerce.service.BuyerRestrictedException;
+import com.example.collectb.commerce.service.TradeNotAllowedException;
+import com.example.collectb.commerce.service.TradeNotFoundException;
+import com.example.collectb.commerce.service.TradeStateException;
 import com.example.collectb.market.MarketException;
 import com.example.collectb.market.service.BidLimitException;
 
@@ -28,12 +31,17 @@ class MarketErrors {
 		return ResponseEntity.status(ex.status()).body(ex.getMessage());
 	}
 
-	@ExceptionHandler({ BidLimitException.class, CardNotMovableException.class })
+	@ExceptionHandler(TradeNotAllowedException.class)
+	ResponseEntity<String> notSellable() {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body("This card cannot be bought right now.");
+	}
+
+	@ExceptionHandler({ BidLimitException.class, CardNotMovableException.class, TradeStateException.class })
 	ResponseEntity<String> conflict(RuntimeException ex) {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
 	}
 
-	@ExceptionHandler({ CardNotFoundException.class, CollectorNotFoundException.class })
+	@ExceptionHandler({ CardNotFoundException.class, CollectorNotFoundException.class, TradeNotFoundException.class })
 	ResponseEntity<String> notFound(RuntimeException ex) {
 		return ResponseEntity.status(HttpStatus.NOT_FOUND)
 				.body(ex instanceof CardNotFoundException ? ex.getMessage() : "Not found");

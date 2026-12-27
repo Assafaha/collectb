@@ -1387,3 +1387,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-27 - Payments for sales between collectors (TR-10)
 - `trade_order` in Commerce holds one sale of one card with its one payment, apart from the pack purchase tables, so pack payments are unchanged. `TradeService` follows the purchase rules: authorize, check again, capture, hand over; void or refund when that fails; recovery and reconciliation for lost reports.
 - `PaymentEventRouter` is now the one entrance for provider reports. Mock provider only. Tested with TR-11 in `TradeIT`.
+
+## 2026-12-27 - Choose an answer, pay, get the card (TR-11)
+- The buyer picks one answer, which reserves the card for 10 minutes; after payment the card changes owner, the bid closes and the chain follows through the TR-04 job. If the card cannot move any more, the buyer is refunded and the bid opens again.
+- At most 10 unpaid reservations in 24 hours, so nobody can block other people's cards. Neither side learns who the other is. Tested in `TradeIT`: two buyers at once, time running out, failed, late, lost, repeated and reordered reports, a card frozen and a seller suspended before and after the money is taken.

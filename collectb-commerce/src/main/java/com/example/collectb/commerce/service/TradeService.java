@@ -61,7 +61,7 @@ public class TradeService {
 	}
 
 	/**
-	 * Records an agreed sale in the caller's transaction, which also reserves the card for it.
+	 * Records an agreed sale in the caller's transaction, which has reserved the card for it.
 	 *
 	 * @throws TradeStateException the buyer left too many sales unpaid today
 	 */

@@ -15,14 +15,19 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.collectb.adc.service.CardNotFoundException;
 import com.example.collectb.adc.service.CardNotMovableException;
 import com.example.collectb.adc.service.CardReservationService;
+import com.example.collectb.adc.service.CardReservationService.Purpose;
 import com.example.collectb.adc.service.SellableCardService;
 import com.example.collectb.adc.service.SellableCardService.SellableCard;
 import com.example.collectb.brand.service.ActiveBrandDirectory;
 import com.example.collectb.catalog.service.PublishedCatalogService;
 import com.example.collectb.collector.service.CollectorService;
+import com.example.collectb.commerce.model.TradeOrder;
+import com.example.collectb.commerce.service.BuyerNotEligibleException;
 import com.example.collectb.commerce.service.CheckoutBuyerPolicy;
+import com.example.collectb.commerce.service.NewTrade;
 import com.example.collectb.commerce.service.SaleCharge;
 import com.example.collectb.commerce.service.SoldPackQueryService;
+import com.example.collectb.commerce.service.TradeService;
 import com.example.collectb.market.model.Bid;
 import com.example.collectb.market.model.BidAnswer;
 import com.example.collectb.market.service.BidService;
@@ -52,11 +57,13 @@ public class CardBiddingService {
 	private final SoldPackQueryService sales;
 	private final SaleCharge charge;
 	private final BidService bids;
+	private final TradeService trades;
 	private final OutboxWriter outbox;
 
 	public CardBiddingService(CollectorService collectors, CheckoutBuyerPolicy traders, PublishedCatalogService catalog,
 			ActiveBrandDirectory brands, SellableCardService sellable, CardReservationService cards,
-			SoldPackQueryService sales, SaleCharge charge, BidService bids, OutboxWriter outbox) {
+			SoldPackQueryService sales, SaleCharge charge, BidService bids, TradeService trades,
+			OutboxWriter outbox) {
 		this.collectors = collectors;
 		this.traders = traders;
 		this.catalog = catalog;
@@ -66,6 +73,7 @@ public class CardBiddingService {
 		this.sales = sales;
 		this.charge = charge;
 		this.bids = bids;
+		this.trades = trades;
 		this.outbox = outbox;
 	}
 
@@ -242,6 +250,52 @@ public class CardBiddingService {
 			case CHOSEN -> throw MarketException.beingBought();
 			case CLOSED -> throw MarketException.bidClosed();
 		});
+	}
+
+	/**
+	 * The buyer takes one answer: both sides now agree on the card and the price. The card is reserved for them while
+	 * they pay. Repeating it returns the same trade while that one stands.
+	 */
+	@Transactional
+	public TradeOrder confirm(UUID userId, UUID bidId, UUID answerId) {
+		UUID buyer = trader(userId);
+		Bid bid = lockOwn(buyer, bidId);
+		BidAnswer answer = bids.findAnswer(answerId).filter(found -> found.bidId().equals(bidId))
+				.orElseThrow(MarketException::answerNotFound);
+		if (bid.status() == Bid.Status.CONFIRMED && answer.status() == BidAnswer.Status.CHOSEN) {
+			return trades.get(bid.tradeId(), buyer);
+		}
+		if (bid.status() != Bid.Status.OPEN) {
+			throw MarketException.bidClosed();
+		}
+		UUID seller = answer.sellerCollectorId();
+		if (answer.status() != BidAnswer.Status.OFFERED || holding(List.of(answer)).isEmpty() || !mayTrade(seller)) {
+			throw MarketException.answerGone();
+		}
+		try {
+			requirePaidFor(cards.requireHeld(answer.adcId(), seller));
+			UUID tradeId = UUID.randomUUID();
+			// first, so that of two buyers the slower one waits here and finds the card taken
+			cards.reserve(answer.adcId(), seller, Purpose.SALE, tradeId);
+			TradeOrder trade = trades.open(new NewTrade(tradeId, answerId, buyer, seller, answer.adcId(),
+					answer.priceMinor(), answer.chargeMinor(), answer.currency()));
+			bids.confirm(bidId, answerId, tradeId);
+			return trade;
+		}
+		catch (CardNotFoundException | CardNotMovableException e) {
+			// someone else was faster; which way is the seller's business
+			throw MarketException.answerGone();
+		}
+	}
+
+	private boolean mayTrade(UUID collectorId) {
+		try {
+			traders.requireEligible(collectorId);
+			return true;
+		}
+		catch (BuyerNotEligibleException e) {
+			return false;
+		}
 	}
 
 	/** The owner does not want to see this bid. The buyer is not told. */

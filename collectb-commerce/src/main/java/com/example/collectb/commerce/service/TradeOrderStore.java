@@ -31,17 +31,16 @@ class TradeOrderStore {
 	}
 
 	TradeOrder insert(NewTrade terms, Duration heldFor) {
-		UUID tradeId = UUID.randomUUID();
 		jdbc.sql("""
 				INSERT INTO trade_order (trade_id, answer_id, buyer_collector_id, seller_collector_id, adc_id, price_minor,
 					charge_minor, currency, attempt_id, created_at, expires_at, updated_at)
 				VALUES (:id, :answer, :buyer, :seller, :adc, :price, :charge, :currency, :attempt, :now, :until, :now)
-				""").param("id", tradeId).param("answer", terms.answerId()).param("buyer", terms.buyerCollectorId())
+				""").param("id", terms.tradeId()).param("answer", terms.answerId()).param("buyer", terms.buyerCollectorId())
 				.param("seller", terms.sellerCollectorId()).param("adc", terms.adcId())
 				.param("price", terms.priceMinor()).param("charge", terms.chargeMinor())
 				.param("currency", terms.currency()).param("attempt", UUID.randomUUID()).param("now", at(Instant.now()))
 				.param("until", at(Instant.now().plus(heldFor))).update();
-		return find(tradeId).orElseThrow();
+		return find(terms.tradeId()).orElseThrow();
 	}
 
 	/** Serializes one buyer's new sales until the transaction ends. */

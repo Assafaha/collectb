@@ -33,6 +33,11 @@ public class MarketException extends RuntimeException {
 		return new MarketException(HttpStatus.CONFLICT, "This bid is no longer open.");
 	}
 
+	/** Says no more: why is about the seller or their card. */
+	static MarketException answerGone() {
+		return new MarketException(HttpStatus.CONFLICT, "This card cannot be bought any more. Choose another answer.");
+	}
+
 	static MarketException beingBought() {
 		return new MarketException(HttpStatus.CONFLICT, "The buyer has chosen this answer.");
 	}
