@@ -68,7 +68,7 @@ A card can be sent or sold only when all of these hold:
 | `collectb-adc` | `card_reservation`, `card_transfer` (ownership move and chain progress), `card_gift` |
 | `collectb-collector` | The collector code |
 | `collectb-market` (new) | `bid`, `bid_answer`, `bid_dismissal` ("Not interested"). No sibling dependencies. |
-| `collectb-commerce` | `trade_order`, seller proceeds. The order stays with the payment, because their states must be saved together. |
+| `collectb-commerce` | `trade_order`, `seller_payout`. The order stays with the payment, because their states must be saved together. |
 | `collectb-platform-api` | Adapters, endpoints, the job that sends single-card transfers to the chain |
 
 ### Reservation
@@ -126,6 +126,7 @@ All under the signed-in collector; no collector id is ever accepted from the cal
 | `POST /collectors/me/bid-inbox/{bidId}/answers`, `POST …/answers/{answerId}/withdraw`, `POST …/{bidId}/dismiss` | Answer with a card and price, take it back, or hide the bid |
 | `POST /collectors/me/bids/{bidId}/answers/{answerId}/confirm` | Choose an answer; creates the trade order |
 | `POST /collectors/me/trades/{tradeId}/pay`, `/cancel`, `GET` | Pay and follow |
+| `GET /collectors/me/proceeds`, `POST …/withdraw` | What I earned; take out everything available |
 
 ### Portal
 

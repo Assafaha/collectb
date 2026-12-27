@@ -11,6 +11,7 @@ import com.example.collectb.adc.service.CardNotMovableException;
 import com.example.collectb.collector.service.CollectorNotFoundException;
 import com.example.collectb.commerce.service.BuyerNotEligibleException;
 import com.example.collectb.commerce.service.BuyerRestrictedException;
+import com.example.collectb.commerce.service.NoSellerPayoutException;
 import com.example.collectb.commerce.service.TradeNotAllowedException;
 import com.example.collectb.commerce.service.TradeNotFoundException;
 import com.example.collectb.commerce.service.TradeStateException;
@@ -36,7 +37,8 @@ class MarketErrors {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body("This card cannot be bought right now.");
 	}
 
-	@ExceptionHandler({ BidLimitException.class, CardNotMovableException.class, TradeStateException.class })
+	@ExceptionHandler({ BidLimitException.class, CardNotMovableException.class, TradeStateException.class,
+			NoSellerPayoutException.class })
 	ResponseEntity<String> conflict(RuntimeException ex) {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
 	}

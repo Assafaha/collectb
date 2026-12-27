@@ -152,6 +152,8 @@ abstract class MarketScenario {
 		jdbc.update("DELETE FROM outbox_event WHERE event_type IN ('card.gift-offered', 'card.transferred')");
 		PackRecordForger.run(jdbc, "DELETE FROM card_transfer WHERE adc_id IN " + adcs);
 		jdbc.update("DELETE FROM outbox_event WHERE event_type = 'bid.opened'");
+		PackRecordForger.run(jdbc, "DELETE FROM seller_payout_item WHERE trade_id IN (SELECT trade_id FROM trade_order WHERE adc_id IN "
+				+ adcs + ")", "DELETE FROM seller_payout");
 		jdbc.update("DELETE FROM trade_payment_event WHERE trade_id IN (SELECT trade_id FROM trade_order WHERE adc_id IN " + adcs + ")");
 		templates.forEach(t -> jdbc.update("UPDATE bid SET status = 'WITHDRAWN', ended_at = now(), trade_id = NULL WHERE template_id = ?", t));
 		jdbc.update("DELETE FROM trade_order WHERE adc_id IN " + adcs);

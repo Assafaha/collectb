@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -239,7 +240,58 @@ class TradeIT extends MarketScenario {
 		assertThat(holder(sale.card())).isEqualTo(alice.collectorId());
 	}
 
+	@Test
+	void theSellerWithdrawsWhatTheyEarnedOnce() throws Exception {
+		withdrawMoney(alice, "early").andExpect(status().isConflict())
+				.andExpect(content().string("There is nothing to withdraw."));
+		Sale sale = agreed(2400);
+		UUID trade = started(sale, MockScenario.SUCCESS);
+		assertThat(proceeds(alice)).contains("\"availableMinor\":0");
+		deliverPayments();
+		assertThat(proceeds(alice)).contains("\"availableMinor\":2328", "\"heldMinor\":0");
+		assertThat(proceeds(bob)).contains("\"availableMinor\":0");
+
+		suspend(alice, true);
+		withdrawMoney(alice, "k").andExpect(status().isForbidden());
+		suspend(alice, false);
+		CountDownLatch go = new CountDownLatch(1);
+		try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+			List<Future<Integer>> both = IntStream.range(0, 2).mapToObj(i -> pool.submit(() -> {
+				go.await();
+				return withdrawMoney(alice, "k" + i).andReturn().getResponse().getStatus();
+			})).toList();
+			go.countDown();
+			assertThat(List.of(both.get(0).get(30, TimeUnit.SECONDS), both.get(1).get(30, TimeUnit.SECONDS)))
+					.containsExactlyInAnyOrder(200, 409);
+		}
+		String key = jdbc.queryForObject("SELECT idempotency_key FROM seller_payout", String.class);
+		withdrawMoney(alice, key).andExpect(status().isOk()).andExpect(jsonPath("$.availableMinor").value(0))
+				.andExpect(jsonPath("$.payouts.length()").value(1))
+				.andExpect(jsonPath("$.payouts[0].amountMinor").value(2328));
+		assertThat(stateOf(trade)).isEqualTo("COMPLETED");
+	}
+
+	@Test
+	void moneyThatWentBackIsNotPaidOut() throws Exception {
+		Sale sale = agreed(2400);
+		UUID trade = started(sale, MockScenario.SUCCESS);
+		deliverPayments();
+		router.onProviderEvent(payments.forge("late-refund", attempt(trade), PaymentEventType.REFUNDED, 2400, "USD"));
+		assertThat(stateOf(trade)).as("the buyer keeps the card").isEqualTo("COMPLETED");
+		assertThat(proceeds(alice)).contains("\"availableMinor\":0", "\"heldMinor\":2328");
+		withdrawMoney(alice, "k").andExpect(status().isConflict());
+	}
+
 	// ---- helpers ----
+
+	private String proceeds(Collector seller) throws Exception {
+		return text(as(seller, get(ME + "/proceeds")).andExpect(status().isOk()));
+	}
+
+	private ResultActions withdrawMoney(Collector seller, String key) throws Exception {
+		return as(seller, post(ME + "/proceeds/withdraw").header("Idempotency-Key", key));
+	}
+
 
 	private Sale agreed(long price) throws Exception {
 		return answered(bob, openAndTakeCard(alice), price);

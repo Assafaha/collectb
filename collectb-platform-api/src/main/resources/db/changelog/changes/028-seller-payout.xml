@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- Money a collector took out of their card sales (TR-12; Commerce context). What is owed is not stored: it is every
+	     completed trade order without a payout item. The trade is the item's key, so it is paid at most once. -->
+	<changeSet id="028-01-seller-payout" author="claude">
+		<sql splitStatements="false"><![CDATA[
+			CREATE TABLE seller_payout (
+				payout_id UUID NOT NULL CONSTRAINT pk_seller_payout PRIMARY KEY,
+				collector_id UUID NOT NULL CONSTRAINT fk_seller_payout_collector
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				amount_minor BIGINT NOT NULL,
+				currency CHAR(3) NOT NULL,
+				provider VARCHAR(40) NOT NULL,
+				idempotency_key VARCHAR(100) NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				CONSTRAINT uq_seller_payout_key UNIQUE (collector_id, idempotency_key),
+				CONSTRAINT ck_seller_payout_amount CHECK (amount_minor > 0)
+			);
+			CREATE TABLE seller_payout_item (
+				trade_id UUID NOT NULL CONSTRAINT pk_seller_payout_item PRIMARY KEY
+					CONSTRAINT fk_seller_payout_item_trade REFERENCES trade_order (trade_id) ON DELETE RESTRICT,
+				payout_id UUID NOT NULL CONSTRAINT fk_seller_payout_item_payout
+					REFERENCES seller_payout (payout_id) ON DELETE RESTRICT
+			);
+			CREATE INDEX ix_seller_payout_item_payout ON seller_payout_item (payout_id);
+
+			CREATE FUNCTION refuse_seller_payout_change() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN
+				RAISE EXCEPTION 'a seller payout is written once';
+			END $$;
+			CREATE TRIGGER trg_seller_payout_immutable BEFORE UPDATE OR DELETE ON seller_payout
+				FOR EACH ROW EXECUTE FUNCTION refuse_seller_payout_change();
+			CREATE TRIGGER trg_seller_payout_item_immutable BEFORE UPDATE OR DELETE ON seller_payout_item
+				FOR EACH ROW EXECUTE FUNCTION refuse_seller_payout_change();
+		]]></sql>
+	</changeSet>
+</databaseChangeLog>

@@ -1391,3 +1391,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-27 - Choose an answer, pay, get the card (TR-11)
 - The buyer picks one answer, which reserves the card for 10 minutes; after payment the card changes owner, the bid closes and the chain follows through the TR-04 job. If the card cannot move any more, the buyer is refunded and the bid opens again.
 - At most 10 unpaid reservations in 24 hours, so nobody can block other people's cards. Neither side learns who the other is. Tested in `TradeIT`: two buyers at once, time running out, failed, late, lost, repeated and reordered reports, a card frozen and a seller suspended before and after the money is taken.
+
+## 2026-12-27 - Seller proceeds and pretend withdrawal (TR-12)
+- A seller's balance is every completed sale not paid out yet: the price less the card charge, available at once. Withdrawing takes all of it, once, with an idempotency key. Money that went back to the buyer, or that the provider contradicts, is held; a suspended account's money waits.
+- Only the mock provider can pay out, so no money moves. Tested in `TradeIT`, including two withdrawals at once.
