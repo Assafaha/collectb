@@ -181,6 +181,79 @@ describe("ChatRoom", () => {
     confirm.mockRestore();
   });
 
+  it("sends a report and keeps the half-written message", async () => {
+    show();
+    fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "half" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Report or block/ }));
+    expect(screen.getByLabelText("Your message")).not.toBeVisible();
+    fireEvent.change(screen.getByLabelText("What is wrong with it?"), { target: { value: "THREAT" } });
+    expect(screen.getByText(/call your local emergency number/)).toBeInTheDocument();
+    calls.mockReturnValueOnce(answer(204));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    expect(await screen.findByText(/Your report was sent. You may still see the message/)).toBeInTheDocument();
+    expect(calls).toHaveBeenCalledWith("POST", "/api/v1/community/rooms/b/messages/m1/report", '{"reason":"THREAT"}');
+    expect(screen.getByLabelText("Your message")).toHaveValue("half");
+    expect(screen.getByRole("article")).toHaveTextContent("Reported");
+
+    const open = screen.getByRole("button", { name: /^Report or block/ });
+    fireEvent.click(open);
+    fireEvent.keyDown(screen.getByLabelText("What is wrong with it?"), { key: "Escape" });
+    expect(screen.queryByRole("form", { name: "Report or block" })).not.toBeInTheDocument();
+    expect(open).toHaveFocus();
+  });
+
+  it("blocks before it reports, and still reports when the message is gone", async () => {
+    show();
+    fireEvent.click(screen.getByRole("button", { name: /^Report or block/ }));
+    fireEvent.change(screen.getByLabelText("What is wrong with it?"), { target: { value: "THREAT" } });
+    fireEvent.click(screen.getByLabelText("Also block ada"));
+    calls.mockReturnValueOnce(answer(404)).mockReturnValueOnce(answer(204));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    expect(await screen.findByText(/Your report was sent.*could not be blocked/)).toBeInTheDocument();
+    expect(calls.mock.calls.map(([, path]) => path.split("/").at(-1))).toEqual(["block-author", "report"]);
+  });
+
+  it("keeps the newest list when two blocks answer in the other order", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    let slow: (answer: unknown) => void = () => {};
+    show({}, [message(1), message(2, { nickname: "bob" }), message(3, { nickname: "cy" })]);
+    const block = async (name: string) => {
+      fireEvent.click(screen.getByText(name).closest("article")!.querySelector("button")!);
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Block without reporting" })));
+    };
+    calls.mockReturnValueOnce(answer(204)).mockReturnValueOnce(new Promise((resolve) => (slow = resolve)));
+    await block("ada");
+    calls.mockReturnValueOnce(answer(204)).mockReturnValueOnce(answer(200, { items: [message(3, { nickname: "cy" })], cursor: 5, more: false }));
+    await block("bob");
+    await waitFor(() => expect(screen.queryByText("text 1")).not.toBeInTheDocument());
+    const late = await answer(200, { items: [message(2, { nickname: "bob" }), message(3, { nickname: "cy" })], cursor: 5, more: false });
+    await act(async () => slow(late));
+    expect(screen.queryByText("text 2")).not.toBeInTheDocument();
+    expect(screen.getByText("text 3")).toBeInTheDocument();
+  });
+
+  it("starts the list afresh after a block, and drops an answer that was asked for before it", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+    let arrive: (answer: unknown) => void = () => {};
+    calls.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    show({}, [message(1), message(2, { nickname: "bob" })]);
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+
+    calls.mockReturnValueOnce(answer(204)).mockReturnValueOnce(answer(200, { items: [message(2, { nickname: "bob" })], cursor: 7, more: false }));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Report or block/ })[0]);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Block without reporting" })));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.queryByText("text 1")).not.toBeInTheDocument();
+
+    const late = await answer(200, { items: [message(3)], cursor: 6, more: false });
+    await act(async () => arrive(late));
+    expect(screen.queryByText("text 3")).not.toBeInTheDocument();
+    calls.mockReturnValueOnce(answer(200, { items: [], cursor: 7, more: false }));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    expect(calls).toHaveBeenLastCalledWith("GET", "/api/v1/community/rooms/b/messages?since=7", undefined);
+  });
+
   it("shows older messages above, and hides the name of a closed account", async () => {
     calls.mockReturnValueOnce(answer(200, { items: [message(1, { nickname: null, formerCollector: true })], cursor: 9, more: false }));
     show({}, [message(5)], true);

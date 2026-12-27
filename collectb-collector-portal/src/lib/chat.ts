@@ -23,6 +23,7 @@ export interface ChatMessage {
   mine: boolean;
   text: string | null;
   createdAt: string;
+  /** Not shown any more: deleted by its author, or hidden after reports. */
   deleted: boolean;
 }
 
@@ -112,11 +113,40 @@ export async function sendMessage(accessToken: string, brandId: string, clientMe
 }
 
 export async function deleteMessage(accessToken: string, brandId: string, messageId: string): Promise<void> {
-  await call("DELETE", `${messagesOf(brandId)}/${encodeURIComponent(messageId)}`, accessToken);
+  await call("DELETE", messageOf(brandId, messageId), accessToken);
 }
 
 export async function acceptRules(accessToken: string): Promise<void> {
   await call("POST", "/api/v1/community/me/rules", accessToken, { version: RULES_VERSION });
+}
+
+export type ReportReason = "SPAM" | "INSULT" | "HATE" | "THREAT" | "CHILD_SAFETY" | "NICKNAME" | "OTHER";
+
+const messageOf = (brandId: string, messageId: string) => `${messagesOf(brandId)}/${encodeURIComponent(messageId)}`;
+
+export async function reportMessage(accessToken: string, brandId: string, messageId: string, reason: ReportReason): Promise<void> {
+  await call("POST", `${messageOf(brandId, messageId)}/report`, accessToken, { reason });
+}
+
+/** Hides everything its author writes, in every room, for this collector only. */
+export async function blockAuthor(accessToken: string, brandId: string, messageId: string): Promise<void> {
+  await call("POST", `${messageOf(brandId, messageId)}/block-author`, accessToken);
+}
+
+export interface Block {
+  blockId: string;
+  /** Null when the account is closed. */
+  nickname: string | null;
+}
+
+const BLOCKS = "/api/v1/community/me/blocks";
+
+export async function getBlocks(accessToken: string): Promise<Block[]> {
+  return (await read<{ items: Block[] }>(BLOCKS, accessToken)).items;
+}
+
+export async function unblock(accessToken: string, blockId: string): Promise<void> {
+  await call("DELETE", `${BLOCKS}/${encodeURIComponent(blockId)}`, accessToken);
 }
 
 /** The list with newer versions of messages put in and deleted ones taken out, oldest first. */

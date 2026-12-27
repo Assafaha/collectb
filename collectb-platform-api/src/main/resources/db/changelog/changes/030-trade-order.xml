@@ -5,7 +5,7 @@
 	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
 		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
 
-	<changeSet id="029-01-reserve-for-sale" author="claude">
+	<changeSet id="030-01-reserve-for-sale" author="claude">
 		<sql><![CDATA[
 			ALTER TABLE card_reservation DROP CONSTRAINT ck_card_reservation_purpose;
 			ALTER TABLE card_reservation ADD CONSTRAINT ck_card_reservation_purpose CHECK (purpose IN ('GIFT', 'SALE'));
@@ -15,7 +15,7 @@
 	<!-- One sale of one card between two collectors (TR-10; Commerce context), with its one payment in the same row, so
 	     that the two states are always saved together. Separate from transaction and payment_attempt, which describe a
 	     brand's pack sale. payment_status is null until the buyer pays. The terms never change; see the trigger. -->
-	<changeSet id="029-02-trade-order" author="claude">
+	<changeSet id="030-02-trade-order" author="claude">
 		<sql splitStatements="false"><![CDATA[
 			CREATE TABLE trade_order (
 				trade_id UUID NOT NULL CONSTRAINT pk_trade_order PRIMARY KEY,

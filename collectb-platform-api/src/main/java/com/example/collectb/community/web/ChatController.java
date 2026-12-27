@@ -27,6 +27,8 @@ import com.example.collectb.collector.service.CollectorActor;
 import com.example.collectb.collector.service.NicknameService;
 import com.example.collectb.collector.service.NicknameService.PublicName;
 import com.example.collectb.community.service.ChatAccessDeniedException;
+import com.example.collectb.community.service.ChatBlockService;
+import com.example.collectb.community.service.ChatBlockService.Block;
 import com.example.collectb.community.service.ChatBrandPolicy.BrandRoom;
 import com.example.collectb.community.service.ChatMessageNotFoundException;
 import com.example.collectb.community.service.ChatMessageService;
@@ -35,8 +37,10 @@ import com.example.collectb.community.service.ChatMessageService.Page;
 import com.example.collectb.community.service.ChatMessageService.Posted;
 import com.example.collectb.community.service.ChatRefusedException;
 import com.example.collectb.community.service.ChatRefusedException.Reason;
+import com.example.collectb.community.service.ChatReportService;
 import com.example.collectb.community.service.ChatRoomNotFoundException;
 import com.example.collectb.community.service.ChatRoomService;
+import com.example.collectb.community.service.ReportReason;
 import com.example.collectb.web.RequestRateLimiter;
 
 /**
@@ -70,18 +74,33 @@ public class ChatController {
 	public record RulesRequest(int version) {
 	}
 
+	public record ReportRequest(ReportReason reason) {
+	}
+
+	/** @param nickname the name they have now; null when their account is closed */
+	public record BlockResponse(UUID blockId, String nickname) {
+	}
+
+	public record BlocksResponse(List<BlockResponse> items) {
+	}
+
 	public record RoomsResponse(List<RoomResponse> items) {
 	}
 
 	private final ChatRoomService rooms;
 	private final ChatMessageService messages;
+	private final ChatReportService reports;
+	private final ChatBlockService blocks;
 	private final NicknameService nicknames;
-	/** Counts refused messages and repeated deletes too, which the limits on messages do not. */
+	/** For everything that writes. Counts refused messages and repeated deletes too, which the limits on messages do not. */
 	private final RequestRateLimiter limiter = new RequestRateLimiter(60);
 
-	public ChatController(ChatRoomService rooms, ChatMessageService messages, NicknameService nicknames) {
+	public ChatController(ChatRoomService rooms, ChatMessageService messages, ChatReportService reports,
+			ChatBlockService blocks, NicknameService nicknames) {
 		this.rooms = rooms;
 		this.messages = messages;
+		this.reports = reports;
+		this.blocks = blocks;
 		this.nicknames = nicknames;
 	}
 
@@ -125,6 +144,40 @@ public class ChatController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void delete(Authentication authentication, @PathVariable UUID brandId, @PathVariable UUID messageId) {
 		messages.deleteOwn(writer(authentication), brandId, messageId);
+	}
+
+	/** The same answer whether or not it hides the message, so that nobody learns how many others reported it. */
+	@PostMapping("/rooms/{brandId}/messages/{messageId}/report")
+	public ResponseEntity<Void> report(Authentication authentication, @PathVariable UUID brandId,
+			@PathVariable UUID messageId, @RequestBody ReportRequest request) {
+		if (request.reason() == null) {
+			return ResponseEntity.badRequest().build();
+		}
+		reports.report(writer(authentication), brandId, messageId, request.reason());
+		return ResponseEntity.noContent().build();
+	}
+
+	@PostMapping("/rooms/{brandId}/messages/{messageId}/block-author")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void blockAuthor(Authentication authentication, @PathVariable UUID brandId, @PathVariable UUID messageId) {
+		blocks.blockAuthor(writer(authentication), brandId, messageId);
+	}
+
+	@GetMapping("/me/blocks")
+	public BlocksResponse blocks(Authentication authentication) {
+		List<Block> found = blocks.blocks(CollectorActor.userId(authentication));
+		Map<UUID, PublicName> names = nicknames
+				.publicNames(found.stream().map(Block::blockedCollectorId).collect(Collectors.toSet()));
+		return new BlocksResponse(found.stream().map(block -> {
+			PublicName name = names.get(block.blockedCollectorId());
+			return new BlockResponse(block.blockId(), name == null || name.closed() ? null : name.nickname());
+		}).toList());
+	}
+
+	@DeleteMapping("/me/blocks/{blockId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void unblock(Authentication authentication, @PathVariable UUID blockId) {
+		blocks.unblock(writer(authentication), blockId);
 	}
 
 	@PostMapping("/me/rules")
