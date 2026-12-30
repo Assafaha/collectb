@@ -139,7 +139,7 @@ class PackRefundIT {
 		bob = registerCollector();
 		admin = token(mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"email": "admin@example.com", "password": "abc123"}
+						{"email": "padmin@example.com", "password": "abc123"}
 						"""))
 				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
 		order = holds.hold(alice.collectorId(), definition, UUID.randomUUID().toString()).order();
@@ -201,7 +201,7 @@ class PackRefundIT {
 		assertThat(jdbc.queryForMap("""
 				SELECT r.reason, u.email FROM pack_refund r JOIN platform_user u ON u.user_id = r.requested_by_user_id
 				WHERE r.pack_id = ?
-				""", order.packId())).containsEntry("reason", "test reason").containsEntry("email", "admin@example.com");
+				""", order.packId())).containsEntry("reason", "test reason").containsEntry("email", "padmin@example.com");
 		assertThat(jdbc.queryForList("""
 				SELECT jsonb_object_keys(payload) FROM outbox_event
 				WHERE event_type = 'pack.refund-requested' AND aggregate_id = ?
@@ -320,7 +320,7 @@ class PackRefundIT {
 		refund(alice.token()).andExpect(status().isForbidden());
 		refund(token(mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"email": "breviewer2@example.com", "password": "abc123"}
+						{"email": "buser2@example.com", "password": "abc123"}
 						"""))
 				.andReturn().getResponse().getContentAsString())).andExpect(status().isForbidden());
 		mockMvc.perform(post("/api/v1/admin/packs/" + order.packId() + "/refund")
@@ -431,7 +431,7 @@ class PackRefundIT {
 				SELECT a.action, a.reason, u.email FROM pack_mint_operator_action a
 				JOIN platform_user u ON u.user_id = a.user_id WHERE a.pack_id = ?
 				""", order.packId())).containsEntry("action", "RELEASE_REQUESTED").containsEntry("reason", "test reason")
-				.containsEntry("email", "admin@example.com");
+				.containsEntry("email", "padmin@example.com");
 		operate("release", 1, admin).andExpect(status().isOk());
 		assertThat(operatorActions()).as("a repeat records nothing new").isOne();
 		refund(admin).andExpect(status().isOk());
@@ -691,7 +691,7 @@ class PackRefundIT {
 	}
 
 	private UUID adminId() {
-		return jdbc.queryForObject("SELECT user_id FROM platform_user WHERE email = 'admin@example.com'", UUID.class);
+		return jdbc.queryForObject("SELECT user_id FROM platform_user WHERE email = 'padmin@example.com'", UUID.class);
 	}
 
 	private void ageAttempts() {

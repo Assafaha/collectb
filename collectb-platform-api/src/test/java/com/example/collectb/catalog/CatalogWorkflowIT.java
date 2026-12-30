@@ -48,7 +48,7 @@ class CatalogWorkflowIT {
 
 	@Test
 	void brandEditorCreatesCatalogAndBrandAdminReviewsAndPublishesWithStepUp() throws Exception {
-		String adminToken = login("admin@example.com", "abc123");
+		String adminToken = login("padmin@example.com", "abc123");
 		String brandId = createActiveBrand(adminToken);
 		String editorEmail = "catalog-editor-" + UUID.randomUUID() + "@example.com";
 		String reviewerEmail = "catalog-reviewer-" + UUID.randomUUID() + "@example.com";
@@ -163,7 +163,7 @@ class CatalogWorkflowIT {
 
 	@Test
 	void collectionAndTemplateMutationsRequireTheAssignedBrandScope() throws Exception {
-		String adminToken = login("admin@example.com", "abc123");
+		String adminToken = login("padmin@example.com", "abc123");
 		String brandId = createActiveBrand(adminToken);
 		String editorEmail = "catalog-scope-" + UUID.randomUUID() + "@example.com";
 		register(editorEmail);

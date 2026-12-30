@@ -50,7 +50,7 @@ class CatalogMfaEnforcementIT {
 
 	@Test
 	void approvePublishAndRetireAreRejectedWithoutMfaAndSucceedWithIt() throws Exception {
-		String adminToken = login("admin@example.com", "abc123");
+		String adminToken = login("padmin@example.com", "abc123");
 		String brandId = createActiveBrand(adminToken);
 		User editor = newUser(adminToken, brandId, "BRAND_EDITOR");
 		User reviewer = newUser(adminToken, brandId, "BRAND_ADMIN");

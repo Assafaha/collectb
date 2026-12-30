@@ -24,18 +24,18 @@ All five users share the same password.
 
 | Email | Password | Display name | Actor type | Role (scope) | Notes |
 |---|---|---|---|---|---|
-| `admin@example.com` | `abc123` | Assaf Aharoni | `PLATFORM_ADMIN` | `PLATFORM_ADMIN` (platform-wide) | Root seed user. Can manage brands and identity, read any collector (`COLLECTOR_PROFILE:READ_ANY`), and suspend, reinstate or close collectors (`COLLECTOR_PROFILE:SUSPEND_ANY`, `COLLECTOR_PROFILE:CLOSE_ANY`). |
-| `breviewer2@example.com` | `abc123` | breviewer2 | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. Author of the sample catalog and packs. |
-| `breviewer1@example.com` | `abc123` | breviewer1 | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. Approved the sample catalog and packs. |
-| `assaf@example.com` | `abc123` | assaf | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. With several brand admins, content one creates or last edits can be reviewed by another (never by its creator or last editor). |
+| `padmin@example.com` | `abc123` | Assaf Aharoni | `PLATFORM_ADMIN` | `PLATFORM_ADMIN` (platform-wide) | Root seed user. Can manage brands and identity, read any collector (`COLLECTOR_PROFILE:READ_ANY`), and suspend, reinstate or close collectors (`COLLECTOR_PROFILE:SUSPEND_ANY`, `COLLECTOR_PROFILE:CLOSE_ANY`). |
+| `buser2@example.com` | `abc123` | buser2 | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. Author of the sample catalog and packs. |
+| `buser1@example.com` | `abc123` | buser1 | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. Approved the sample catalog and packs. With two brand admins, content one creates or last edits can be reviewed by the other (never by its creator or last editor). |
 | `omri@example.com` | `abc123` | Omri Harari | `COLLECTOR` | `COLLECTOR` (own account) | Has a collector profile: account `ACTIVE`, eligibility `ELIGIBLE`, KYC and onboarding `NOT_STARTED`. A confirmed birth date and place (US, NY), so the purchase age and place checks pass. |
+| `assaf@example.com` | `abc123` | assaf | `COLLECTOR` | `COLLECTOR` (own account) | Second collector, with the same profile state as Omri but an empty collection. |
 
 ## Sample catalog (Pokemon brand)
 
 Also development-only (context `dev-seed`, `007-seed-catalog-demo.xml` + `catalog-demo.sql`): one
 `PUBLISHED` collection `CELEBRATIONS-25` with one `PUBLISHED` template `CHARIZARD-004` (Charizard 4/102,
 `Holo Rare`, edition size 1000) and its artwork, so the portal has content without creating it by hand.
-It was authored by `breviewer2@example.com` and approved by `breviewer1@example.com`, matching the independent-review rule.
+It was authored by `buser2@example.com` and approved by `buser1@example.com`, matching the independent-review rule.
 The fixed ids are in the SQL.
 
 A second `PUBLISHED` collection, `KANTO-DEMO`, holds 60 `PUBLISHED` templates for building packs. It is an
@@ -68,7 +68,7 @@ file (CAT-09) when a pack is filled; the seeded templates carry no metadata fiel
 Notes:
 - Passwords are stored as Argon2id hashes (`{argon2}` prefix); the plaintext above is only what you
   type at login.
-- `admin@example.com` also has a placeholder Google OIDC credential record with no usable secret.
+- `padmin@example.com` also has a placeholder Google OIDC credential record with no usable secret.
   It is not a way to log in.
 - Login is OAuth2 authorization code + PKCE only (no password grant). For API smoke tests there is
   also `POST /api/v1/auth/login` with `{"email": "...", "password": "..."}`, which returns an
