@@ -323,6 +323,30 @@ class PackOpenIT {
 		open(alice, order.packId()).andExpect(status().isOk());
 	}
 
+	/** The chain numbers tokens in batch order, so draw order would show a sealed pack's slots, and so its rarities. */
+	@Test
+	void theBatchOrderSaysNothingAboutTheDraw() {
+		scenario.reset();
+		// the draw runs exactly against the id order, so a batch in draw order can never pass by luck
+		PackRecordForger.run(jdbc, """
+				CREATE TEMP TABLE redrawn ON COMMIT DROP AS
+				SELECT p.pack_id, p.position, c.adc_id
+				FROM (SELECT pack_id, position, row_number() OVER (ORDER BY position) AS n FROM pack_adc WHERE pack_id = '%1$s') p
+				JOIN (SELECT adc_id, row_number() OVER (ORDER BY adc_id DESC) AS n FROM pack_adc WHERE pack_id = '%1$s') c
+				ON c.n = p.n""".formatted(order.packId()),
+				"DELETE FROM pack_adc WHERE pack_id = '" + order.packId() + "'",
+				"INSERT INTO pack_adc (pack_id, position, adc_id) SELECT pack_id, position, adc_id FROM redrawn");
+		List<UUID> byId = jdbc.queryForList("SELECT adc_id FROM pack_adc WHERE pack_id = ? ORDER BY adc_id", UUID.class,
+				order.packId());
+		assertThat(byId).as("ids are random, not made in the order of the draw").allMatch(id -> id.version() == 4);
+
+		mints.request(order.packId());
+		mintToTheEnd();
+
+		assertThat(jdbc.queryForList("SELECT adc_id FROM blockchain_token WHERE request_key = ? ORDER BY batch_position",
+				UUID.class, "pack-mint:" + order.packId())).hasSize(CARDS).isEqualTo(byId);
+	}
+
 	@Test
 	void aRepeatedRequestStartsOneAttempt() {
 		mints.request(order.packId());

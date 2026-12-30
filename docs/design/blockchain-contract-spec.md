@@ -24,7 +24,7 @@ The chain is proof, not the product. The off-chain ledger stays the authority on
   publicly links the collector's own wallet to their platform wallet and its cards; tell the collector before they withdraw.
 - A request id is the hash of a key that contains a random UUID.
 - Batch items must be ordered by random ADC id, never by draw slot, or the token order would reveal the slot and its rarity
-  odds. **Today's code does not do this:** `PackMintService` sends a pack in draw order. It must change before any real chain (§11).
+  odds. `PackMintService` does this (PK-34h).
 
 ## 3. Roles and keys
 
@@ -152,9 +152,9 @@ chain only protect against other chain accounts.
 - Disabled by default, no keys in the repository, with manual test instructions. Needs a changeset for the signed
   transactions.
 
-**Before any real chain: batch order (needs its own card)**
-- `PackMintService` submits a pack ordered by random ADC id, not by draw position. A test checks that token order does not
-  follow the slots.
+**Before any real chain: batch order**
+- Done (PK-34h): `PackMintService` submits a pack ordered by random ADC id, not by draw position, and `PackOpenIT` checks that
+  the order does not follow the slots.
 
 **A-10 (passport snapshots)**
 - The initial passport hash is immutable from mint, so the snapshot is salted. Today's stand-in is safe only because it

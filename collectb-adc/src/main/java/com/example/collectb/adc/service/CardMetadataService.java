@@ -69,7 +69,7 @@ public class CardMetadataService {
 	/** Writes the file of up to {@code limit} cards that have none; a card that fails is left for the next run. */
 	public int generatePending(int limit) {
 		List<UUID> pending = tx.execute(status -> em.createNativeQuery("""
-				SELECT adc_id FROM card_metadata WHERE generated_at IS NULL ORDER BY created_at LIMIT :n
+				SELECT adc_id FROM card_metadata WHERE generated_at IS NULL ORDER BY created_at, adc_id LIMIT :n
 				""", UUID.class).setParameter("n", limit).getResultList());
 		int written = 0;
 		for (UUID adcId : pending == null ? List.<UUID>of() : pending) {
@@ -113,7 +113,7 @@ public class CardMetadataService {
 	public List<UUID> overdue(int minutes) {
 		return em.createNativeQuery("""
 				SELECT adc_id FROM card_metadata WHERE generated_at IS NULL
-				AND created_at < now() - make_interval(mins => :m) ORDER BY created_at LIMIT 100
+				AND created_at < now() - make_interval(mins => :m) ORDER BY created_at, adc_id LIMIT 100
 				""", UUID.class).setParameter("m", minutes).getResultList();
 	}
 
