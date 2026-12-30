@@ -1455,3 +1455,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Owner request: `assaf@example.com` is now a second collector with a profile and an empty collection, no longer a brand admin. `admin@example.com` is now `padmin@example.com`; `breviewer1` and `breviewer2` are now `buser1` and `buser2`, email and display name.
 - The seed was edited in place, so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.
 - Verified with the full backend suite; the seed user test now checks that `assaf@example.com` is a collector only.
+
+## 2026-12-30 - Brand applications are deferred (D-08)
+- The loop took the card's recommended option: no application workflow in the MVP, because brands are few and each comes with an agreement. Platform Admins keep creating brands. BA-01 to BA-05 are deferred; BA-06 (suspend, reinstate, revoke) stays and no longer waits for them.
+- Decision record in `mvp-architecture-validation.md`; the main design doc says so where it describes the workflow.
+- `.claude/loop.md` now covers the whole board except PR-01 and PR-02 (owner, in chat).

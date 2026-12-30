@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2026-12-27.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2026-12-30.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -90,6 +90,7 @@ These principles recur throughout the source and are collected here so they can 
 | On-chain anchoring (D-04) | Issuance hash and initial passport hash at mint; later passport versions by periodic Merkle checkpoints. SHA-256 over canonical JSON. No personal data. |
 | Wallets and transfers (D-05) | One platform-managed wallet per collector for now; transfers only between platform wallets. For a sealed pack, and since 2026-12-27 for a single card, the ledger moves first and the chain follows. |
 | Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
+| Brand applications (D-08) | Deferred (2026-12-30). A Platform Admin creates each brand after an agreement made outside the platform; "For brands" on the public site is an information and contact page. Suspending, reinstating and revoking a brand stay in scope. |
 | Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
 | Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
@@ -293,6 +294,8 @@ Implementation-oriented definitions for each domain object. Each table lists rec
 A Brand represents a trusted issuer within the platform and must be treated as a privileged business entity rather than a standard user account. Brands can create collections, issue Authenticated Digital Collectibles, define scarcity and governance rules, manage collector experiences, and control official digital asset ecosystems. For this reason, Brand creation must not be exposed as an unrestricted public self-service action.
 
 The platform should support public user registration, but Brand activation should follow an approval workflow. A user may submit a Brand Application, but only a Platform Administrator may approve the application and create or activate the Brand tenant.
+
+> **Not in the MVP (D-08, 2026-12-30).** Until the application workflow is built, a Platform Administrator creates each brand after an agreement made outside the platform. The rest of this section describes the later workflow; suspending and revoking a brand stay in scope.
 
 ##### Registration Strategy
 
