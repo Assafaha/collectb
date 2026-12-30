@@ -1455,3 +1455,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Owner request: `assaf@example.com` is now a second collector with a profile and an empty collection, no longer a brand admin. `admin@example.com` is now `padmin@example.com`; `breviewer1` and `breviewer2` are now `buser1` and `buser2`, email and display name.
 - The seed was edited in place, so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.
 - Verified with the full backend suite; the seed user test now checks that `assaf@example.com` is a collector only.
+
+## 2026-12-30 - Bid and send-card tests wait for the focus
+- `BidForm.test.tsx` checked the focus as soon as the confirmation appeared, sometimes before the effect that moves it had run, and failed CI on an unrelated PR. It and `SendCard.test.tsx` now wait for it. Tests only.
+- Not reproduced locally (24 parallel runs passed before the fix, and 24 after); the CI log shows the text present and the focus not yet moved. All portal tests pass.
