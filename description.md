@@ -1464,3 +1464,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-30 - Continuity: exports first (D-10)
 - The loop took the card's recommended option: build X-01 to X-04 and R-03; escrow, successor operator and step-in rights are contracts, not code.
 - Each TBD-CP item is now decided or parked with an owner and a time to look again. Card metadata stays in object storage only: there are no passport snapshots yet that could be published elsewhere.
+
+## 2026-12-30 - Which identity events are audited (D-11)
+- The loop took the card's recommended option, an append-only table in a new `collectb-audit` module, and listed the event names and fields.
+- One change: audit rows do not go through the outbox. D-07 keeps personal data out of outbox events, and an audit row holds an IP address.
+- What was typed in a failed login for an unknown account is not stored: people type passwords into the wrong field.

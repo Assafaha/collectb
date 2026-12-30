@@ -524,7 +524,33 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 - `BRAND_EDITOR` prepares content and may submit for review but must never approve its own work, issue/mint/assign ADCs, administer users, or perform lifecycle actions; destructive operations are blocked once content is approved, published, referenced by an ADC, or needed for provenance.
 - `PLATFORM_ADMIN` is not a superuser: no catalog authoring, ADC issuance, custody operations, blockchain submission, or asset-lifecycle actions. The source adds separation-of-duties roles — `PLATFORM_SECURITY_ADMIN`, `PLATFORM_COMPLIANCE_ADMIN`, `PLATFORM_OPERATIONS_ADMIN`, `PLATFORM_ASSET_OPERATOR` (freeze/recovery/burn under case-based dual approval), and a time-limited break-glass `PLATFORM_SUPER_ADMIN` — none of which exist yet. The permission catalog is version-controlled and deployed with the application, not created at runtime.
 - Neither specified role includes ADC issuance and the source gives no `BRAND_ADMIN` specification; who may issue was decided in D-06 (a brand-scoped `BRAND_ISSUER`).
-- Identity milestone acceptance includes "unauthorized cross-brand access is denied **and written to the audit trail**" and traceable sensitive identity events (actor, actor type, source, timestamp, object, correlation ID). There is no Audit module yet, so those events (login, failed login, token issuance, role/permission changes, privileged access, access denial) are not persisted.
+- Identity milestone acceptance includes "unauthorized cross-brand access is denied **and written to the audit trail**" and traceable sensitive identity events (actor, actor type, source, timestamp, object, correlation ID). There is no Audit module yet, so those events (login, failed login, token issuance, role/permission changes, privileged access, access denial) are not persisted. What they will hold is decided in D-11 below.
+
+### Decision D-11 (2026-12-30): identity audit events
+
+**Chosen by the loop: the card's recommended option (A), with one change marked below. The owner can overrule it.** Nothing is built yet (E-03 to E-05).
+
+| Question | Decision |
+|---|---|
+| Where | An append-only table `audit_event`, owned by a new module `collectb-audit`. No update or delete in the code, and a database trigger refuses both. Taking those rights from the application's database login needs PK-26. |
+| How it is written | A change writes its audit row in its own transaction, so neither exists without the other. A failed login or a refusal has no transaction that commits, so it is written in one of its own. |
+| Not through the outbox (changed) | The card proposed the outbox. Its events never carry personal data (D-07), and an audit row holds an IP address, so audit rows are written directly. |
+| Later | A daily copy to storage that cannot be changed, once the retention period is known (question for the lawyer, D-07). |
+
+| Event | Written when |
+|---|---|
+| `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `LOGOUT` | Somebody signs in, fails to, or signs out |
+| `TOKEN_ISSUED`, `TOKEN_REVOKED` | With the client and the scopes, never the token |
+| `MFA_ENROLLED`, `MFA_DISABLED`, `MFA_SUCCEEDED`, `MFA_FAILED`, `RECOVERY_CODE_USED` | The second factor is set up, removed or used |
+| `USER_CREATED`, `USER_STATUS_CHANGED`, `PASSWORD_CHANGED` | An account changes |
+| `ROLE_ASSIGNED`, `ROLE_REVOKED`, `ROLE_PERMISSIONS_CHANGED` | With the role and the brand it applies to |
+| `PRIVILEGED_READ` | Platform staff open somebody's personal data |
+| `ACCESS_DENIED` | A signed-in user is refused, including for another brand |
+| `BRAND_STATUS_CHANGED`, `TEMPLATE_APPROVED`, `TEMPLATE_PUBLISHED`, `TEMPLATE_RETIRED` | Lifecycle decisions |
+
+**Fields:** event id, time, actor id and type (user, service, system), source IP and user agent, action, object type and id, brand, outcome, correlation id, and the state before and after as ids and states only.
+
+**Never stored:** passwords, tokens, codes, secrets, and names or e-mail addresses. A failed login for an unknown account is stored without what was typed, because people type passwords into the wrong field.
 
 ## Platform continuity requirements
 
@@ -836,7 +862,7 @@ Source design (platform-design-and-tech-stack.md) mismatches to record in Append
 10. Decide whether the Brand Application workflow (`BrandApplication` entity, review states, evidence, decision history) is in the MVP or whether Platform Admins keep creating Brands directly, and how `licenseStatus` ties to Brand lifecycle states. *Decided 2026-12-30 (D-08): deferred; Platform Admins create brands.*
 11. Settle one ADC state machine (source lifecycle vs. issuance-flow states) and align collection review/pause states with the template lifecycle. *Decided 2026-12-04 (D-02): three orthogonal fields with the `PENDING_ISSUANCE` / `ISSUANCE_FAILED` vocabulary; Collection keeps the implemented set without `PAUSED` (working default).*
 12. Decide which continuity commitments become MVP engineering work (export formats, read-only verification mode) versus contractual/operational items (escrow, step-in rights, successor operator), and resolve TBD-CP-01..06. *Decided 2026-12-30 (D-10): exports first; see the decision tables above.*
-13. Decide the audit event set and persistence for identity milestone acceptance (login, failed login, token issuance, role/permission changes, privileged access, access denial) before the Audit module is built.
+13. Decide the audit event set and persistence for identity milestone acceptance (login, failed login, token issuance, role/permission changes, privileged access, access denial) before the Audit module is built. *Decided 2026-12-30 (D-11): see the decision tables above.*
 
 ## Prioritized MVP implementation backlog
 
