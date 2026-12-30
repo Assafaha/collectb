@@ -242,7 +242,7 @@ Decisions taken with the recommended option under the owner's standing permissio
 | Hash format | Snapshot hashes are **SHA-256 over RFC 8785 (JCS) canonical JSON**; the Merkle tree uses **keccak256** so the contract can verify proofs. Each snapshot records its algorithm and canonicalization version. |
 | Cadence | Configurable by time or number of versions; default daily. |
 | Never on-chain | Personal data. |
-| Public content-addressed storage | Deferred to the continuity decision (D-10). |
+| Public content-addressed storage | Not in the MVP (D-10); looked at again once public passport snapshots exist. |
 
 For sealed packs the per-ADC salt of PK-04 applies to `issuanceHash`, and A-10 and B-06 must make sure the initial passport hash cannot reveal the template either.
 
@@ -535,7 +535,29 @@ The source treats insolvency/continuity as a first-class requirement (nothing ab
 - Plan documented **export formats**: collectors (owned ADCs, ownership records, passports, token references, provenance); brands (collections, templates, registry records, issuance history, passport records, audit evidence).
 - Keep passport versions immutable once published and registry checkpoints anchored so integrity can be validated off-platform.
 - Contractual/operational items (not code): segregated custody, successor-operator framework, brand step-in rights, escrow of source, IaC, schemas, runbooks, and recovery procedures.
-- Open decisions TBD-CP-01..06: custody provider; escrow provider and release conditions; successor-operator governance; self-custody migration strategy; long-term metadata storage (S3 only vs. S3 plus decentralized storage); brand step-in rights template.
+
+### Decision D-10 (2026-12-30): continuity scope for the MVP
+
+**Chosen by the loop: the card's recommended option (B, exports first). The owner can overrule it.**
+
+| Built now | Task |
+|---|---|
+| Collector export, documented JSON | X-01 |
+| Brand export, documented JSON, own brand only | X-02 |
+| Read-only verification mode | X-03 |
+| Continuity runbook, with database point-in-time recovery and backup copies that cannot be changed | X-04 |
+| Public verification without a login | R-03 |
+
+Left to contracts: escrow of source, data and operating material, the successor operator, and brand step-in rights. Not planned: a rehearsed handover to a successor.
+
+| Item | State | Who | Look at it again |
+|---|---|---|---|
+| TBD-CP-01 custody provider | Parked; sandbox only (D-03) | Owner | Before any public launch |
+| TBD-CP-02 escrow provider and release conditions | Parked | Owner and lawyer | Before the first paying brand |
+| TBD-CP-03 successor operator | Parked | Owner and lawyer | Before any public launch |
+| TBD-CP-04 self-custody migration | Decided (D-14): not offered for now; the draft contract can release one card at a time | Owner | When self-custody is offered |
+| TBD-CP-05 long-term metadata storage | Decided: object storage only for the MVP | Owner | When public passport snapshots exist (A-10, R-03): publish them to IPFS or Arweave, without personal data |
+| TBD-CP-06 brand step-in rights template | Parked | Owner and lawyer | Before the first paying brand |
 
 ## Technology stack alignment
 
@@ -813,7 +835,7 @@ Source design (platform-design-and-tech-stack.md) mismatches to record in Append
 9. Define who may issue ADCs: the source's `BRAND_EDITOR` and `PLATFORM_ADMIN` both exclude issuance and no `BRAND_ADMIN`/issuer permission set is specified. Decide the role, its `adc:*` permissions, step-up requirement, and whether issuance needs a second approver. **Answered: see Decision D-06.**
 10. Decide whether the Brand Application workflow (`BrandApplication` entity, review states, evidence, decision history) is in the MVP or whether Platform Admins keep creating Brands directly, and how `licenseStatus` ties to Brand lifecycle states. *Decided 2026-12-30 (D-08): deferred; Platform Admins create brands.*
 11. Settle one ADC state machine (source lifecycle vs. issuance-flow states) and align collection review/pause states with the template lifecycle. *Decided 2026-12-04 (D-02): three orthogonal fields with the `PENDING_ISSUANCE` / `ISSUANCE_FAILED` vocabulary; Collection keeps the implemented set without `PAUSED` (working default).*
-12. Decide which continuity commitments become MVP engineering work (export formats, read-only verification mode) versus contractual/operational items (escrow, step-in rights, successor operator), and resolve TBD-CP-01..06.
+12. Decide which continuity commitments become MVP engineering work (export formats, read-only verification mode) versus contractual/operational items (escrow, step-in rights, successor operator), and resolve TBD-CP-01..06. *Decided 2026-12-30 (D-10): exports first; see the decision tables above.*
 13. Decide the audit event set and persistence for identity milestone acceptance (login, failed login, token issuance, role/permission changes, privileged access, access denial) before the Audit module is built.
 
 ## Prioritized MVP implementation backlog
