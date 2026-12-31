@@ -1589,3 +1589,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The session cookie is `Secure` everywhere except in development. Checked on a running server: redirects are relative, so none depends on http or https; the OAuth protected-resource metadata still does (found by the security review, SEC-12). The load balancer must send `Strict-Transport-Security`.
 - Apart from this card: `BrandCommercialTermsIT` failed once in a full run, because two times fell into the same step of the computer's clock. It now takes the earlier time a second back.
 - Verified with TrustedProxiesTest, TrustedProxiesIT, SessionCookieTest, MfaAttemptThrottleTest and BrandCommercialTermsIT.
+
+## 2026-12-31 - Permissions over all brands stay off brand and collector roles (SEC-11)
+- Every permission ending in `_ANY`, and `PAYOUT:RUN`, `PACK_SALE:REFUND`, `PACK_MINT:OPERATE` and `PURCHASE_RESTRICTION:MANAGE`, can only be given to a role of type PLATFORM, SUPPORT, COMPLIANCE or SERVICE, and not be renamed. Their checks do not ask for the brand. The card said to refuse the types BRAND and COLLECTOR; a role's type is free text, so the allowed types are listed instead.
+- The collector portal keeps a started sign-in (with its PKCE verifier) in the tab's sessionStorage, no longer in localStorage. Silent renewal is not affected: the library's hidden frame only hands its address to the page, which reads the stored state itself (read in the library's source, not tried in a browser).
+- Verified with IdentityAuditIT, and the collector portal's tests, lint and build.

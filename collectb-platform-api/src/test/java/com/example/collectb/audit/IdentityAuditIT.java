@@ -298,6 +298,40 @@ class IdentityAuditIT {
 		assertThat(rename(other, "E08_OTHER:WRITE")).isEqualTo(200);
 	}
 
+	/** These act on all brands or collectors, so a role of a brand or a collector must not get them (SEC-11). */
+	@Test
+	void aBrandOrCollectorRoleCannotGetAPermissionOverAllBrands() throws Exception {
+		List<String> keys = List.of("PAYOUT:RUN", "PACK_SALE:REFUND", "PACK_MINT:OPERATE", "PURCHASE_RESTRICTION:MANAGE",
+				"CHAT:MODERATE_ANY", "COLLECTOR_PROFILE:READ_ANY", "COLLECTOR_PROFILE:SUSPEND_ANY",
+				"COLLECTOR_PROFILE:CLOSE_ANY");
+		// a type somebody made up is refused as well
+		List<String> refusedRoles = List.of(role("BRAND"), role("COLLECTOR"), role("SHOP"));
+		String support = role("SUPPORT");
+		for (String key : keys) {
+			String id = jdbc.queryForObject("SELECT permission_id::text FROM permission WHERE permission_key = ?",
+					String.class, key);
+			for (String role : refusedRoles) {
+				MockHttpServletResponse refused = send(put("/api/v1/roles/" + role + "/permissions/" + id).with(admin()));
+				assertThat(refused.getStatus()).as(key).isEqualTo(400);
+				assertThat(refused.getContentAsString()).contains(key, "COMPLIANCE, PLATFORM, SERVICE, SUPPORT");
+				assertThat(holders(id, role)).isZero();
+			}
+			assertThat(send(put("/api/v1/roles/" + support + "/permissions/" + id).with(admin())).getStatus()).as(key)
+					.isEqualTo(204);
+			assertThat(rename(id, "E08_AWAY:READ")).as(key).isEqualTo(400);
+		}
+		String other = JsonPath.read(permission("E11_OTHER:READ").getContentAsString(), "$.permissionId");
+		assertThat(rename(other, "E11_OTHER:READ_ANY")).isEqualTo(400);
+
+		// the seed gives none of them to such a role
+		assertThat(jdbc.queryForList("""
+				SELECT r.role_name || ' ' || p.permission_key FROM role_permission rp
+				JOIN role r USING (role_id) JOIN permission p USING (permission_id)
+				WHERE r.role_type NOT IN ('PLATFORM', 'SUPPORT', 'COMPLIANCE', 'SERVICE')
+					AND (p.permission_key LIKE '%\\_ANY' OR p.permission_key = ANY (string_to_array(?, ',')))
+				""", String.class, String.join(",", keys))).isEmpty();
+	}
+
 	private int rename(String permission, String key) throws Exception {
 		return send(json(put("/api/v1/roles/permissions/" + permission), permissionBody(key)).with(admin())).getStatus();
 	}
