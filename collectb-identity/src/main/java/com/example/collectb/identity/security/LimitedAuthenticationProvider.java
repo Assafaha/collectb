@@ -1,0 +1,81 @@
+package com.example.collectb.identity.security;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.authentication.AccountStatusException;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.event.AuthenticationFailureBadCredentialsEvent;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+import com.example.collectb.identity.security.SignInLimit.Decision;
+
+/**
+ * Puts {@link SignInLimit} around the one password check, which the login page and the login API share. Of the attempts
+ * refused in one pause only the first goes to the audit log, so that guessing cannot fill it; Spring Security publishes
+ * no event for {@link SignInLimitedException} itself.
+ */
+public class LimitedAuthenticationProvider implements AuthenticationProvider {
+
+	private static final Logger log = LoggerFactory.getLogger(LimitedAuthenticationProvider.class);
+
+	/** The size of platform_user.email. */
+	private static final int MAX_NAME = 320;
+
+	private final AuthenticationProvider passwords;
+	private final SignInLimit limit;
+	private final ApplicationEventPublisher events;
+
+	public LimitedAuthenticationProvider(AuthenticationProvider passwords, SignInLimit limit,
+			ApplicationEventPublisher events) {
+		this.passwords = passwords;
+		this.limit = limit;
+		this.events = events;
+	}
+
+	@Override
+	public Authentication authenticate(Authentication authentication) {
+		String name = authentication.getName();
+		if (!possible(name, authentication.getCredentials())) {
+			throw new SignInLimitedException();
+		}
+		String address = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes request
+				? request.getRequest().getRemoteAddr() : null;
+		Decision decision = limit.attempt(name, address);
+		if (decision != Decision.CHECK) {
+			SignInLimitedException refused = new SignInLimitedException();
+			if (decision == Decision.FIRST_REFUSED) {
+				log.warn("Sign-in paused after too many wrong passwords");
+				events.publishEvent(new AuthenticationFailureBadCredentialsEvent(authentication, refused));
+			}
+			throw refused;
+		}
+		Authentication result;
+		try {
+			result = passwords.authenticate(authentication);
+		}
+		catch (BadCredentialsException | AccountStatusException ex) {
+			throw ex;
+		}
+		catch (RuntimeException ex) {
+			limit.takeBack(name, address);
+			throw ex;
+		}
+		limit.succeeded(name, address);
+		return result;
+	}
+
+	/** What no account can have is not looked at: it costs no password check, so it must not cost memory either. */
+	private static boolean possible(String name, Object password) {
+		return name != null && !name.isBlank() && name.length() <= MAX_NAME
+				&& name.chars().noneMatch(Character::isISOControl) && password != null && !password.toString().isEmpty();
+	}
+
+	@Override
+	public boolean supports(Class<?> authentication) {
+		return passwords.supports(authentication);
+	}
+}

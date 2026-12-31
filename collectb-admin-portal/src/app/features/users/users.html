@@ -80,6 +80,7 @@
         <div>
           <strong>{{ user.displayName }}</strong>
           <span class="user-detail__email">{{ user.email }}</span>
+          <span class="user-detail__email">Id: {{ user.userId }}</span>
         </div>
         <p-tag [value]="user.actorType"></p-tag>
         <p-tag [value]="user.accountStatus" [severity]="user.accountStatus === 'ACTIVE' ? 'success' : 'warn'"></p-tag>

@@ -1520,6 +1520,35 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - "Rarest first" follows the brand's own rarity order, not the fixed name list the card frames use.
 - Verified: 61 targeted integration tests, 194 portal tests, lint, build; code and ux reviews; screens checked against a stand-in API, not the real one. Left: keep My collection's filters across a reload, apply typed search text when a dropdown changes, one ungrouped list when sorted.
 
+## 2026-12-31 - Error answers no longer repeat what was sent as HTML (SEC-04)
+- A test over all GET endpoints showed the problem was real: brand, catalog, pack, user and admin addresses repeated markup from the link in an error page a browser reads as HTML or SVG.
+- Two central fixes instead of one per controller: every text answer is plain text, and a value of the wrong type is answered with the parameter's name only. The separate handlers in the audit and public catalog controllers are gone.
+- Spring's own general error page stays HTML for a browser; it escapes what it shows.
+- Verified with ErrorAnswersIT, which failed before the fix and covers new GET endpoints by itself.
+
+## 2026-12-31 - Limit on wrong passwords (SEC-03)
+- After 5 wrong passwords in a row an account takes no password for 1 minute, then 2, 4, 8 and at most 15. The login page and the login API share the limit; the login page says so in its error text.
+- The answer is the same for a wrong password and an unknown, closed or paused account. The login API answered a closed account differently before; fixed.
+- A limit per address (300 in 15 minutes) applies to public addresses only: behind the portal proxies everybody has the proxy's address. Forwarded headers must be configured before launch.
+- Of the attempts refused in a pause only the first goes to the audit log, because its rows cannot be deleted.
+- Both reviews found a way around the limit: a capital I with a dot (U+0130) in the address matched the same account in the database but had its own counter. The account is now looked up by the same form that is counted. Also fixed: an outage looked like a wrong password, impossible names and empty passwords cost memory and audit rows, and registering from an address over its limit answered 401.
+- Left: somebody who keeps guessing can keep an account paused while they go on (SEC-05); registration still tells whether an address is taken (SEC-07). Verified with SignInLimitTest, SignInLimitIT, LimitedAuthenticationProviderTest and the full backend suite.
+
+## 2026-12-31 - Brand and template decisions in the audit log (E-10)
+- A brand's change of license status and a template's approval, publication and retirement are recorded with the brand, who decided, and the status before and after.
+- The entry is part of the change: neither exists without the other. Setting a brand to the status it already has records nothing.
+- Collectb-brand and collectb-catalog now depend on collectb-audit, like identity and collector. Decisions on collections and packs are not in D-11's list and are not recorded.
+- Both reviews found that two overlapping decisions could overwrite each other and leave the log disagreeing with the stored status. Every change to a template and the brand status change now lock the row before checking its status, so the second one waits and sees what the first one left.
+- Verified with LifecycleAuditIT (its overlap tests fail without the lock) and the full backend suite.
+
+## 2026-12-31 - Audit log page in the admin portal (E-11)
+- Platform administrators can search the audit log by action, person, object and time, load older entries, and open one with its IP address, browser and what changed. The browser text comes from the caller and is shown as text only.
+- `GET /api/v1/me` now has `platformWide`, because the API asks for a platform-wide role besides the permission; without it a brand user with the permission would see a menu entry that only refuses.
+- The details of a user in **Users** now show the user's id, which the search needs. New platform guide "Read the audit log". People stay ids, as D-11 decided.
+- Verified with the portal's tests and build, BrandPortalControllerIT, and in a browser against a stand-in API with made-up entries, not against the running stack.
+- Reviews: failed sign-ins name nobody under "Who", so the page says how to find them; only whole ids are searched, and an e-mail address is never sent; the public guide no longer says which refused sign-ins are left out. Older gaps are on SEC-08, a link from a user's details on E-12.
+
+
 ## 2026-12-31 - Two filter gaps in the collector portal
 - My collection's filters and sort are kept for the tab (sessionStorage), per account, so a reload or a visit to another page keeps them.
 - On the Collections pages, search text typed but not submitted now goes along when a dropdown or checkbox changes.

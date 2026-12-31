@@ -7,15 +7,24 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 
 import com.example.collectb.catalog.entity.CollectibleTemplate;
 import com.example.collectb.catalog.model.TemplateStatus;
+
+import jakarta.persistence.LockModeType;
 
 public interface CollectibleTemplateRepository extends JpaRepository<CollectibleTemplate, UUID> {
 
 	List<CollectibleTemplate> findByCollectionIdOrderByCreatedAtDesc(UUID collectionId);
 
 	Optional<CollectibleTemplate> findByTemplateIdAndCollectionId(UUID templateId, UUID collectionId);
+
+	/** For a change: a second one waits here, and then sees the status the first one left. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@org.springframework.data.jpa.repository.Query(
+			"select t from CollectibleTemplate t where t.templateId = :templateId and t.collectionId = :collectionId")
+	Optional<CollectibleTemplate> findForChange(UUID templateId, UUID collectionId);
 
 	/**
 	 * A collection's templates in one status whose name contains {@code name}, of one rarity when {@code rarity} is not
