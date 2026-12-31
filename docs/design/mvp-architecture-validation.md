@@ -93,7 +93,19 @@ The source separates the **request** from the **issuer**: a `BrandApplication` c
 - Application captures: company and brand name, website, business email, contact person, country, description, licensing/ownership evidence, optional documents.
 - Platform Admin responsibilities: approve, reject, request more information, suspend, and revoke (legal, compliance, fraud, governance). Permissions are already specified as `BRAND_APPLICATION:*` and `BRAND:*` in the source.
 - Operational gate: only `licenseStatus = ACTIVE` brands may create/publish collections, issue ADCs, register passports, mint, or configure marketplace integrations. The Catalog `BrandCatalogPolicy` port is the existing enforcement point for the Catalog side.
-- Status: the Brand module has no application entity or workflow yet; brands are created directly through `POST /api/v1/brands`. See decision 10.
+- Status: the Brand module has no application entity or workflow yet; brands are created directly through `POST /api/v1/brands`. See decision D-08 below.
+
+### Decision D-08 (2026-12-30): no Brand Application workflow in the MVP
+
+**Chosen by the loop: the card's recommended option (A). The owner can overrule it.**
+
+| Question | Decision |
+|---|---|
+| Application workflow (BA-01 to BA-05) | **Deferred.** Platform Admins keep creating brands with `POST /api/v1/brands`, after an agreement made outside the platform. |
+| "For brands" on the public site | An information and contact page. How brands get in touch (address or form) is the owner's to name (DOC-05). |
+| `licenseStatus` | It is the brand's only lifecycle state: `DRAFT`, `ACTIVE`, `SUSPENDED` or `TERMINATED` (what the source calls revoked). No separate application state exists. |
+| Suspend, reinstate, revoke (BA-06) | **Stays in scope**, on its own: it needs a reason and a step-up, and does not depend on applications. |
+| Revisit when | Brands come in faster than an admin can handle by hand, compliance asks for the evidence inside the platform, or onboarding opens to brands we did not choose (then with a business verification provider). |
 
 ## Blockchain anchoring and Digital Passport model
 
@@ -230,7 +242,7 @@ Decisions taken with the recommended option under the owner's standing permissio
 | Hash format | Snapshot hashes are **SHA-256 over RFC 8785 (JCS) canonical JSON**; the Merkle tree uses **keccak256** so the contract can verify proofs. Each snapshot records its algorithm and canonicalization version. |
 | Cadence | Configurable by time or number of versions; default daily. |
 | Never on-chain | Personal data. |
-| Public content-addressed storage | Deferred to the continuity decision (D-10). |
+| Public content-addressed storage | Not in the MVP (D-10); looked at again once public passport snapshots exist. |
 
 For sealed packs the per-ADC salt of PK-04 applies to `issuanceHash`, and A-10 and B-06 must make sure the initial passport hash cannot reveal the template either.
 
@@ -512,7 +524,33 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 - `BRAND_EDITOR` prepares content and may submit for review but must never approve its own work, issue/mint/assign ADCs, administer users, or perform lifecycle actions; destructive operations are blocked once content is approved, published, referenced by an ADC, or needed for provenance.
 - `PLATFORM_ADMIN` is not a superuser: no catalog authoring, ADC issuance, custody operations, blockchain submission, or asset-lifecycle actions. The source adds separation-of-duties roles — `PLATFORM_SECURITY_ADMIN`, `PLATFORM_COMPLIANCE_ADMIN`, `PLATFORM_OPERATIONS_ADMIN`, `PLATFORM_ASSET_OPERATOR` (freeze/recovery/burn under case-based dual approval), and a time-limited break-glass `PLATFORM_SUPER_ADMIN` — none of which exist yet. The permission catalog is version-controlled and deployed with the application, not created at runtime.
 - Neither specified role includes ADC issuance and the source gives no `BRAND_ADMIN` specification; who may issue was decided in D-06 (a brand-scoped `BRAND_ISSUER`).
-- Identity milestone acceptance includes "unauthorized cross-brand access is denied **and written to the audit trail**" and traceable sensitive identity events (actor, actor type, source, timestamp, object, correlation ID). There is no Audit module yet, so those events (login, failed login, token issuance, role/permission changes, privileged access, access denial) are not persisted.
+- Identity milestone acceptance includes "unauthorized cross-brand access is denied **and written to the audit trail**" and traceable sensitive identity events (actor, actor type, source, timestamp, object, correlation ID). There is no Audit module yet, so those events (login, failed login, token issuance, role/permission changes, privileged access, access denial) are not persisted. What they will hold is decided in D-11 below.
+
+### Decision D-11 (2026-12-30): identity audit events
+
+**Chosen by the loop: the card's recommended option (A), with one change marked below. The owner can overrule it.** Nothing is built yet (E-03 to E-05).
+
+| Question | Decision |
+|---|---|
+| Where | An append-only table `audit_event`, owned by a new module `collectb-audit`. No update or delete in the code, and a database trigger refuses both. Taking those rights from the application's database login needs PK-26. |
+| How it is written | A change writes its audit row in its own transaction, so neither exists without the other. A failed login or a refusal has no transaction that commits, so it is written in one of its own. |
+| Not through the outbox (changed) | The card proposed the outbox. Its events never carry personal data (D-07), and an audit row holds an IP address, so audit rows are written directly. |
+| Later | A daily copy to storage that cannot be changed, once the retention period is known (question for the lawyer, D-07). |
+
+| Event | Written when |
+|---|---|
+| `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `LOGOUT` | Somebody signs in, fails to, or signs out |
+| `TOKEN_ISSUED`, `TOKEN_REVOKED` | With the client and the scopes, never the token |
+| `MFA_ENROLLED`, `MFA_DISABLED`, `MFA_SUCCEEDED`, `MFA_FAILED`, `RECOVERY_CODE_USED` | The second factor is set up, removed or used |
+| `USER_CREATED`, `USER_STATUS_CHANGED`, `PASSWORD_CHANGED` | An account changes |
+| `ROLE_ASSIGNED`, `ROLE_REVOKED`, `ROLE_PERMISSIONS_CHANGED` | With the role and the brand it applies to |
+| `PRIVILEGED_READ` | Platform staff open somebody's personal data |
+| `ACCESS_DENIED` | A signed-in user is refused, including for another brand |
+| `BRAND_STATUS_CHANGED`, `TEMPLATE_APPROVED`, `TEMPLATE_PUBLISHED`, `TEMPLATE_RETIRED` | Lifecycle decisions |
+
+**Fields:** event id, time, actor id and type (user, service, system), source IP and user agent, action, object type and id, brand, outcome, correlation id, and the state before and after as ids and states only.
+
+**Never stored:** passwords, tokens, codes, secrets, and names or e-mail addresses. A failed login for an unknown account is stored without what was typed, because people type passwords into the wrong field.
 
 ## Platform continuity requirements
 
@@ -523,7 +561,29 @@ The source treats insolvency/continuity as a first-class requirement (nothing ab
 - Plan documented **export formats**: collectors (owned ADCs, ownership records, passports, token references, provenance); brands (collections, templates, registry records, issuance history, passport records, audit evidence).
 - Keep passport versions immutable once published and registry checkpoints anchored so integrity can be validated off-platform.
 - Contractual/operational items (not code): segregated custody, successor-operator framework, brand step-in rights, escrow of source, IaC, schemas, runbooks, and recovery procedures.
-- Open decisions TBD-CP-01..06: custody provider; escrow provider and release conditions; successor-operator governance; self-custody migration strategy; long-term metadata storage (S3 only vs. S3 plus decentralized storage); brand step-in rights template.
+
+### Decision D-10 (2026-12-30): continuity scope for the MVP
+
+**Chosen by the loop: the card's recommended option (B, exports first). The owner can overrule it.**
+
+| Built now | Task |
+|---|---|
+| Collector export, documented JSON | X-01 |
+| Brand export, documented JSON, own brand only | X-02 |
+| Read-only verification mode | X-03 |
+| Continuity runbook, with database point-in-time recovery and backup copies that cannot be changed | X-04 |
+| Public verification without a login | R-03 |
+
+Left to contracts: escrow of source, data and operating material, the successor operator, and brand step-in rights. Not planned: a rehearsed handover to a successor.
+
+| Item | State | Who | Look at it again |
+|---|---|---|---|
+| TBD-CP-01 custody provider | Parked; sandbox only (D-03) | Owner | Before any public launch |
+| TBD-CP-02 escrow provider and release conditions | Parked | Owner and lawyer | Before the first paying brand |
+| TBD-CP-03 successor operator | Parked | Owner and lawyer | Before any public launch |
+| TBD-CP-04 self-custody migration | Decided (D-14): not offered for now; the draft contract can release one card at a time | Owner | When self-custody is offered |
+| TBD-CP-05 long-term metadata storage | Decided: object storage only for the MVP | Owner | When public passport snapshots exist (A-10, R-03): publish them to IPFS or Arweave, without personal data |
+| TBD-CP-06 brand step-in rights template | Parked | Owner and lawyer | Before the first paying brand |
 
 ## Technology stack alignment
 
@@ -799,10 +859,10 @@ Source design (platform-design-and-tech-stack.md) mismatches to record in Append
 7. Define event/outbox retention, audit/history visibility, and notification delivery guarantees. *Decided 2026-12-12 (D-07): see the decision tables above.*
 8. Define the module approach for Collector and future contexts, keeping module ownership explicit while sharing the MVP database.
 9. Define who may issue ADCs: the source's `BRAND_EDITOR` and `PLATFORM_ADMIN` both exclude issuance and no `BRAND_ADMIN`/issuer permission set is specified. Decide the role, its `adc:*` permissions, step-up requirement, and whether issuance needs a second approver. **Answered: see Decision D-06.**
-10. Decide whether the Brand Application workflow (`BrandApplication` entity, review states, evidence, decision history) is in the MVP or whether Platform Admins keep creating Brands directly, and how `licenseStatus` ties to Brand lifecycle states.
+10. Decide whether the Brand Application workflow (`BrandApplication` entity, review states, evidence, decision history) is in the MVP or whether Platform Admins keep creating Brands directly, and how `licenseStatus` ties to Brand lifecycle states. *Decided 2026-12-30 (D-08): deferred; Platform Admins create brands.*
 11. Settle one ADC state machine (source lifecycle vs. issuance-flow states) and align collection review/pause states with the template lifecycle. *Decided 2026-12-04 (D-02): three orthogonal fields with the `PENDING_ISSUANCE` / `ISSUANCE_FAILED` vocabulary; Collection keeps the implemented set without `PAUSED` (working default).*
-12. Decide which continuity commitments become MVP engineering work (export formats, read-only verification mode) versus contractual/operational items (escrow, step-in rights, successor operator), and resolve TBD-CP-01..06.
-13. Decide the audit event set and persistence for identity milestone acceptance (login, failed login, token issuance, role/permission changes, privileged access, access denial) before the Audit module is built.
+12. Decide which continuity commitments become MVP engineering work (export formats, read-only verification mode) versus contractual/operational items (escrow, step-in rights, successor operator), and resolve TBD-CP-01..06. *Decided 2026-12-30 (D-10): exports first; see the decision tables above.*
+13. Decide the audit event set and persistence for identity milestone acceptance (login, failed login, token issuance, role/permission changes, privileged access, access denial) before the Audit module is built. *Decided 2026-12-30 (D-11): see the decision tables above.*
 
 ## Prioritized MVP implementation backlog
 
@@ -816,8 +876,8 @@ Source design (platform-design-and-tech-stack.md) mismatches to record in Append
 | P5 | Add the Blockchain adapter and proof-registration/reconciliation flow against the chosen sandbox or test network; define the ERC-721 interface and the minimal on-chain reference/hash. | P3; P4; P0 finality/anchor decisions | Issuance remains pending until verified confirmation; duplicate/replayed events are safe; failure and reconciliation behavior are tested. |
 | P6 | Deliver collector Vault and verification read APIs that combine ADC, beneficial ownership, passport/registry, and chain-proof status. | P3; P5 | Collector can view an ADC and receive distinct authentic/ownership/provenance and pending/stale/unavailable proof indicators; access control is tested. |
 | P7 | Add minimum audit/history event capture and notification after confirmed business outcomes; build timeline reads from authoritative records/events. | P3–P6; P0 visibility and event-delivery decisions | Critical issuance/assignment/transfer actions are auditable; timeline visibility is role-filtered; failed notification delivery does not undo a confirmed issuance. |
-| P8 (proposed) | Continuity foundations: documented export formats for collectors and brands, and a read-only verification mode (ADC lookup, passport view, ownership/provenance, proof validation). Brand Application workflow if decision 10 brings it into the MVP. | P3, P5, P6; decisions 10 and 12 | Exports reproduce ownership, passport, token references, and provenance; verification endpoints work with commercial functions disabled. Source requirement, not yet scheduled. |
-| Deferred | Marketplace, auctions, complex trading, AI recommendations, multi-chain, advanced fraud detection. | Core MVP proven | Do not start until issuance, custody, ownership, verification, and registry flows meet agreed acceptance criteria. |
+| P8 (proposed) | Continuity foundations: documented export formats for collectors and brands, and a read-only verification mode (ADC lookup, passport view, ownership/provenance, proof validation). | P3, P5, P6; decision 12 | Exports reproduce ownership, passport, token references, and provenance; verification endpoints work with commercial functions disabled. Source requirement, not yet scheduled. |
+| Deferred | Brand Application workflow (D-08), marketplace, auctions, complex trading, AI recommendations, multi-chain, advanced fraud detection. | Core MVP proven | Do not start until issuance, custody, ownership, verification, and registry flows meet agreed acceptance criteria. |
 
 Implement each priority as a tested vertical slice and preserve the module ownership rules above. The Catalog implementation slice is now in place; finish its remaining integration and test gaps before beginning ADC issuance. P2 (Collector) is done, so P3 (ADC/Ownership off-chain issuance) is the next product slice once the P0 decisions it depends on are closed; issuance requires both a validated published template and an eligible Collector contract.
 

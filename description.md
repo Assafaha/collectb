@@ -1462,3 +1462,17 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Rules settled while building: the brand never learns of threat, child-safety or nickname reports; what the platform has undone the brand cannot do again over the same message; the person is told the reason, never the moderator's note.
 - Posting reads mutes and bans after taking the lock that every mute and ban takes, so nothing gets in once a ban is there; tested for one room and for all. Changelogs 027 and 028 were edited in place (pre-release rule) and 032 is new, so a local database must be recreated: `scripts/dev.ps1 -ResetDb`.
 - Security and code review found no way into another brand's room, but ways around the platform's last word (banning over a restored message, lifting and banning again during an appeal, muting again after a mute that had run out was reversed) and a leak of platform-removed text through the brand's log. All fixed with tests, as were an appeal answered twice at once, restrictions beyond the first 100, and a gap in the portal's history after an old message is restored.
+
+## 2026-12-30 - Brand applications are deferred (D-08)
+- The loop took the card's recommended option: no application workflow in the MVP, because brands are few and each comes with an agreement. Platform Admins keep creating brands. BA-01 to BA-05 are deferred; BA-06 (suspend, reinstate, revoke) stays and no longer waits for them.
+- Decision record in `mvp-architecture-validation.md`; the main design doc says so where it describes the workflow.
+- `.claude/loop.md` now covers the whole board except PR-01 and PR-02 (owner, in chat).
+
+## 2026-12-30 - Continuity: exports first (D-10)
+- The loop took the card's recommended option: build X-01 to X-04 and R-03; escrow, successor operator and step-in rights are contracts, not code.
+- Each TBD-CP item is now decided or parked with an owner and a time to look again. Card metadata stays in object storage only: there are no passport snapshots yet that could be published elsewhere.
+
+## 2026-12-30 - Which identity events are audited (D-11)
+- The loop took the card's recommended option, an append-only table in a new `collectb-audit` module, and listed the event names and fields.
+- One change: audit rows do not go through the outbox. D-07 keeps personal data out of outbox events, and an audit row holds an IP address.
+- What was typed in a failed login for an unknown account is not stored: people type passwords into the wrong field.
