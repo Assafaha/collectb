@@ -1511,3 +1511,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - People are ids; the IP address and browser are shown for one entry at a time. Every read is recorded with what was looked for.
 - Pages follow the last entry seen, because reading adds entries itself.
 - Both reviews found that an invalid filter value was repeated in the error answer, which a browser shows as HTML (reflected script). Fixed here with a fixed plain-text answer and a test; older controllers with the same pattern are SEC-04. Verified with the full backend suite and AuditEventControllerIT.
+
+## 2026-12-31 - Error answers no longer repeat what was sent as HTML (SEC-04)
+- A test over all GET endpoints showed the problem was real: brand, catalog, pack, user and admin addresses repeated markup from the link in an error page a browser reads as HTML or SVG.
+- Two central fixes instead of one per controller: every text answer is plain text, and a value of the wrong type is answered with the parameter's name only. The separate handlers in the audit and public catalog controllers are gone.
+- Spring's own general error page stays HTML for a browser; it escapes what it shows.
+- Verified with ErrorAnswersIT, which failed before the fix and covers new GET endpoints by itself.

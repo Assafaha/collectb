@@ -561,6 +561,8 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 - **Not covered:** `PASSWORD_CHANGED` has no writer because passwords cannot be changed yet. `TOKEN_REVOKED` is ready but not used: the revocation endpoint is closed to public clients, and both portals are public. A request for something of another brand that is answered with "not found" is not a refusal and is not recorded.
 - **Before public launch:** nothing limits how often somebody may try to sign in, and each failed attempt adds a row that cannot be deleted (SEC-03).
 
+**Error answers (SEC-04, built).** Every text the API answers with is sent as `text/plain` (`PlainTextAnswers`), whatever the browser asks for, and a parameter of the wrong type is answered with its name only (`InvalidValueResolver`, before any controller's own handler). Before this, a crafted link could put markup into an error page of our origin. `ErrorAnswersIT` tries every GET endpoint, so a new one is covered without a test of its own.
+
 **Reading the log (E-05, built; the loop chose the details).** `GET /api/v1/audit-events` lists entries newest first, filtered by actor, object, action and time; `GET /api/v1/audit-events/{id}` shows one.
 
 - **Who:** `AUDIT_EVENT:READ` and a role with platform scope. The log covers all brands, so the permission on a brand role gives nothing to somebody who has only brand roles. Only `PLATFORM_ADMIN` has it; the compliance role gets it when somebody needs it.

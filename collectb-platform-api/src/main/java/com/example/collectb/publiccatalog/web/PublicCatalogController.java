@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.example.collectb.brand.service.ActiveBrand;
 import com.example.collectb.brand.service.ActiveBrandDirectory;
@@ -129,12 +128,6 @@ public class PublicCatalogController {
 	@ExceptionHandler({ NotVisibleException.class, InvalidMediaObjectKeyException.class })
 	ResponseEntity<String> handleNotVisible() {
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Not found");
-	}
-
-	// handled here because the error page is not public: a signed-out visitor would otherwise get a 401
-	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
-	ResponseEntity<String> handleBadValue() {
-		return ResponseEntity.badRequest().body("Invalid request value");
 	}
 
 	@ExceptionHandler(BadPageException.class)
