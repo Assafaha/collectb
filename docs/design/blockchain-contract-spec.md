@@ -157,8 +157,8 @@ chain only protect against other chain accounts.
   the order does not follow the slots.
 
 **A-10 (passport snapshots)**
-- The initial passport hash is immutable from mint, so the snapshot is salted. Today's stand-in is safe only because it
-  covers the salted issuance hash.
+- Built. The initial passport hash is immutable from mint; the snapshot covers the card only through the salted issuance
+  hash and names neither template nor serial.
 
 **B-07 (issuance)**
 - Not `ISSUED` before `CONFIRMED`. Keep the same salt and hashes across retries. Use only an active wallet and apply the

@@ -23,7 +23,7 @@ import com.example.collectb.adc.model.OwnershipStatus;
 /**
  * Voids a sealed pack for a refund (PK-35, PK-05): every card leaves its owner, all or nothing. A card whose mint was
  * never submitted is cancelled and its serial goes back to the pool; once a mint was submitted the serial is retired,
- * and a minted card is marked burned. The tokens are burned later: the {@code pack_void} row is that intent (PK-34).
+ * and a minted card is marked burned. Registry entry and passport are revoked. The tokens are burned later: the {@code pack_void} row is that intent (PK-34).
  * Internal, with no authorization of its own.
  */
 @Service
@@ -34,10 +34,13 @@ public class PackVoidService {
 
 	private final OwnershipLedgerService ownership;
 	private final EditionAllocationService editions;
+	private final DigitalPassportService passports;
 
-	public PackVoidService(OwnershipLedgerService ownership, EditionAllocationService editions) {
+	public PackVoidService(OwnershipLedgerService ownership, EditionAllocationService editions,
+			DigitalPassportService passports) {
 		this.ownership = ownership;
 		this.editions = editions;
+		this.passports = passports;
 	}
 
 	/**
@@ -89,6 +92,7 @@ public class PackVoidService {
 			}
 			em.createNativeQuery("UPDATE registry_entry SET registration_status = 'REVOKED' WHERE adc_id = :a")
 					.setParameter("a", adcId).executeUpdate();
+			passports.revoke(adcId);
 			ownership.end(adcId, OwnershipStatus.REVOKED, now);
 		}
 		em.createNativeQuery("UPDATE pack SET pack_status = 'VOIDED', updated_at = now() WHERE pack_id = :p")

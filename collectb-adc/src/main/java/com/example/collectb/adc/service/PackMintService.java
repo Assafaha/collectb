@@ -57,6 +57,9 @@ public class PackMintService {
 	@org.springframework.beans.factory.annotation.Autowired
 	private CardMetadataService cardMetadata;
 
+	@org.springframework.beans.factory.annotation.Autowired
+	private DigitalPassportService passports;
+
 	@PersistenceContext
 	private EntityManager em;
 
@@ -119,8 +122,8 @@ public class PackMintService {
 	}
 
 	/**
-	 * PENDING to SUBMITTING: stores salt, registry entry and hashes of the cards to mint, marks them SUBMITTED, and
-	 * returns them in the order of {@link #cards}. An attempt that finds the pack no longer sealed is CANCELLED and returns nothing.
+	 * PENDING to SUBMITTING: stores salt, registry entry and first passport of the cards to mint, marks them SUBMITTED,
+	 * and returns them in the order of {@link #cards}. An attempt that finds the pack no longer sealed is CANCELLED and returns nothing.
 	 * Repeating it for an attempt that is already SUBMITTING or later returns the same cards.
 	 */
 	@Transactional
@@ -155,7 +158,7 @@ public class PackMintService {
 		}
 		for (Adc card : locked) {
 			card.transitionMint(MintStatus.SUBMITTED);
-			ensureRegistryEntry(card);
+			passports.createInitial(card.getAdcId(), ensureRegistryEntry(card));
 			em.createNativeQuery("INSERT INTO pack_mint_item (pack_id, attempt, adc_id) VALUES (:p, :a, :c)")
 					.setParameter("p", packId).setParameter("a", attempt).setParameter("c", card.getAdcId())
 					.executeUpdate();
@@ -177,13 +180,19 @@ public class PackMintService {
 	@Transactional(readOnly = true)
 	public List<MintCard> cards(UUID packId, int attempt) {
 		List<?> rows = em.createNativeQuery("""
-				SELECT i.adc_id, r.authenticity_hash FROM pack_mint_item i JOIN registry_entry r ON r.adc_id = i.adc_id
+				SELECT i.adc_id, r.authenticity_hash, CAST(v.snapshot_hash AS text) FROM pack_mint_item i
+				LEFT JOIN registry_entry r ON r.adc_id = i.adc_id
+				LEFT JOIN digital_passport p ON p.adc_id = i.adc_id
+				LEFT JOIN digital_passport_version v ON v.passport_id = p.passport_id AND v.version_number = 1
 				WHERE i.pack_id = :p AND i.attempt = :a ORDER BY i.adc_id
 				""").setParameter("p", packId).setParameter("a", attempt).getResultList();
 		List<MintCard> cards = new ArrayList<>();
 		for (Object row : rows) {
 			Object[] r = (Object[]) row;
-			cards.add(new MintCard((UUID) r[0], (String) r[1], MintHashes.passport((UUID) r[0], (String) r[1])));
+			if (r[1] == null || r[2] == null) {
+				throw new IllegalStateException("ADC " + r[0] + " has no registry entry or passport to mint with");
+			}
+			cards.add(new MintCard((UUID) r[0], (String) r[1], (String) r[2]));
 		}
 		return cards;
 	}
@@ -470,17 +479,19 @@ public class PackMintService {
 				.setParameter("u", userId).setParameter("r", reason).executeUpdate();
 	}
 
-	private void ensureRegistryEntry(Adc card) {
-		List<?> existing = em.createNativeQuery("SELECT 1 FROM registry_entry WHERE adc_id = :a")
+	/** The card's issuance hash. */
+	private String ensureRegistryEntry(Adc card) {
+		List<?> existing = em.createNativeQuery("SELECT authenticity_hash FROM registry_entry WHERE adc_id = :a")
 				.setParameter("a", card.getAdcId()).getResultList();
 		if (!existing.isEmpty()) {
-			return; // a retry keeps its salt and hash, so the same content goes to the chain
+			return (String) existing.get(0); // a retry keeps its salt and hash, so the same content goes to the chain
 		}
 		byte[] salt = new byte[32];
 		RANDOM.nextBytes(salt);
 		String hash = MintHashes.issuance(card.getAdcId(), card.getBrandId(), card.getTemplateId(), card.getSerial(), salt);
 		em.createNativeQuery("INSERT INTO registry_entry (adc_id, authenticity_hash, proof_salt) VALUES (:a, :h, :s)")
 				.setParameter("a", card.getAdcId()).setParameter("h", hash).setParameter("s", salt).executeUpdate();
+		return hash;
 	}
 
 	private void setStatus(UUID packId, int attempt, String status) {

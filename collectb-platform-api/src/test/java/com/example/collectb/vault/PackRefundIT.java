@@ -437,6 +437,10 @@ class PackRefundIT {
 		refund(admin).andExpect(status().isOk());
 		assertThat(packStatus()).isEqualTo("VOIDED");
 		assertThat(serials()).containsOnly("RETIRED");
+		assertThat(jdbc.queryForList("""
+				SELECT p.authenticity_status || ' ' || p.current_version FROM digital_passport p
+				JOIN pack_adc c ON c.adc_id = p.adc_id WHERE c.pack_id = ?
+				""", String.class, order.packId())).hasSize(CARDS).containsOnly("REVOKED 2");
 	}
 
 	@Test

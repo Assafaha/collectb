@@ -1607,3 +1607,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - `PublicAddressGuard` refuses to start outside the development and test profiles unless `collectb.oauth2.issuer-uri` and `collectb.card-metadata.public-api-url` are https with a public host name: no IP address, no name for local use, and not unset. Nothing checked this before. The loop took the card's recommended option.
 - Reviews: `/userinfo` has a chain of its own and was missed at first; the guard checked only the exact names prod and production. Both fixed. Left for SEC-13, older and needed before the first deployment: both portals are registered with redirect addresses of the visitor's own computer in every profile, where Spring accepts any port, so a program there could obtain a 15-minute access token of somebody signed in.
 - Verified with PublicAddressGuardTest and ProtectedResourceMetadataIT.
+
+## 2026-12-31 - Digital passport with versions that never change (A-10)
+- Each minted card has a `digital_passport` and append-only `digital_passport_version` rows. The database refuses to change or delete a version, checks its hash, and lets the passport change only with its next version.
+- Version 1 is made just before the mint is sent, and its hash replaces the stand-in that was sent so far. A refund of a sealed pack revokes the passports with a version 2.
+- The loop chose: the snapshot names no template, serial or owner, so it reveals nothing of a sealed pack; a transfer makes no version; snapshots are kept in the database, not in object storage as first designed, so that they commit with the mint. No endpoint yet (R-02).
+- The schema is new: recreate local databases. A mint in flight in an old one has no passport and would stop.
+- Verified with DigitalPassportIT, PackOpenIT and PackRefundIT.

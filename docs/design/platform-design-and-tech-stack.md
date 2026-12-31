@@ -87,7 +87,7 @@ These principles recur throughout the source and are collected here so they can 
 | Edition serials (D-01) | A limited-edition serial is reserved, then confirmed; a confirmed serial is never reused. |
 | ADC states (D-02) | `issuance_status`, `mint_status` and `asset_status` are separate fields. |
 | Providers (D-03) | Sandbox custody and chain adapters only; they are refused in production. Final means at least N confirmations. A real chain adapter on Polygon Amoy comes before any public launch; the custody provider is not chosen (Fireblocks below is a candidate). |
-| On-chain anchoring (D-04) | Issuance hash and initial passport hash at mint; later passport versions by periodic Merkle checkpoints. SHA-256 over canonical JSON. No personal data. |
+| On-chain anchoring (D-04) | Issuance hash and initial passport hash at mint; later passport versions by periodic Merkle checkpoints. SHA-256 over canonical JSON. No personal data. Passports and their versions are built (A-10, 2026-12-31): made when a card is minted, revoked by a refund, kept in the database and not yet shown anywhere. |
 | Wallets and transfers (D-05) | One platform-managed wallet per collector for now; transfers only between platform wallets. For a sealed pack, and since 2026-12-27 for a single card, the ledger moves first and the chain follows. |
 | Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
 | Brand applications (D-08) | Deferred (2026-12-30). A Platform Admin creates each brand after an agreement made outside the platform; "For brands" on the public site is an information and contact page. Suspending, reinstating and revoking a brand stay in scope. |
@@ -449,7 +449,7 @@ Decided (D-04, B-06): later passport hashes are batched as periodic registry che
 
 #### Digital Passport: Off-Chain Business Object
 
-The Digital Passport is the collector-facing representation of the ADC’s identity, authenticity, and lifecycle. It is mutable as a business object because the current view can change after ownership transfers, recovery events, registry updates, display events, or brand-approved metadata corrections. However, it must be immutable as a sequence of versions: every change creates a new DigitalPassportVersion with its own snapshot hash.
+The Digital Passport is the collector-facing representation of the ADC’s identity, authenticity, and lifecycle. It is mutable as a business object because the current view can change after recovery events, registry updates, display events, or brand-approved metadata corrections. However, it must be immutable as a sequence of versions: every change creates a new DigitalPassportVersion with its own snapshot hash.
 
 | Field | Explanation |
 |---|---|
@@ -457,7 +457,7 @@ The Digital Passport is the collector-facing representation of the ADC’s ident
 | adcId | Links the passport to the issued ADC business object. |
 | currentVersion | Pointer to the latest approved DigitalPassportVersion. |
 | currentPassportHash | Hash of the latest approved passport snapshot. This should match the snapshotHash of the current DigitalPassportVersion. |
-| latestSnapshotUri | Location of the current immutable passport snapshot payload, usually stored off-chain in object storage. |
+| latestSnapshotUri | Name of the current version, read through the pointer and not stored twice. |
 | authenticityStatus | Current verification state, such as VERIFIED, SUSPICIOUS, DISPUTED, REVOKED, or RECOVERED. |
 | status | Operational state of the passport, such as ACTIVE, LOCKED, ARCHIVED, or UNDER_REVIEW. |
 
@@ -468,12 +468,12 @@ The Digital Passport is the collector-facing representation of the ADC’s ident
 | passportVersionId | Unique identifier for one immutable passport snapshot. |
 | passportId | Reference to the parent Digital Passport. |
 | versionNumber | Monotonic version number that defines the ordered sequence of passport snapshots. |
-| snapshotUri | Immutable object-storage URI for the exact passport payload of this version. |
+| snapshotUri | Lasting name of this version, `urn:collectb:passport:{id}:{version}`. The payload is kept in the database (A-10); where a published copy lies is recorded apart. |
 | snapshotHash | Cryptographic hash of the snapshot payload. Any change to the payload produces a different hash. |
 | changeReason | Business reason for creating the version, such as INITIAL_ISSUANCE, TRANSFER, RECOVERY, BRAND_CORRECTION, DISPLAY_EVENT, or REGISTRY_UPDATE. |
 | createdAt / createdBy | Audit metadata describing when the version was created and which actor or system created it. |
-| checkpointId | Optional reference to the registry checkpoint that anchored this passport version hash. |
-| supersedesVersionId | Optional pointer to the previous version when the new snapshot corrects, replaces, or advances a prior passport state. |
+| checkpointId | Reference to the registry checkpoint that anchored this hash; kept in a table of its own, because a version is never updated (B-09). |
+| supersedesVersionId | Not a column: versions are numbered without gaps, and each snapshot holds the hash of the one before. |
 
 #### Registry Entry
 

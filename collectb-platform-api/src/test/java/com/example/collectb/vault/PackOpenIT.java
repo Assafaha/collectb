@@ -382,7 +382,36 @@ class PackOpenIT {
 		assertThat(issuedCards()).isEqualTo(CARDS);
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM blockchain_token t JOIN adc a ON a.adc_id = t.adc_id "
 				+ "WHERE a.brand_id = ? AND t.mint_state <> 'FAILED'", Integer.class, brandId)).isEqualTo(CARDS);
+		// both mints of a card sent the hash of its one passport version (A-10)
+		assertThat(jdbc.queryForList("""
+				SELECT t.passport_hash = v.snapshot_hash FROM blockchain_token t JOIN adc a ON a.adc_id = t.adc_id
+				LEFT JOIN digital_passport p ON p.adc_id = t.adc_id
+				LEFT JOIN digital_passport_version v ON v.passport_id = p.passport_id
+				WHERE a.brand_id = ?
+				""", Boolean.class, brandId)).hasSizeGreaterThan(CARDS).containsOnly(true);
 		open(alice, order.packId()).andExpect(status().isOk());
+	}
+
+	/** The passport exists while the pack is sealed, and its hash is public (PK-04, A-10). */
+	@Test
+	void thePassportOfASealedCardDoesNotSayWhichCardItIs() {
+		mints.request(order.packId());
+		mints.prepare(order.packId(), 1);
+
+		var rows = jdbc.queryForList("""
+				SELECT v.snapshot, a.template_id::text AS template, a.brand_id::text AS brand, a.serial::text AS serial,
+					encode(r.proof_salt, 'hex') AS salt, m.public_token AS token, a.initial_collector_id::text AS collector
+				FROM pack_adc c JOIN adc a ON a.adc_id = c.adc_id JOIN registry_entry r ON r.adc_id = a.adc_id
+				JOIN card_metadata m ON m.adc_id = a.adc_id JOIN digital_passport p ON p.adc_id = a.adc_id
+				JOIN digital_passport_version v ON v.passport_id = p.passport_id WHERE c.pack_id = ?
+				""", order.packId());
+		assertThat(rows).hasSize(CARDS);
+		for (var row : rows) {
+			assertThat((String) row.get("snapshot")).doesNotContain(order.packId().toString(),
+					(String) row.get("template"), (String) row.get("brand"), (String) row.get("salt"),
+					(String) row.get("token"), (String) row.get("collector"))
+					.doesNotContainIgnoringCase("serial");
+		}
 	}
 
 	@Test
