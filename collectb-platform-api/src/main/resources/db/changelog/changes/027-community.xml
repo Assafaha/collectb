@@ -25,15 +25,18 @@
 				brand_id UUID PRIMARY KEY CONSTRAINT fk_chat_room_brand REFERENCES brand (brand_id) ON DELETE RESTRICT,
 				last_change BIGINT NOT NULL DEFAULT 0,
 				last_position BIGINT NOT NULL DEFAULT 0,
+				slow_mode BOOLEAN NOT NULL DEFAULT false,
 				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 			);
 
-			-- one row per collector who accepted the rules; posting locks it, which puts one person's posts in turn
+			-- one row per collector who accepted the rules; posting locks it, which puts one person's posts in turn. Muting
+			-- or banning locks it too, and makes one for somebody who never accepted: version 0
 			CREATE TABLE chat_participant (
 				collector_id UUID PRIMARY KEY
 					CONSTRAINT fk_chat_participant_collector REFERENCES collector (collector_id) ON DELETE CASCADE,
 				rules_version INTEGER NOT NULL,
-				rules_accepted_at TIMESTAMPTZ NOT NULL
+				rules_accepted_at TIMESTAMPTZ,
+				CONSTRAINT ck_chat_participant_rules CHECK ((rules_version = 0) = (rules_accepted_at IS NULL))
 			);
 
 			CREATE TABLE chat_message (
@@ -43,8 +46,9 @@
 					CONSTRAINT fk_chat_message_author REFERENCES collector (collector_id) ON DELETE SET NULL,
 				client_message_id UUID NOT NULL,
 				body VARCHAR(500) NOT NULL,
+				-- HELD: hidden by reports until a moderator decides; REMOVED: by a moderator; DELETED: by its author
 				state VARCHAR(20) NOT NULL DEFAULT 'VISIBLE'
-					CONSTRAINT ck_chat_message_state CHECK (state IN ('VISIBLE', 'DELETED')),
+					CONSTRAINT ck_chat_message_state CHECK (state IN ('VISIBLE', 'HELD', 'REMOVED', 'DELETED')),
 				position BIGINT NOT NULL,
 				change_no BIGINT NOT NULL,
 				created_at TIMESTAMPTZ NOT NULL,

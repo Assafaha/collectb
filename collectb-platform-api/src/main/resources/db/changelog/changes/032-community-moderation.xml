@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- CM-06: moderation. The brand permission is only half of the check: the brand scope is always checked too. -->
+	<changeSet id="032-01-chat-moderation-permission" author="claude">
+		<sql>
+			INSERT INTO permission (permission_id, permission_key, resource_type, action, description) VALUES
+				(gen_random_uuid(), 'CHAT_ROOM:MODERATE', 'CHAT_ROOM', 'MODERATE', 'Moderate the chat room of an assigned brand.'),
+				(gen_random_uuid(), 'CHAT:MODERATE_ANY', 'CHAT', 'MODERATE_ANY',
+					'Moderate every chat room and decide on appeals (bans in all rooms need MFA).');
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE (r.role_name = 'BRAND_ADMIN' AND p.permission_key = 'CHAT_ROOM:MODERATE')
+				OR (r.role_name = 'PLATFORM_ADMIN' AND p.permission_key = 'CHAT:MODERATE_ANY');
+		</sql>
+	</changeSet>
+
+	<changeSet id="032-02-chat-moderation" author="claude">
+		<sql>
+			CREATE TABLE chat_restriction (
+				restriction_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+				action_id UUID NOT NULL CONSTRAINT uq_chat_restriction_action UNIQUE
+					CONSTRAINT fk_chat_restriction_action REFERENCES chat_moderation_action (action_id) ON DELETE RESTRICT,
+				collector_id UUID NOT NULL
+					CONSTRAINT fk_chat_restriction_collector REFERENCES collector (collector_id) ON DELETE CASCADE,
+				-- empty means every room, which only the platform may do
+				brand_id UUID CONSTRAINT fk_chat_restriction_brand REFERENCES brand (brand_id) ON DELETE RESTRICT,
+				kind VARCHAR(10) NOT NULL CONSTRAINT ck_chat_restriction_kind CHECK (kind IN ('MUTE', 'BAN')),
+				by_platform BOOLEAN NOT NULL,
+				until TIMESTAMPTZ,
+				lifted_at TIMESTAMPTZ,
+				CONSTRAINT ck_chat_restriction_scope CHECK (brand_id IS NOT NULL OR by_platform),
+				CONSTRAINT ck_chat_restriction_mute CHECK (kind = 'BAN' OR until IS NOT NULL)
+			);
+			CREATE INDEX ix_chat_restriction_collector ON chat_restriction (collector_id) WHERE lifted_at IS NULL;
+
+			CREATE TABLE chat_appeal (
+				appeal_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+				action_id UUID NOT NULL CONSTRAINT uq_chat_appeal_action UNIQUE
+					CONSTRAINT fk_chat_appeal_action REFERENCES chat_moderation_action (action_id) ON DELETE RESTRICT,
+				body VARCHAR(1000) NOT NULL,
+				state VARCHAR(10) NOT NULL DEFAULT 'OPEN'
+					CONSTRAINT ck_chat_appeal_state CHECK (state IN ('OPEN', 'UPHELD', 'REVERSED')),
+				created_at TIMESTAMPTZ NOT NULL,
+				decided_by_user_id UUID,
+				decided_at TIMESTAMPTZ,
+				note VARCHAR(500),
+				CONSTRAINT ck_chat_appeal_decided CHECK ((state = 'OPEN') = (decided_at IS NULL)
+					AND (state = 'OPEN') = (decided_by_user_id IS NULL))
+			);
+			CREATE INDEX ix_chat_appeal_open ON chat_appeal (created_at) WHERE state = 'OPEN';
+		</sql>
+	</changeSet>
+
+</databaseChangeLog>

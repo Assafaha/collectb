@@ -136,6 +136,18 @@ describe("ChatRoom", () => {
     expect(screen.queryByText("text 1")).not.toBeInTheDocument();
   });
 
+  it("loads what lies between when a much older message was restored", async () => {
+    vi.useFakeTimers();
+    show({}, [message(50)], true);
+    calls.mockReturnValueOnce(answer(200, { items: [message(3)], cursor: 60, more: false }));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    expect(screen.getByText("text 3")).toBeInTheDocument();
+    calls.mockReturnValueOnce(answer(200, { items: [message(3), message(4)], cursor: 60, more: false }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Show older messages" })));
+    expect(calls).toHaveBeenLastCalledWith("GET", "/api/v1/community/rooms/b/messages?before=50", undefined);
+    expect(screen.getByText("text 4")).toBeInTheDocument();
+  });
+
   it("stays at the newest message when the height changes", () => {
     show();
     const log = screen.getByRole("log");

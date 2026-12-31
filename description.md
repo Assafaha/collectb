@@ -1451,10 +1451,17 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - UX review: the outcome of a press takes the focus and comes into view, disabled buttons look disabled, "Buy" says it only reserves, hiding a bid asks first, and running bids come before bids to answer.
 - Before real payments: a rule for a sale refunded after the seller withdrew, payment screening, a second check when withdrawing, and a daily limit on answers.
 - Four Java crash logs that were committed by mistake on 2026-12-15 are gone.
+
 ## 2026-12-27 - Seed users: assaf is a collector, admin and brand users renamed
 - Owner request: `assaf@example.com` is now a second collector with a profile and an empty collection, no longer a brand admin. `admin@example.com` is now `padmin@example.com`; `breviewer1` and `breviewer2` are now `buser1` and `buser2`, email and display name.
 - The seed was edited in place, so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.
 - Verified with the full backend suite; the seed user test now checks that `assaf@example.com` is a collector only.
+
+## 2026-12-27 - Moderation API for brand chat (CM-06)
+- Brand Admins moderate their own room, platform admins every room: remove, release, close reports, mute, ban, lift, slow mode and a log that is written once. Only the platform restores, answers appeals and restricts somebody in all rooms, which needs a fresh second factor. No screens yet.
+- Rules settled while building: the brand never learns of threat, child-safety or nickname reports; what the platform has undone the brand cannot do again over the same message; the person is told the reason, never the moderator's note.
+- Posting reads mutes and bans after taking the lock that every mute and ban takes, so nothing gets in once a ban is there; tested for one room and for all. Changelogs 027 and 028 were edited in place (pre-release rule) and 032 is new, so a local database must be recreated: `scripts/dev.ps1 -ResetDb`.
+- Security and code review found no way into another brand's room, but ways around the platform's last word (banning over a restored message, lifting and banning again during an appeal, muting again after a mute that had run out was reversed) and a leak of platform-removed text through the brand's log. All fixed with tests, as were an appeal answered twice at once, restrictions beyond the first 100, and a gap in the portal's history after an old message is restored.
 
 ## 2026-12-30 - Brand applications are deferred (D-08)
 - The loop took the card's recommended option: no application workflow in the MVP, because brands are few and each comes with an agreement. Platform Admins keep creating brands. BA-01 to BA-05 are deferred; BA-06 (suspend, reinstate, revoke) stays and no longer waits for them.

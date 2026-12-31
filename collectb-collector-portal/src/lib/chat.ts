@@ -9,7 +9,7 @@ export interface Room {
 }
 
 /** What the collector or the room is missing before they can write. */
-export type Refusal = "ROOM_READ_ONLY" | "BIRTH_DATE_MISSING" | "NICKNAME_MISSING" | "RULES_NOT_ACCEPTED";
+export type Refusal = "ROOM_READ_ONLY" | "MUTED" | "BIRTH_DATE_MISSING" | "NICKNAME_MISSING" | "RULES_NOT_ACCEPTED";
 
 export interface RoomDetail extends Room {
   refusal: Refusal | null;
@@ -52,6 +52,9 @@ const SENTENCES: Record<string, string> = {
   NOT_A_COLLECTOR: "This account has no collector profile.",
   ACCOUNT_NOT_ACTIVE: "Your account is not active, so you cannot use the community.",
   TOO_YOUNG: "The community is for people aged 13 and over.",
+  BANNED: "You are banned here, so you cannot read or write.",
+  MUTED: "You are muted in this room for now. You can still read it.",
+  SLOW_MODE: "This room is in slow mode. Wait 30 seconds between messages.",
   EMPTY: "Write something first.",
   TOO_LONG: `A message can have up to ${MAX_LENGTH} characters.`,
   BAD_CHARACTERS: "Your message has characters that cannot be used here.",
