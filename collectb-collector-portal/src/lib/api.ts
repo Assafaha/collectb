@@ -107,8 +107,8 @@ export async function registerCollector(registration: Registration): Promise<voi
     body: JSON.stringify(registration),
   });
   if (!response.ok) {
-    // A 400 body is the API's plain-text reason (e.g. the email is taken); anything else is not for users.
-    const reason = response.status === 400 ? await response.text() : "";
+    // The body of a 400 or 429 is the API's plain-text reason (the email is taken, too many tries); others are not for users.
+    const reason = response.status === 400 || response.status === 429 ? await response.text() : "";
     throw new ApiError(response.status, reason || "Could not create the account. Please try again.");
   }
 }

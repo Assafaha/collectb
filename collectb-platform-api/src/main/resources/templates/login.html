@@ -176,6 +176,9 @@
 		<div class="alert alert-error" th:if="${param.error}">
 			Invalid username or password. Please try again. After several wrong passwords, signing in to an account pauses for up to 15 minutes, even with the right one.
 		</div>
+		<div class="alert alert-error" th:if="${param.unavailable}">
+			Signing in does not work right now. This is not about your password. Please try again in a few minutes.
+		</div>
 		<div class="alert alert-error" th:if="${param.notAllowed}">
 			The account you are signed in with has no access to the brand portal. Sign in with a brand or platform account.
 		</div>

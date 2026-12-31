@@ -15,10 +15,13 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.collectb.identity.entity.PlatformUser;
 import com.example.collectb.identity.repository.PlatformUserRepository;
 import com.example.collectb.identity.security.PlatformUserPrincipal;
+import com.example.collectb.identity.security.RegistrationLimit;
 import com.example.collectb.identity.security.SignInLimit;
 import com.example.collectb.identity.service.PlatformUserAuthenticationService;
 import com.example.collectb.identity.service.PlatformUserRegistrationRequest;
 import com.example.collectb.identity.service.PlatformUserRegistrationService;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * MVP email/password registration and login endpoints for collector accounts, per design doc
@@ -39,10 +42,12 @@ public class AuthController {
 	private final PlatformUserAuthenticationService authenticationService;
 	private final PlatformUserRepository platformUserRepository;
 	private final SignInLimit limit;
+	private final RegistrationLimit registrations;
 
 	public AuthController(PlatformUserRegistrationService registrationService,
 			PlatformUserAuthenticationService authenticationService, PlatformUserRepository platformUserRepository,
-			SignInLimit limit) {
+			SignInLimit limit, RegistrationLimit registrations) {
+		this.registrations = registrations;
 		this.limit = limit;
 		this.registrationService = registrationService;
 		this.authenticationService = authenticationService;
@@ -50,7 +55,12 @@ public class AuthController {
 	}
 
 	@PostMapping("/api/v1/auth/register")
-	public ResponseEntity<AuthResponse> register(@RequestBody RegisterRequest request) {
+	public ResponseEntity<?> register(@RequestBody RegisterRequest request, HttpServletRequest http) {
+		if (!registrations.allows(http.getRemoteAddr())) {
+			log.warn("Registration refused: too many from one address");
+			return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+					.body("Too many registrations from your network. Please try again in an hour.");
+		}
 		PlatformUser user = registrationService.registerCollector(
 				new PlatformUserRegistrationRequest(request.email(), request.displayName(), request.password()));
 		limit.registered(user.getEmail());

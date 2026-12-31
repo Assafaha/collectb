@@ -239,7 +239,7 @@ public class SignInLimit {
 	}
 
 	/** Forgets what was used longest ago when it is full, so that made-up names cannot fill the memory. */
-	private static <V> Map<String, V> bounded() {
+	static <V> Map<String, V> bounded() {
 		return new LinkedHashMap<>(16, 0.75f, true) {
 			@Override
 			protected boolean removeEldestEntry(Map.Entry<String, V> eldest) {

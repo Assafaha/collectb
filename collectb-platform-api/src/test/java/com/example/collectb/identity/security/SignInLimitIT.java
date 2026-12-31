@@ -1,7 +1,9 @@
 package com.example.collectb.identity.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.util.List;
@@ -12,8 +14,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
@@ -33,6 +37,8 @@ class SignInLimitIT {
 	private JdbcTemplate jdbc;
 	@Autowired
 	private SignInLimit limit;
+	@MockitoSpyBean
+	private PlatformUserDetailsService users;
 
 	@Test
 	void thePageAndTheApiShareOneLimitAndTheRightPasswordWaitsToo() throws Exception {
@@ -113,6 +119,23 @@ class SignInLimitIT {
 				.content("""
 						{"email": "%s", "password": "%s"}
 						""".formatted(email, RIGHT))).andReturn().getResponse().getStatus()).isEqualTo(401);
+	}
+
+	@Test
+	void anAddressPastedWithATabOrLineBreakWorks() throws Exception {
+		String email = register();
+		assertThat(api(email + "\\t", RIGHT).getStatus()).isEqualTo(200);
+		assertThat(page(" " + email + "\r\n", RIGHT).getRedirectedUrl()).isEqualTo("/");
+	}
+
+	@Test
+	void anOutageIsNotCalledAWrongPassword() throws Exception {
+		String email = register();
+		doThrow(new DataAccessResourceFailureException("down")).when(users).loadUserByUsername(email);
+		assertThat(page(email, RIGHT).getRedirectedUrl()).isEqualTo("/login?unavailable");
+		assertThat(api(email, RIGHT).getStatus()).isEqualTo(503);
+		assertThat(mvc.perform(get("/login").param("unavailable", "")).andReturn().getResponse().getContentAsString())
+				.contains("does not work right now").doesNotContain("Invalid username");
 	}
 
 	private static RequestPostProcessor from(String address) {

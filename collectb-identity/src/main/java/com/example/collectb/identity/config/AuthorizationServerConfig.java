@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -41,6 +42,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.authentication.logout.CompositeLogoutHandler;
 import org.springframework.security.web.authentication.logout.LogoutSuccessEventPublishingLogoutHandler;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
@@ -214,6 +216,10 @@ public class AuthorizationServerConfig {
 				browsers.remember(request, response, user.getUserId()); // SEC-05
 			}
 			afterLogin.onAuthenticationSuccess(request, response, authentication);
+		}).failureHandler((request, response, failure) -> {
+			// an outage says nothing about the password, so the page must not call it a wrong one
+			String page = failure instanceof AuthenticationServiceException ? "/login?unavailable" : "/login?error";
+			new SimpleUrlAuthenticationFailureHandler(page).onAuthenticationFailure(request, response, failure);
 		}).permitAll());
 		// Allows a plain GET to end the session (used by the Angular Brand Portal SPA, which
 		// has no way to obtain/attach a CSRF token for a POST /logout - GET is a "safe" HTTP

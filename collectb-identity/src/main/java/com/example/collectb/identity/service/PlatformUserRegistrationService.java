@@ -29,6 +29,9 @@ import com.example.collectb.identity.repository.RoleRepository;
 @Service
 public class PlatformUserRegistrationService {
 
+	/** The size of platform_user.email. */
+	private static final int MAX_EMAIL = 320;
+
 	private final PlatformUserRepository platformUserRepository;
 	private final IdentityCredentialRepository identityCredentialRepository;
 	private final RoleRepository roleRepository;
@@ -89,12 +92,14 @@ public class PlatformUserRegistrationService {
 		return savedUser;
 	}
 
-	private static String normalizeEmail(String email) {
+	/** The one form an address is stored in. Sign-in refuses what this refuses, so no account is made that cannot be used. */
+	static String normalizeEmail(String email) {
 		if (email == null || email.isBlank()) {
 			throw new IllegalArgumentException("email is required");
 		}
 		String normalized = email.trim();
-		if (!normalized.contains("@")) {
+		if (!normalized.contains("@") || normalized.length() > MAX_EMAIL
+				|| normalized.chars().anyMatch(Character::isISOControl)) {
 			throw new IllegalArgumentException("email must be valid");
 		}
 		return normalized.toLowerCase(Locale.ROOT);

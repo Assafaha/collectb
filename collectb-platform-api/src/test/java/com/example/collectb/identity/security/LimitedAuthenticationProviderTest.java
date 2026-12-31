@@ -47,7 +47,7 @@ class LimitedAuthenticationProviderTest {
 
 	@Test
 	void theLoginApiDoesNotCallAnOutageAWrongPassword() {
-		ResponseEntity<String> answer = new AuthController(null, null, null, null)
+		ResponseEntity<String> answer = new AuthController(null, null, null, null, null)
 				.handleOutage(new InternalAuthenticationServiceException("typed@example.com"));
 		assertThat(answer.getStatusCode().value()).isEqualTo(503);
 		assertThat(answer.getBody()).doesNotContain("typed");
