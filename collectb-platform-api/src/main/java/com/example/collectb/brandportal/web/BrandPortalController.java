@@ -24,6 +24,7 @@ import com.example.collectb.brand.service.BrandService;
 import com.example.collectb.catalog.security.CatalogStepUpAuthorizationService;
 import com.example.collectb.identity.entity.PlatformUser;
 import com.example.collectb.identity.repository.PlatformUserRepository;
+import com.example.collectb.identity.security.BrandScopeAuthorizationService;
 import com.example.collectb.identity.security.PlatformUserPrincipal.ScopeGrant;
 import com.example.collectb.identity.service.RoleAssignmentAdminService;
 
@@ -50,11 +51,13 @@ public class BrandPortalController {
 	private final CatalogStepUpAuthorizationService catalogStepUpAuthorizationService;
 	private final java.time.Duration stepUpWindow;
 	private final PrivilegedReads privilegedReads;
+	private final BrandScopeAuthorizationService brandScope;
 
 	public BrandPortalController(BrandService brandService, RoleAssignmentAdminService roleAssignmentAdminService,
 			PlatformUserRepository platformUserRepository, CatalogStepUpAuthorizationService catalogStepUpAuthorizationService,
 			@org.springframework.beans.factory.annotation.Value("${collectb.security.step-up-window:PT10M}") java.time.Duration stepUpWindow,
-			PrivilegedReads privilegedReads) {
+			PrivilegedReads privilegedReads, BrandScopeAuthorizationService brandScope) {
+		this.brandScope = brandScope;
 		this.privilegedReads = privilegedReads;
 		this.stepUpWindow = stepUpWindow;
 		this.brandService = brandService;
@@ -92,7 +95,8 @@ public class BrandPortalController {
 				? jwt.getToken().getClaimAsString("auth_strength") : "pwd";
 		return new MeResponse(user.getUserId(), user.getEmail(), user.getDisplayName(),
 				user.getActorType().name(), roles, permissions, authStrength,
-				catalogStepUpAuthorizationService.isMfaRequired(), stepUpValidUntil(authentication));
+				catalogStepUpAuthorizationService.isMfaRequired(), stepUpValidUntil(authentication),
+				brandScope.hasPlatformScope(authentication));
 	}
 
 	/** When the second factor in this token stops counting (mfa_at plus the step-up window), or null. */

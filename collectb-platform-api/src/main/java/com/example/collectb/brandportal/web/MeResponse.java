@@ -16,5 +16,7 @@ public record MeResponse(
 		String authStrength,
 		boolean catalogMfaRequired,
 		/** Epoch second until which the token's second factor counts, or null if it has none (D-09). */
-		Long stepUpValidUntil) {
+		Long stepUpValidUntil,
+		/** True if one of the roles counts for the whole platform; the audit log needs one (E-11). */
+		boolean platformWide) {
 }

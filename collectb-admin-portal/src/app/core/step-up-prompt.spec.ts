@@ -9,7 +9,7 @@ import type { Me } from './models';
 
 const me = (over: Partial<Me>): Me => ({
   userId: 'u', email: 'a@b.c', displayName: 'A', actorType: 'BRAND_USER', roles: [], permissions: [],
-  authStrength: 'pwd', catalogMfaRequired: true, stepUpValidUntil: null, ...over,
+  authStrength: 'pwd', catalogMfaRequired: true, stepUpValidUntil: null, platformWide: false, ...over,
 });
 
 describe('step-up (M-03)', () => {

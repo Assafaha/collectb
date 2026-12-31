@@ -53,6 +53,12 @@ export class CurrentUserService {
     return !!me && me.permissions.includes('PLATFORM_IDENTITY:MANAGE');
   }
 
+  /** True if the user may read the audit log: the server asks for the permission and a platform-wide role. */
+  canReadAuditLog(): boolean {
+    const me = this.me();
+    return !!me && me.platformWide && me.permissions.includes('AUDIT_EVENT:READ');
+  }
+
   hasRecentStepUp(): boolean {
     const me = this.me();
     const strength = me?.authStrength;

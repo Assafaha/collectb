@@ -528,7 +528,7 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 
 ### Decision D-11 (2026-12-30): identity audit events
 
-**Chosen by the loop: the card's recommended option (A), with one change marked below. The owner can overrule it.** The table and its writer (E-03) and the identity events (E-04) are built. Platform administrators can read it through an API (E-05); there is no screen yet. The lifecycle decisions in the last row are recorded since E-10.
+**Chosen by the loop: the card's recommended option (A), with one change marked below. The owner can overrule it.** The table and its writer (E-03) and the identity events (E-04) are built. Platform administrators can read it through an API (E-05) and on a page of the admin portal (E-11). The lifecycle decisions in the last row are recorded since E-10.
 
 | Question | Decision |
 |---|---|
@@ -579,6 +579,7 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 - **Personal data:** people are ids, never names. The IP address and browser are left out of the list and shown for one entry at a time.
 - **The read is recorded** as `PRIVILEGED_READ` on `AUDIT_EVENT`, with what was looked for, before anything is shown.
 - **Paging** follows the last entry seen (`nextCursor`, at most 100 a page), because entries are added while somebody reads.
+- **The page (E-11, built)** at `/audit-log` in the admin portal only shows what the API gives: the server filters and pages, and the browser text is shown as text. `GET /api/v1/me` says in `platformWide` whether a role of the user counts for the whole platform, so that the page is offered to exactly those the API lets in; the API decides.
 
 ## Platform continuity requirements
 
