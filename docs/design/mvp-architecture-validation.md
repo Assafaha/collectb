@@ -642,7 +642,7 @@ The target is one Maven module per business boundary, assembled into the deploya
 | Collector | `collectb-collector` module implemented (P2): profile entity, self read (`GET /api/v1/collectors/me`), admin read (`GET /api/v1/admin/collectors/{id}`, `COLLECTOR_PROFILE:READ_ANY`), and the `CollectorEligibilityPolicy` port. Profile is created at registration via `CollectorRegistrationPort` (adapter in platform-api). | Future ADC issuance consumes `CollectorEligibilityPolicy`; KYC/onboarding flows and status-change endpoints are not built. |
 | ADC and Ownership | `collectb-adc` module exists: the `adc`, `edition_serial` and `edition_counter` tables (A-02) and the `Adc` entity with its status guard (A-03). Serial allocation, issuance orchestration, ownership, passport and registry are not built. | Add a focused ADC/ownership module; keep the related aggregates internally cohesive while exposing separate ownership operations/contracts. |
 | Custody and Blockchain | No integration module/service found. | Define adapter boundaries now; initially stub/simulate external operations for development. Deploy separately only when security, reliability, or operational ownership warrants it. |
-| Audit, History, Notification | `collectb-audit` holds the audit log, its writer (E-03) and its reader (E-05); Identity, Collector and the Platform API write to it (E-04). No History or Notification module. | Keep event contracts and persistence ownership distinct. Start with reliable in-process/outbox delivery; separate workers/services when needed. |
+| Audit, History, Notification | `collectb-audit` holds the audit log, its writer (E-03) and its reader (E-05); Identity, Collector, Brand, Catalog and the Platform API write to it (E-04, E-10). No History or Notification module. | Keep event contracts and persistence ownership distinct. Start with reliable in-process/outbox delivery; separate workers/services when needed. |
 | Community | Rooms, messages, reports, blocks and the collector screens, and the moderation API (CM-01 to CM-06), off in production. Moderation screens not built. | `collectb-community` module with no sibling dependencies; its ports are answered by adapters in Platform API (CM-00, [community-chat.md](community-chat.md)). |
 | Platform API | `collectb-platform-api` is the Spring Boot application and composes Identity, Brand, and Catalog. | Remains the composition/deployment root for business modules; owns application configuration and shared Liquibase changelog. |
 | Admin Portal | `collectb-admin-portal` Angular application | Separate frontend deployment; calls Platform API, not domain databases. |
@@ -922,7 +922,7 @@ The source's MVP functional capabilities mapped to the backlog, so progress agai
 | Custody Service assigns the asset to a collector account using Fireblocks | P4 | Not started. |
 | Collector views the collectible in the portal or mobile app | P6 | Not started (no collector portal or mobile app). |
 | Collector verifies authenticity, ownership, and provenance | P6 | Not started. |
-| Audit, history, and notification around confirmed outcomes | P7 | The audit log records identity events (E-03, E-04). History and notification not started. |
+| Audit, history, and notification around confirmed outcomes | P7 | The audit log records identity events (E-03, E-04) and brand and template decisions (E-10). History and notification not started. |
 | Continuity and portability commitments | P8 (proposed) | Not scheduled. |
 
 ## Current implementation gaps

@@ -1538,4 +1538,5 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - A brand's change of license status and a template's approval, publication and retirement are recorded with the brand, who decided, and the status before and after.
 - The entry is part of the change: neither exists without the other. Setting a brand to the status it already has records nothing.
 - Collectb-brand and collectb-catalog now depend on collectb-audit, like identity and collector. Decisions on collections and packs are not in D-11's list and are not recorded.
-- Verified with LifecycleAuditIT and the full backend suite.
+- Both reviews found that two overlapping decisions could overwrite each other and leave the log disagreeing with the stored status. Every change to a template and the brand status change now lock the row before checking its status, so the second one waits and sees what the first one left.
+- Verified with LifecycleAuditIT (its overlap tests fail without the lock) and the full backend suite.

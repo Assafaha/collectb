@@ -1,6 +1,7 @@
 package com.example.collectb.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
@@ -8,13 +9,20 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -27,6 +35,7 @@ import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.collectb.PostgresTestcontainerConfiguration;
 import com.example.collectb.audit.service.AuditWriter;
@@ -42,6 +51,8 @@ class LifecycleAuditIT {
 	private MockMvc mvc;
 	@Autowired
 	private JdbcTemplate jdbc;
+	@Autowired
+	private TransactionTemplate transactions;
 	@MockitoSpyBean
 	private AuditWriter audit;
 	@MockitoSpyBean
@@ -126,6 +137,44 @@ class LifecycleAuditIT {
 				.isEqualTo("ACTIVE");
 	}
 
+	/** Each decision starts while a change that rules it out is being saved: it must wait, and then be refused. */
+	@ParameterizedTest
+	@CsvSource({ "READY_FOR_REVIEW, DRAFT, review", "APPROVED, RETIRED, publish", "PUBLISHED, RETIRED, retire",
+			"READY_FOR_REVIEW, APPROVED, withdraw-from-review", "DRAFT, READY_FOR_REVIEW, submit-for-review" })
+	void aDecisionSeesTheChangeSavedJustBeforeIt(String start, String other, String action) throws Exception {
+		jdbc.update("UPDATE collectible_template SET publish_status = ? WHERE template_id = ?", start, template);
+		int answer = during("UPDATE collectible_template SET publish_status = '" + other + "' WHERE template_id = ?",
+				template, () -> decide(action, "review".equals(action) ? "{\"decision\":\"APPROVE\",\"comment\":null}" : null));
+		assertThat(answer).isEqualTo(409);
+		assertThat(templateStatus()).isEqualTo(other);
+		assertThat(entries()).isEmpty();
+	}
+
+	@Test
+	void aBrandChangeRecordsTheStatusSavedJustBeforeIt() throws Exception {
+		int answer = during("UPDATE brand SET license_status = 'TERMINATED' WHERE brand_id = ?", brand,
+				() -> brandStatus("SUSPENDED"));
+		assertThat(answer).isEqualTo(200);
+		assertThat(entries()).singleElement().satisfies(row -> assertThat(row).containsEntry("before", "TERMINATED")
+				.containsEntry("after", "SUSPENDED"));
+	}
+
+	/** Makes the call while the update is not committed yet, and commits it once the call waits for it. */
+	private int during(String update, UUID id, Call call) throws Exception {
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			Future<Integer> answer = transactions.execute(open -> {
+				jdbc.update(update, id);
+				Integer pid = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+				Future<Integer> running = executor.submit(call::run);
+				await().atMost(Duration.ofSeconds(20)).until(() -> jdbc.queryForObject("""
+						SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))""", Integer.class,
+						pid) > 0);
+				return running;
+			});
+			return answer.get(20, TimeUnit.SECONDS);
+		}
+	}
+
 	private interface Call {
 		int run() throws Exception;
 	}
@@ -141,7 +190,8 @@ class LifecycleAuditIT {
 
 	private int decide(String action, String body) throws Exception {
 		return send(post("/api/v1/brands/{b}/collections/{c}/templates/{t}/" + action, brand, collection, template),
-				body, "TEMPLATE:APPROVE", "TEMPLATE:PUBLISH", "TEMPLATE:RETIRE");
+				body, "TEMPLATE:APPROVE", "TEMPLATE:PUBLISH", "TEMPLATE:RETIRE", "TEMPLATE:WITHDRAW_FROM_REVIEW",
+				"TEMPLATE:SUBMIT_FOR_REVIEW");
 	}
 
 	private int brandStatus(String status) throws Exception {

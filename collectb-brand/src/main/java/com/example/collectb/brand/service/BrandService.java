@@ -110,7 +110,8 @@ public class BrandService {
 	@PreAuthorize("hasAuthority('PLATFORM_BRAND:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public Brand updateLicenseStatus(UUID brandId, BrandLicenseStatus newStatus, UUID actingUserId) {
-		Brand brand = getBrand(brandId);
+		Brand brand = brandRepository.findForChange(brandId)
+				.orElseThrow(() -> new BrandNotFoundException("No brand for id " + brandId));
 		BrandLicenseStatus previousStatus = brand.getLicenseStatus();
 		brand.setLicenseStatus(newStatus);
 		Brand saved = brandRepository.save(brand);
