@@ -46,9 +46,11 @@ import org.springframework.security.web.authentication.logout.LogoutSuccessEvent
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 
 import com.example.collectb.audit.service.AuditWriter;
+import com.example.collectb.identity.security.LimitedAuthenticationProvider;
 import com.example.collectb.identity.security.PlatformUserDetailsService;
 import com.example.collectb.identity.security.PlatformUserPrincipal;
 import com.example.collectb.identity.security.SameOriginRedirectStrategy;
+import com.example.collectb.identity.security.SignInLimit;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -255,10 +257,11 @@ public class AuthorizationServerConfig {
 	 */
 	@Bean
 	public AuthenticationProvider authenticationProvider(PlatformUserDetailsService userDetailsService,
-			PasswordEncoder passwordEncoder) {
+			PasswordEncoder passwordEncoder, SignInLimit limit,
+			org.springframework.context.ApplicationEventPublisher events) {
 		DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
 		provider.setPasswordEncoder(passwordEncoder);
-		return provider;
+		return new LimitedAuthenticationProvider(provider, limit, events);
 	}
 
 	@Bean
