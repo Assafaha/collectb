@@ -15,10 +15,13 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.collectb.identity.entity.PlatformUser;
 import com.example.collectb.identity.repository.PlatformUserRepository;
 import com.example.collectb.identity.security.PlatformUserPrincipal;
+import com.example.collectb.identity.security.RegistrationLimit;
 import com.example.collectb.identity.security.SignInLimit;
 import com.example.collectb.identity.service.PlatformUserAuthenticationService;
 import com.example.collectb.identity.service.PlatformUserRegistrationRequest;
 import com.example.collectb.identity.service.PlatformUserRegistrationService;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * MVP email/password registration and login endpoints for collector accounts, per design doc
@@ -39,10 +42,12 @@ public class AuthController {
 	private final PlatformUserAuthenticationService authenticationService;
 	private final PlatformUserRepository platformUserRepository;
 	private final SignInLimit limit;
+	private final RegistrationLimit registrations;
 
 	public AuthController(PlatformUserRegistrationService registrationService,
 			PlatformUserAuthenticationService authenticationService, PlatformUserRepository platformUserRepository,
-			SignInLimit limit) {
+			SignInLimit limit, RegistrationLimit registrations) {
+		this.registrations = registrations;
 		this.limit = limit;
 		this.registrationService = registrationService;
 		this.authenticationService = authenticationService;
@@ -50,7 +55,12 @@ public class AuthController {
 	}
 
 	@PostMapping("/api/v1/auth/register")
-	public ResponseEntity<AuthResponse> register(@RequestBody RegisterRequest request) {
+	public ResponseEntity<?> register(@RequestBody RegisterRequest request, HttpServletRequest http) {
+		if (!registrations.allows(http.getRemoteAddr())) {
+			return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+					.body("Your account was not created. There were too many sign-up attempts from your internet "
+							+ "connection, which you may share with others. Please try again in up to an hour.");
+		}
 		PlatformUser user = registrationService.registerCollector(
 				new PlatformUserRegistrationRequest(request.email(), request.displayName(), request.password()));
 		limit.registered(user.getEmail());
@@ -92,7 +102,7 @@ public class AuthController {
 
 	@ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
 	public ResponseEntity<String> handleBadRequest(RuntimeException ex) {
-		log.warn("Request rejected: {}: {}", ex.getClass().getSimpleName(), ex.getMessage());
+		log.warn("Request rejected: {}", ex.getClass().getSimpleName()); // the message can hold an e-mail address
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
 	}
 }

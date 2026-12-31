@@ -3,7 +3,6 @@ package com.example.collectb.identity.service;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -131,7 +130,7 @@ public class RoleAssignmentAdminService {
 	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public CreatedUserResult createUser(String email, String displayName, String actorTypeName) {
-		String normalizedEmail = normalizeEmail(email);
+		String normalizedEmail = PlatformUserRegistrationService.normalizeEmail(email);
 		if (displayName == null || displayName.isBlank()) {
 			throw new IllegalArgumentException("displayName is required");
 		}
@@ -212,17 +211,6 @@ public class RoleAssignmentAdminService {
 		} catch (IllegalArgumentException | NullPointerException ex) {
 			throw new IllegalArgumentException("Unknown accountStatus " + accountStatusName);
 		}
-	}
-
-	private static String normalizeEmail(String email) {
-		if (email == null || email.isBlank()) {
-			throw new IllegalArgumentException("email is required");
-		}
-		String normalized = email.trim();
-		if (!normalized.contains("@")) {
-			throw new IllegalArgumentException("email must be valid");
-		}
-		return normalized.toLowerCase(Locale.ROOT);
 	}
 
 	/** Generates a random URL-safe temporary password for {@link #createUser}. */

@@ -173,10 +173,13 @@
 		<h1>Sign in</h1>
 		<p class="subtitle">Use your Collectb account to continue.</p>
 
-		<div class="alert alert-error" th:if="${param.error}">
-			Invalid username or password. Please try again. After several wrong passwords, signing in to an account pauses for up to 15 minutes, even with the right one.
+		<div class="alert alert-error" id="error" role="alert" th:if="${param.error}">
+			Invalid email or password. Please try again. After several wrong passwords, signing in to an account pauses for up to 15 minutes, even with the right one.
 		</div>
-		<div class="alert alert-error" th:if="${param.notAllowed}">
+		<div class="alert alert-error" id="unavailable" role="alert" th:if="${param.unavailable}">
+			Sign-in is not working right now. The problem is on our side, not with your email or password. Please try again in a few minutes.
+		</div>
+		<div class="alert alert-error" id="notAllowed" role="alert" th:if="${param.notAllowed}">
 			The account you are signed in with has no access to the brand portal. Sign in with a brand or platform account.
 		</div>
 		<div class="alert alert-info" th:if="${param.logout}">
@@ -186,7 +189,8 @@
 		<form method="post" th:action="@{/login}">
 			<div class="field">
 				<label for="username">Email</label>
-				<input type="text" id="username" name="username" autocomplete="username" autofocus>
+				<input type="text" id="username" name="username" autocomplete="username" autofocus
+					aria-describedby="error unavailable notAllowed">
 			</div>
 			<div class="field">
 				<label for="password">Password</label>

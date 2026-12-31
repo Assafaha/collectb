@@ -1531,7 +1531,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The answer is the same for a wrong password and an unknown, closed or paused account. The login API answered a closed account differently before; fixed.
 - A limit per address (300 in 15 minutes) applies to public addresses only: behind the portal proxies everybody has the proxy's address. Forwarded headers must be configured before launch.
 - Of the attempts refused in a pause only the first goes to the audit log, because its rows cannot be deleted.
-- Both reviews found a way around the limit: a capital I with a dot (U+0130) in the address matched the same account in the database but had its own counter. The account is now looked up by the same form that is counted. Also fixed: an outage looked like a wrong password, impossible names and empty passwords cost memory and audit rows, and registering from an address over its limit answered 401.
+- Both reviews found a way around the limit: a capital I with a dot (U+0130) in the address matched the same account in the database but had its own counter. The account is now looked up by the same form that is counted. Also fixed: an outage looked like a wrong password in the login API (the login page followed with SEC-10), impossible names and empty passwords cost memory and audit rows, and registering from an address over its limit answered 401.
 - Left: somebody who keeps guessing can keep an account paused while they go on (SEC-05); registration still tells whether an address is taken (SEC-07). Verified with SignInLimitTest, SignInLimitIT, LimitedAuthenticationProviderTest and the full backend suite.
 
 ## 2026-12-31 - Brand and template decisions in the audit log (E-10)
@@ -1574,3 +1574,11 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The admin portal's sign-in library no longer writes access and refresh tokens to the browser console (`showDebugInformation` was always on).
 - `AUDIT_EVENT:READ` and every `PLATFORM_` permission can only be granted to a role of type PLATFORM, and none of them can be renamed or be the new name of another. The security review found the wider gap: `PLATFORM_IDENTITY:MANAGE` on a brand role would have let its holders make themselves platform administrators. Compliance staff will need a PLATFORM role to read the log.
 - Verified with IdentityAuditIT and a portal test that renews a token through the real library and watches the console.
+
+## 2026-12-31 - Limit on registrations, and sign-in leftovers (SEC-10)
+- At most 30 registrations an hour from one public address (`RegistrationLimit`), then 429, which the collector portal shows. This is the part of SEC-07 that needs no e-mail provider; registration still tells whether an address is taken. The numbers were chosen by the loop.
+- An address with a control character inside, or longer than the column, is refused at registration and when an administrator creates a user. An address pasted with a tab or line break at the end can sign in.
+- During an outage the login page says that signing in does not work, instead of calling the password wrong.
+- Apart from this card: `TradeIT` and `BidIT` set deadlines to exactly now by the database's clock, while the API uses its own; TradeIT failed once in a full run. They now set them a minute back.
+- Verified with RegistrationLimitTest, RegistrationLimitIT, SignInLimitIT and the collector portal's tests, lint and build.
+- Reviews: the 429 and the outage page say nothing about an account. Fixed: proxies in 100.64.0.0/10 counted as public, which would have given all visitors one limit; the length of an address was checked before lower-casing it; refused registrations and taken e-mail addresses went to the application log; clearer texts, and the login page's messages are now tied to the email field for screen readers.

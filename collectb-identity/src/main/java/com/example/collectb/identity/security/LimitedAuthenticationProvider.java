@@ -45,7 +45,7 @@ public class LimitedAuthenticationProvider implements AuthenticationProvider {
 	@Override
 	public Authentication authenticate(Authentication authentication) {
 		String name = authentication.getName();
-		if (!possible(name, authentication.getCredentials())) {
+		if (!possible(SignInLimit.name(name), authentication.getCredentials())) {
 			throw new SignInLimitedException();
 		}
 		HttpServletRequest request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes current
@@ -80,7 +80,7 @@ public class LimitedAuthenticationProvider implements AuthenticationProvider {
 
 	/** What no account can have is not looked at: it costs no password check, so it must not cost memory either. */
 	private static boolean possible(String name, Object password) {
-		return name != null && !name.isBlank() && name.length() <= MAX_NAME
+		return !name.isEmpty() && name.length() <= MAX_NAME
 				&& name.chars().noneMatch(Character::isISOControl) && password != null && !password.toString().isEmpty();
 	}
 
