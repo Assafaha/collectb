@@ -15,6 +15,11 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.collectb.audit.model.AuditAction;
+import com.example.collectb.audit.model.AuditActor;
+import com.example.collectb.audit.model.AuditEvent;
+import com.example.collectb.audit.model.AuditOutcome;
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.collector.service.BirthDateLockedException;
 import com.example.collectb.collector.service.CollectorActor;
 import com.example.collectb.collector.service.CollectorNotFoundException;
@@ -31,8 +36,10 @@ public class CollectorController {
 
 	private final CollectorService collectorService;
 	private final NicknameService nicknames;
+	private final AuditWriter audit;
 
-	public CollectorController(CollectorService collectorService, NicknameService nicknames) {
+	public CollectorController(CollectorService collectorService, NicknameService nicknames, AuditWriter audit) {
+		this.audit = audit;
 		this.collectorService = collectorService;
 		this.nicknames = nicknames;
 	}
@@ -65,14 +72,23 @@ public class CollectorController {
 	/** Admin read of any collector. Authorization runs before the lookup, so ids cannot be probed. */
 	@GetMapping("/api/v1/admin/collectors/{collectorId}")
 	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:READ_ANY')")
-	public CollectorProfileResponse getCollector(@PathVariable UUID collectorId) {
+	public CollectorProfileResponse getCollector(@PathVariable UUID collectorId, Authentication authentication) {
+		recordRead(collectorId, authentication);
 		return CollectorProfileResponse.from(collectorService.getById(collectorId));
 	}
 
-	/** Status history of any collector (interim audit trail). */
+	/** Written before the data is read: what cannot be recorded is not shown (E-04). */
+	private void recordRead(UUID collectorId, Authentication authentication) {
+		audit.recordAlone(AuditEvent.of(AuditAction.PRIVILEGED_READ, AuditOutcome.SUCCESS,
+				AuditActor.user(CollectorActor.userId(authentication))).on("COLLECTOR", collectorId));
+	}
+
+	/** Status history of any collector. */
 	@GetMapping("/api/v1/admin/collectors/{collectorId}/status-history")
 	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:READ_ANY')")
-	public List<CollectorStatusChangeResponse> statusHistory(@PathVariable UUID collectorId) {
+	public List<CollectorStatusChangeResponse> statusHistory(@PathVariable UUID collectorId,
+			Authentication authentication) {
+		recordRead(collectorId, authentication);
 		return collectorService.getStatusHistory(collectorId).stream().map(CollectorStatusChangeResponse::from)
 				.toList();
 	}

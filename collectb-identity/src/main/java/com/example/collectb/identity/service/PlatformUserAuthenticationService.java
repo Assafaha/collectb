@@ -16,8 +16,13 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
+import com.example.collectb.audit.model.AuditAction;
+import com.example.collectb.audit.model.AuditActor;
+import com.example.collectb.audit.model.AuditEvent;
+import com.example.collectb.audit.model.AuditOutcome;
+import com.example.collectb.audit.model.AuditState;
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.identity.entity.PlatformUser;
 import com.example.collectb.identity.repository.PlatformUserRepository;
 import com.example.collectb.identity.security.PlatformUserPrincipal;
@@ -27,41 +32,46 @@ public class PlatformUserAuthenticationService {
 
 	private static final Logger log = LoggerFactory.getLogger(PlatformUserAuthenticationService.class);
 
+	/** Stands for the client in the audit log: tokens from the login API belong to no registered client. */
+	private static final String LOGIN_API = "login-api";
+
 	private final AuthenticationManager authenticationManager;
 	private final PlatformUserRepository platformUserRepository;
 	private final JwtEncoder jwtEncoder;
+	private final AuditWriter audit;
 
 	@Value("${collectb.oauth2.issuer-uri}")
 	private String issuerUri;
 
 	public PlatformUserAuthenticationService(AuthenticationManager authenticationManager,
-			PlatformUserRepository platformUserRepository, JwtEncoder jwtEncoder) {
+			PlatformUserRepository platformUserRepository, JwtEncoder jwtEncoder, AuditWriter audit) {
 		this.authenticationManager = authenticationManager;
 		this.platformUserRepository = platformUserRepository;
 		this.jwtEncoder = jwtEncoder;
+		this.audit = audit;
 	}
 
-	@Transactional
+	/**
+	 * Not one transaction: checking a password is slow, and the audit entry of the attempt takes a connection of its
+	 * own. Holding one meanwhile would let a burst of wrong passwords use up the pool.
+	 */
 	public PlatformUserPrincipal authenticate(String email, String rawPassword) {
-		log.debug("Authenticating user email={}", email);
 		Authentication authentication;
 		try {
 			authentication = authenticationManager.authenticate(
 					new UsernamePasswordAuthenticationToken(email, rawPassword));
 		} catch (RuntimeException ex) {
-			// Never log rawPassword; the exception type/message alone (e.g. "Bad credentials",
-			// "User is disabled") is enough to diagnose why a login attempt was rejected.
-			log.warn("Authentication failed for email={}: {}: {}", email, ex.getClass().getSimpleName(),
-					ex.getMessage());
+			// Nothing that was typed: people type passwords into the wrong field. The type says why
+			// (BadCredentialsException, DisabledException); the audit log has the account.
+			log.warn("Authentication failed: {}", ex.getClass().getSimpleName());
 			throw ex;
 		}
 		PlatformUserPrincipal principal = (PlatformUserPrincipal) authentication.getPrincipal();
 		PlatformUser user = platformUserRepository.findById(principal.getUserId())
-				.orElseThrow(() -> new IllegalStateException("No platform_user for email " + email));
+				.orElseThrow(() -> new IllegalStateException("No platform_user with id " + principal.getUserId()));
 		user.setLastLoginAt(Instant.now());
 		platformUserRepository.save(user);
-		log.info("Authenticated user email={} userId={} roles={}", email, principal.getUserId(),
-				principal.getRoleNames());
+		log.info("Authenticated user userId={} roles={}", principal.getUserId(), principal.getRoleNames());
 		return principal;
 	}
 
@@ -89,6 +99,10 @@ public class PlatformUserAuthenticationService {
 
 		JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).build();
 		String token = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+		// a token that cannot be recorded is not handed out
+		audit.recordAlone(AuditEvent
+				.of(AuditAction.TOKEN_ISSUED, AuditOutcome.SUCCESS, AuditActor.user(principal.getUserId()))
+				.on("CLIENT", LOGIN_API).changed(null, AuditState.of("authStrength", "pwd")));
 		log.debug("Issued JWT for userId={} expiresAt={}", principal.getUserId(), claims.getExpiresAt());
 		return token;
 	}

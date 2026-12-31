@@ -57,6 +57,9 @@ class StepUpFlowIT {
 	@Autowired
 	private MfaSecretCipher cipher;
 
+	@Autowired
+	private org.springframework.security.authentication.AuthenticationEventPublisher events;
+
 	private String email;
 	private UUID userId;
 	private byte[] secret;
@@ -98,6 +101,21 @@ class StepUpFlowIT {
 		assertThat(mfaAt).isBetween(before.getEpochSecond(), Instant.now().getEpochSecond() + 1);
 		assertThat(jwt.getExpiresAt()).isBeforeOrEqualTo(Instant.ofEpochSecond(mfaAt).plusSeconds(600).plusSeconds(1));
 		assertThat(jwt.getClaimAsStringList("permissions")).noneMatch(p -> p.contains("FACTOR"));
+	}
+
+	@Test
+	void issuingAndRevokingASteppedUpTokenIsAudited() throws Exception {
+		Jwt jwt = signInAndGetToken("mfa", true);
+
+		// published as the endpoint does: it is closed to public clients, and both portals are public
+		events.publishAuthenticationSuccess(
+				new org.springframework.security.oauth2.server.authorization.authentication.OAuth2TokenRevocationAuthenticationToken(
+						jwt.getTokenValue(), new org.springframework.security.authentication.TestingAuthenticationToken(
+								CLIENT_ID, null), null));
+
+		assertThat(jdbc.queryForList("SELECT action || ' ' || coalesce(state_after ->> 'authStrength', '') "
+				+ "FROM audit_event WHERE actor_id = ? AND action LIKE 'TOKEN%' ORDER BY occurred_at", String.class,
+				userId.toString())).endsWith("TOKEN_ISSUED [\"mfa_pwd\"]", "TOKEN_REVOKED ");
 	}
 
 	@Test

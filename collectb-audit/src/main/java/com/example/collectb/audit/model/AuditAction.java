@@ -17,8 +17,14 @@ public enum AuditAction {
 	MFA_FAILED,
 	RECOVERY_CODE_USED,
 
+	/** New codes were made and the old ones stopped working. */
+	RECOVERY_CODES_REPLACED,
+
 	USER_CREATED,
 	USER_STATUS_CHANGED,
+
+	/** The display name was changed by platform staff; neither name is stored. */
+	USER_RENAMED,
 	PASSWORD_CHANGED,
 
 	/** With the role and the brand it applies to. */

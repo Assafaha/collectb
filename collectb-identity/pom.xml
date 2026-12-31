@@ -32,6 +32,10 @@
 			<artifactId>collectb-outbox</artifactId>
 		</dependency>
 		<dependency>
+			<groupId>com.example</groupId>
+			<artifactId>collectb-audit</artifactId>
+		</dependency>
+		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
 		</dependency>
@@ -49,6 +53,12 @@
 		<dependency>
 			<groupId>org.springframework.security</groupId>
 			<artifactId>spring-security-oauth2-jose</artifactId>
+		</dependency>
+
+		<!-- Names of the request attributes that say which endpoint was asked for (AccessDeniedAuditFilter). -->
+		<dependency>
+			<groupId>org.springframework</groupId>
+			<artifactId>spring-webmvc</artifactId>
 		</dependency>
 
 		<!-- Compile-time only: the servlet container of the deployable application provides it. -->

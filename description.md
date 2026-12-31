@@ -1496,3 +1496,11 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Written once: the writer has no update or delete, and triggers refuse both. The application's own database login still owns the table and could switch them off (PK-26).
 - Values must look like an id or a state, so an e-mail address or a long token is refused. D-11 gained an actor type for somebody unknown.
 - New table, so no database reset is needed.
+
+## 2026-12-31 - Identity events go to the audit log (E-04)
+- Recorded: sign-ins, failed sign-ins, sign-outs, tokens, accounts, roles, permissions, the second factor, refusals of signed-in users (with the brand) and platform staff opening users or collectors. What is typed for an unknown account is not stored.
+- If the log cannot be written there is no sign-in, token, change or privileged read; a refusal stays a refusal.
+- Permission keys must be RESOURCE:ACTION, at most 64 characters. The login API no longer holds a database connection while it checks a password.
+- The reviews found events without an entry; now recorded too: collectors suspended or closed by staff, brand user lists, renames, new roles, replaced recovery codes, every other 403. The application log no longer holds the typed e-mail address of a sign-in.
+- The full test run found that a stepped-up token could not be read back from the store (a Long was not allowed), so nobody with a second factor would have got one; fixed and tested. Neither portal can revoke tokens (public clients), so TOKEN_REVOKED has no caller yet.
+- Left: recording brand and template decisions (E-10), reading the log (E-05), a limit on sign-in attempts before public launch.

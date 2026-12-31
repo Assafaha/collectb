@@ -67,8 +67,9 @@ public class PlatformUserDetailsService implements UserDetailsService {
 	public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
 		PlatformUser user = platformUserRepository.findByEmail(email)
 				.orElseThrow(() -> {
-					log.warn("loadUserByUsername: no platform_user found for email={}", email);
-					return new UsernameNotFoundException("No platform_user with email " + email);
+					// not what was typed: it may be a password in the wrong field
+					log.warn("loadUserByUsername: no platform_user found");
+					return new UsernameNotFoundException("No platform_user with that email");
 				});
 		return principalOf(user);
 	}

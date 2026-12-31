@@ -14,6 +14,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.collectb.audit.model.AuditAction;
+import com.example.collectb.audit.model.AuditActor;
+import com.example.collectb.audit.model.AuditEvent;
+import com.example.collectb.audit.model.AuditOutcome;
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.outbox.service.OutboxWriter;
 
 /**
@@ -62,9 +67,11 @@ public class MfaFactorService {
 	private final SecureRandom random = new SecureRandom();
 
 	private final OutboxWriter outbox;
+	private final AuditWriter audit;
 
 	public MfaFactorService(JdbcClient jdbc, MfaSecretCipher cipher, PasswordEncoder passwordEncoder,
-			OutboxWriter outbox) {
+			OutboxWriter outbox, AuditWriter audit) {
+		this.audit = audit;
 		this.outbox = outbox;
 		this.jdbc = jdbc;
 		this.cipher = cipher;
@@ -140,6 +147,7 @@ public class MfaFactorService {
 				WHERE credential_id = :id
 				""").param("id", factor.get().credentialId()).update();
 		setPasswordFlag(userId, true);
+		record(AuditAction.MFA_ENROLLED, AuditOutcome.SUCCESS, userId);
 		return new Confirmation(Verification.OK, replaceRecoveryCodes(userId));
 	}
 
@@ -160,6 +168,7 @@ public class MfaFactorService {
 		if (factor(userId).filter(f -> f.status().equals("ACTIVE")).isEmpty()) {
 			throw new MfaNotEnrolledException();
 		}
+		record(AuditAction.RECOVERY_CODES_REPLACED, AuditOutcome.SUCCESS, userId);
 		return replaceRecoveryCodes(userId);
 	}
 
@@ -176,6 +185,9 @@ public class MfaFactorService {
 					""").param("id", f.credentialId()).update();
 			jdbc.sql("DELETE FROM mfa_recovery_code WHERE user_id = :u").param("u", userId).update();
 			setPasswordFlag(userId, false);
+			if (f.status().equals("ACTIVE")) { // not for a setup that was never confirmed, or a second time
+				record(AuditAction.MFA_DISABLED, AuditOutcome.SUCCESS, userId);
+			}
 		});
 	}
 
@@ -183,6 +195,7 @@ public class MfaFactorService {
 
 	private Verification check(Factor factor, UUID userId, String code, boolean allowRecovery) {
 		if (factor.locked()) {
+			record(AuditAction.MFA_FAILED, AuditOutcome.FAILURE, userId);
 			return Verification.LOCKED;
 		}
 		String submitted = code == null ? "" : code.trim();
@@ -196,6 +209,10 @@ public class MfaFactorService {
 						.param("u", userId).query(Integer.class).single();
 				log.warn("Recovery code used userId={} remaining={}", userId, left);
 				outbox.append(MfaEvents.RECOVERY_CODE_USED, userId, new MfaEvents.RecoveryCodeUsed(userId, left));
+				record(AuditAction.RECOVERY_CODE_USED, AuditOutcome.SUCCESS, userId);
+			}
+			else if (factor.status().equals("ACTIVE")) { // confirming an enrollment is recorded as that
+				record(AuditAction.MFA_SUCCEEDED, AuditOutcome.SUCCESS, userId);
 			}
 			return Verification.OK;
 		}
@@ -214,7 +231,13 @@ public class MfaFactorService {
 			outbox.append(MfaEvents.FACTOR_LOCKED, userId,
 					new MfaEvents.FactorLocked(userId, factor.lockCount() + 1, minutes));
 		}
+		record(AuditAction.MFA_FAILED, AuditOutcome.FAILURE, userId);
 		return Verification.INVALID;
+	}
+
+	/** Commits with the answer. Every call here is about the user's own factor. */
+	private void record(AuditAction action, AuditOutcome outcome, UUID userId) {
+		audit.record(AuditEvent.of(action, outcome, AuditActor.user(userId)).on("USER", userId));
 	}
 
 	private boolean acceptTotp(Factor factor, UUID userId, String code) {

@@ -13,10 +13,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -36,11 +36,16 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.client.JdbcRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
+import org.springframework.security.oauth2.server.authorization.oidc.web.authentication.OidcLogoutAuthenticationSuccessHandler;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.logout.CompositeLogoutHandler;
+import org.springframework.security.web.authentication.logout.LogoutSuccessEventPublishingLogoutHandler;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.identity.security.PlatformUserDetailsService;
 import com.example.collectb.identity.security.PlatformUserPrincipal;
 import com.example.collectb.identity.security.SameOriginRedirectStrategy;
@@ -92,8 +97,14 @@ public class AuthorizationServerConfig {
 	@Bean
 	@Order(1)
 	public SecurityFilterChain authorizationServerSecurityFilterChain(HttpSecurity http,
-			PlatformUserDetailsService users) throws Exception {
-		http.oauth2AuthorizationServer(authorizationServer -> authorizationServer.oidc(Customizer.withDefaults()));
+			PlatformUserDetailsService users, AuditWriter audit, ApplicationEventPublisher events) throws Exception {
+		// the OIDC sign-out ends a session without an event of its own; the audit log needs one (E-04)
+		LogoutSuccessEventPublishingLogoutHandler announce = new LogoutSuccessEventPublishingLogoutHandler();
+		announce.setApplicationEventPublisher(events);
+		OidcLogoutAuthenticationSuccessHandler signOut = new OidcLogoutAuthenticationSuccessHandler();
+		signOut.setLogoutHandler(new CompositeLogoutHandler(new SecurityContextLogoutHandler(), announce));
+		http.oauth2AuthorizationServer(authorizationServer -> authorizationServer
+				.oidc(oidc -> oidc.logoutEndpoint(logout -> logout.logoutResponseHandler(signOut))));
 
 		OAuth2AuthorizationServerConfigurer authorizationServerConfigurer = http
 				.getConfigurer(OAuth2AuthorizationServerConfigurer.class);
@@ -111,7 +122,7 @@ public class AuthorizationServerConfig {
 		requestCache.setRequestMatcher(request -> !"none".equals(request.getParameter("prompt")));
 		http.requestCache(cache -> cache.requestCache(requestCache));
 		// a collector's session does not carry into the brand portal (SEC-01)
-		http.addFilterBefore(new BrandPortalAccessFilter(users, requestCache),
+		http.addFilterBefore(new BrandPortalAccessFilter(users, requestCache, audit),
 				org.springframework.security.web.access.intercept.AuthorizationFilter.class);
 		// a request that asks for a second factor (acr_values=mfa) is sent to /mfa first (D-09, M-02)
 		http.addFilterBefore(new StepUpAuthorizationFilter(requestCache, stepUpWindow),
@@ -142,7 +153,10 @@ public class AuthorizationServerConfig {
 	@Bean
 	@Order(2)
 	public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http,
-			JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
+			JwtAuthenticationConverter jwtAuthenticationConverter, AuditWriter audit) throws Exception {
+		// refusals of signed-in users go to the audit log (E-04)
+		http.addFilterAfter(new AccessDeniedAuditFilter(audit),
+				org.springframework.security.web.access.ExceptionTranslationFilter.class);
 		http.authorizeHttpRequests(authorize -> authorize
 				.requestMatchers("/actuator/health").permitAll()
 				.requestMatchers("/api/v1/auth/register", "/api/v1/auth/login").permitAll()
@@ -292,7 +306,10 @@ public class AuthorizationServerConfig {
 						// implementations (e.g. java.util.ImmutableCollections$Set12) as the
 						// concrete runtime type of PlatformUserPrincipal's roleNames/
 						// permissionKeys/scopeGrants collections, which also need allowing.
-						.allowIfSubType("java.util."));
+						.allowIfSubType("java.util.")
+						// the second-factor time (mfa_at): without it a stepped-up token cannot be read back,
+						// so its issue cannot be recorded
+						.allowIfSubType(Long.class));
 		return JsonMapper.builder()
 				.addModules(securityModules)
 				.addMixIn(PlatformUserPrincipal.class, PlatformUserPrincipalMixin.class)
