@@ -7,9 +7,6 @@
       <dt>Collection</dt><dd>{{ collection()?.name ?? t.collectionId }}</dd>
       <dt>Rarity</dt><dd>{{ t.rarity || '—' }}</dd>
       <dt>Edition size</dt><dd>{{ t.editionSize }}</dd>
-      <dt>Metadata schema version</dt><dd>{{ t.metadataSchemaVersion }}</dd>
-      <dt>Metadata URI</dt><dd class="catalog-break">{{ t.metadataUri }}</dd>
-      <dt>Metadata hash</dt><dd class="catalog-break">{{ t.metadataHash || '—' }}</dd>
       <dt>Artwork / media</dt>
       <dd>
         @if (asset(); as a) {

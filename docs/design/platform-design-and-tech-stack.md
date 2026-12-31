@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2026-12-20.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2026-12-30.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -43,6 +43,10 @@ MVP means Minimum Viable Product. For this platform, the MVP should be the small
 The first MVP will not include a full marketplace, auctions, complex trading, AI recommendations, multi-chain support, or advanced fraud detection. These capabilities are intentionally deferred until the core ADC issuance, custody, ownership, verification, and registry flows are proven.
 
 **Exception (decided 2026-12-05):** primary pack sales are in the MVP. A collector buys a sealed pack from a brand; the cards are created and minted only after the payment is confirmed, and a sealed pack can be transferred. Resale, listings and trading stay deferred.
+
+**Exception (decided 2026-12-27):** a collector can send one card to another collector for free. **Also decided 2026-12-27, with test payments only:** a collector can bid for a single card that others own (built, see §4.5). The design, and the legal and payment questions that keep bids off in production, are in [collector-trading.md](collector-trading.md). Listings, auctions and swaps stay deferred.
+
+**Community (requested by the owner, 2026-12-27), partly built, off in production:** a chat room for each brand, open to signed-in collectors; posting from age 13. Reading, posting, reporting and blocking work, and moderation has its API (CM-01 to CM-06); the moderators' screens are still to come and are needed first. See [community-chat.md](community-chat.md).
 
 ### 1.3 Architecture style and core decisions
 
@@ -84,13 +88,19 @@ These principles recur throughout the source and are collected here so they can 
 | ADC states (D-02) | `issuance_status`, `mint_status` and `asset_status` are separate fields. |
 | Providers (D-03) | Sandbox custody and chain adapters only; they are refused in production. Final means at least N confirmations. A real chain adapter on Polygon Amoy comes before any public launch; the custody provider is not chosen (Fireblocks below is a candidate). |
 | On-chain anchoring (D-04) | Issuance hash and initial passport hash at mint; later passport versions by periodic Merkle checkpoints. SHA-256 over canonical JSON. No personal data. |
-| Wallets and transfers (D-05) | One platform-managed wallet per collector for now; transfers only between platform wallets. For a sealed pack the ledger moves first and the chain follows. |
+| Wallets and transfers (D-05) | One platform-managed wallet per collector for now; transfers only between platform wallets. For a sealed pack, and since 2026-12-27 for a single card, the ledger moves first and the chain follows. |
 | Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
+| Brand applications (D-08) | Deferred (2026-12-30). A Platform Admin creates each brand after an agreement made outside the platform; "For brands" on the public site is an information and contact page. Suspending, reinstating and revoking a brand stay in scope. |
+| Continuity (D-10) | Exports first (2026-12-30): collector and brand exports, a read-only verification mode, public verification and a runbook are built; escrow, successor operator and step-in rights stay contractual (§7). None of it is built yet. |
+| Audit events (D-11) | An append-only audit table in its own module, written with the change it records and not through the outbox, because it holds an IP address (2026-12-30). Never passwords, tokens, names or e-mail addresses. Not built yet (E-03 to E-05). |
 | Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
 | Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
-| Contract interface (B-06) | [blockchain-contract-spec.md](blockchain-contract-spec.md): a non-upgradeable ERC-721 card contract and a separate checkpoint registry. Holders cannot move tokens themselves (a one-way admin switch could allow it later). Batches of at most 100; a burn skips an already burned token; the reveal also anchors the metadata file hash; the admin key is a 2-of-3 multisig. Nothing is compiled or deployed, and the whole spec still needs the owner’s review before deployment. |
-| Card metadata (CAT-09) | Decided, not yet built. The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. |
+| Contract interface (B-06) | [blockchain-contract-spec.md](blockchain-contract-spec.md): a non-upgradeable ERC-721 card contract and a separate checkpoint registry; batches of at most 100; a burn skips an already burned token; the reveal also anchors the metadata file hash; the admin key is a 2-of-3 multisig (accepted 2026-12-20). Nothing is compiled or deployed, and the whole spec still needs the owner’s review before deployment. Holder transfers are blocked and can be released one card at a time (2026-12-26). No self-custody for now (D-14, 2026-12-26): the release role is not granted at deployment; it may be enabled later. The platform keeps the power to move or burn a released card, for exceptions only, with two approvals. The contract has no royalties. |
+| Card metadata (CAT-09) | Built (2026-12-21). The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. A card is not minted until its file exists. Served at `/api/v1/card-metadata/{token}`; the same 404 for anything not yet public. |
+| Sending a single card (TR-01 to TR-07) | Decided by the owner and built (2026-12-27): free, to a collector code, and the recipient must accept. Ownership moves first and the chain follows. Cards from a new pack may be sent at once. The recipient needs only an active account. |
+| Bidding for single cards | Decided and built (2026-12-27), test payments only; the switch is refused outside development: [collector-trading.md](collector-trading.md). The platform and the brand earn nothing; the payment provider's charge is taken from the seller at cost and shown first. No waiting time to sell or to withdraw. Sellers pass the same age and place checks as buyers. Who is the seller on the receipt, and tax, are questions for the lawyer (PK-06). |
+| Community chat (CM-00) | Decided 2026-12-27; nickname, rooms, reading, posting, reporting with automatic hiding, blocking and the moderation API built (CM-01 to CM-06), the screens for moderators and appeals not. One text room per active brand. Any signed-in collector reads; posting needs age 13 or over and a unique public nickname, never the display name. The brand's admins moderate its own room and the platform every room; the platform can undo what a brand decided, threat and child-safety reports go to the platform only, and the person concerned can ask it to look again. Off in production until the screens are built and the legal review is done. Design and all choices: [community-chat.md](community-chat.md). |
 
 ## 2. Domain model
 
@@ -135,7 +145,7 @@ The most important design decision is to separate the product concept from the t
 
 - Brand: the licensed IP owner, publisher, or rights holder that controls product identity, commercial authorization, collectible governance, brand users, approval rules, and the right to create official collections on the platform.
 - Collection: a brand-managed release, set, season, campaign, or product drop that groups related collectible templates under one release context, including release timing, publishing status, eligibility rules, and commercial governance.
-- Collectible Template: the reusable blueprint for a collectible type before issuance. It defines the card or item identity, rarity, edition size, media asset reference, trait model, publishing status, and validation rules used before ADCs can be minted. The platform generates each card’s metadata file from it at issuance (CAT-09, not yet built: today a template still carries a brand-supplied metadata URI).
+- Collectible Template: the reusable blueprint for a collectible type before issuance. It defines the card or item identity, rarity, edition size, media asset reference, trait model, publishing status, and validation rules used before ADCs can be minted. The platform generates each card’s metadata file from it at issuance (CAT-09): brands enter no metadata URI, hash or schema version.
 - Media Asset: the platform object that represents the artwork, image, video, animation, thumbnail, or other media file used by a template or passport. It stores media-specific details such as storage URI, CDN URI, asset type, content information, and checksum. It should not own metadataHash; metadata and passport hashes belong to metadata, registry, or passport version objects.
 - ADC / Authenticated Digital Collectible: the specific issued asset created from an approved template. This is the business object owned by a collector and linked to serial number, lifecycle state, Digital Passport, Registry Entry, Ownership Record, Custodial Wallet, and optional Blockchain Token proof.
 - Collector: the platform account that receives, owns, views, verifies, trades, or transfers ADCs. The collector owns account-level information such as profile, account status, preferences, KYC status, and eligibility state, but does not directly own blockchain key material in the MVP.
@@ -248,6 +258,10 @@ The source proposes these state progressions. They are a starting vocabulary, no
 | Pack Definition | `DRAFT` → `READY_FOR_REVIEW` → `APPROVED` → `PUBLISHED` → `RETIRED` (or `CHANGES_REQUESTED`) |
 | Purchase Order | `HELD` → `PAYMENT_PENDING` → `PAID` → `FULFILLED`; or `EXPIRED`, `FAILED`, `CANCELLED`; then `REFUND_PENDING` → `REFUNDED` |
 | Pack | `HELD` → `SEALED` → `OPENED`; or `RELEASED`, `VOIDED` |
+| Card offer (gift) | `OFFERED` → `ACCEPTED` / `DECLINED` / `CANCELLED` / `EXPIRED` |
+| Bid | `OPEN` → `CONFIRMED` → `COMPLETED`; or `WITHDRAWN`, `EXPIRED`; back to `OPEN` when the sale fails |
+| Answer to a bid | `OFFERED` → `CHOSEN`; or `WITHDRAWN`, `CLOSED` |
+| Sale between collectors (trade order) | `RESERVED` → `PAYMENT_PENDING` → `PAID` → `COMPLETED`; or `EXPIRED`, `FAILED`, `CANCELLED`; then `REFUND_PENDING` → `REFUNDED` |
 | Ownership Record | `ACTIVE` → `TRANSFER_PENDING` → `TRANSFERRED` → `REVOKED` / `RECOVERED` |
 | Custodial Wallet | `CREATED` → `ACTIVE` → `SUSPENDED` → `RECOVERY_PENDING` → `CLOSED` |
 | Brand Application / Brand | `DRAFT` → `SUBMITTED` → `UNDER_REVIEW` → `APPROVED` → `BRAND_CREATED` → `ACTIVE`; `UNDER_REVIEW` → `REJECTED`; `ACTIVE` → `SUSPENDED` → `REVOKED` |
@@ -282,6 +296,8 @@ Implementation-oriented definitions for each domain object. Each table lists rec
 A Brand represents a trusted issuer within the platform and must be treated as a privileged business entity rather than a standard user account. Brands can create collections, issue Authenticated Digital Collectibles, define scarcity and governance rules, manage collector experiences, and control official digital asset ecosystems. For this reason, Brand creation must not be exposed as an unrestricted public self-service action.
 
 The platform should support public user registration, but Brand activation should follow an approval workflow. A user may submit a Brand Application, but only a Platform Administrator may approve the application and create or activate the Brand tenant.
+
+> **Not in the MVP (D-08, 2026-12-30).** Until the application workflow is built, a Platform Administrator creates each brand after an agreement made outside the platform. The rest of this section describes the later workflow; suspending and revoking a brand stay in scope.
 
 ##### Registration Strategy
 
@@ -347,7 +363,6 @@ The platform intentionally separates BrandApplication from Brand. The BrandAppli
 | displayName | Human-readable collectible name, such as a card or character name. |
 | rarity | Commercial and collector-facing rarity classification. |
 | editionSize | Maximum number of ADC instances that may be issued from this template. |
-| metadataSchemaVersion | Version of the metadata contract used to validate template payloads. |
 
 #### Media Asset
 
@@ -377,7 +392,8 @@ Design note: media checksums should prove the integrity of files only. Metadata,
 | Field | Explanation |
 |---|---|
 | collectorId | Internal account identifier for the collector. |
-| displayName | Public or platform-facing collector name. |
+| displayName | Name for the collector and for support. It may be a real name, so it is never shown to other collectors. |
+| nickname | Unique public name, chosen by the collector before writing in the community. Changeable every 30 days; a given-up one stays taken for 90 days (CM-01). |
 | accountStatus | Account state such as ACTIVE, SUSPENDED, CLOSED, or UNDER_REVIEW. |
 | kycStatus | Eligibility and compliance state if required for marketplace, trading, or custody operations. |
 
@@ -549,6 +565,15 @@ Design rule: the Digital Passport is mutable only through append-only version cr
 | Pack | packId, orderId, status, seal (keyed hash) | The instance a collector holds, sealed or opened. |
 | BrandCommercialTerms | brandId, effectiveFrom, holdDuration, platformFee, payoutSchedule | The terms a sale keeps, whatever changes later. |
 
+#### Sales between collectors
+
+| Object | Main fields | Purpose |
+|---|---|---|
+| Bid | buyerId, templateId, price, currency, expiresAt, status | What a collector would pay for any copy of a card. |
+| BidAnswer | bidId, sellerId, adcId, price, card charge, status | One exact card an owner would sell, and for how much. |
+| TradeOrder | tradeId, answerId, buyerId, sellerId, adcId, price, card charge, expiresAt, payment fields, status | The sale and its one payment. |
+| SellerPayout | sellerId, amount, idempotencyKey, the sales it covers | Money a seller took out. Written once. |
+
 #### Supporting objects
 
 | Object | Recommended Fields | Purpose |
@@ -580,8 +605,10 @@ The platform should define clear service ownership boundaries so that each servi
 | Blockchain Service | Owns blockchain integration and on-chain proof operations. | Registers ADC blockchain proof, submits ERC-721 transactions, monitors blockchain events, reconciles token state, stores contract and token references, handles idempotent transaction submission, and coordinates freeze, transfer, and recovery operations where supported. |
 | Marketplace Service | Owns listing and discovery for collectible trading. | Manages marketplace listings, pricing, listing status, expiration, searchable marketplace views, seller validation, availability checks, and marketplace read models. |
 | Pack Service | Owns what is sold as a pack. | Pack definitions, slots and rarity odds, frozen template lists, the review lifecycle and whether a pack can still be offered. Owns no pack instances or serials. |
-| Commerce Service | Owns money for primary pack sales. | Checkout holds, payments, transactions, settlement, the brand payout ledger and purchase orchestration, behind a payment provider port. |
+| Commerce Service | Owns money for primary pack sales and for sales between collectors. | Trade orders and seller payouts; checkout holds, payments, transactions, settlement, the brand payout ledger and purchase orchestration, behind a payment provider port. |
+| Market (`collectb-market`) | Owns bids between collectors. | Bids, answers with one card and a price, and hidden bids. Holds no money and no ownership; the sale itself is in Commerce. |
 | Trading Service | Owns trade execution and settlement flow. | Coordinates purchase, sale, trade, reservation, payment, settlement, ownership transfer, and transaction status updates. |
+| Community Service (CM-00) | Owns brand chat rooms. | Rooms, messages, acceptance of the rules, reports, blocks, mutes and bans, the moderation log and appeals. Knows nothing about what a collector owns. |
 | Notification Service | Owns user and brand communication. | Sends transactional notifications for issuance, assignment, sale, transfer, recovery, freeze, failed operations, and security-sensitive events across email, push, and in-app channels. |
 | Audit Service | Owns immutable operational and security audit history. | Records business-critical and security-sensitive events, including actor, action type, object reference, timestamp, source service, correlation ID, and investigation metadata for compliance and recovery use cases. |
 
@@ -748,7 +775,34 @@ sequenceDiagram
 - A buyer who is suspended, closed or ineligible gets no wallet and nothing is minted for them until reinstated.
 - A mint that cannot progress is flagged as stuck for a platform operator to retry or release.
 - A refund voids the pack at once. Its tokens are burned afterwards, retried until the chain confirms, with an alert when a burn is stuck.
-- Designed and not yet built: the metadata file generated for each card (CAT-09), the one-time reveal of its address and the salt on the chain at opening (until then a token carries only a generic placeholder), and a real payment provider.
+- Designed and not yet built: the one-time reveal of its address and the salt on the chain at opening (until then a token carries only a generic placeholder), and a real payment provider.
+
+### 4.4 Send a single card
+
+A collector gives one card to another collector, free (decided and built 2026-12-27). Details: [collector-trading.md](collector-trading.md).
+
+1. The recipient gives the sender their collector code: random, replaceable, and it shows nothing about them.
+2. The sender offers the card to that code. The card is reserved for up to 7 days and stays the sender's. A sender has at most 10 open offers and makes at most 30 a day.
+3. The recipient accepts or declines; the sender can cancel until then.
+4. On accept, ownership moves in the ledger at once and the blockchain transfer follows. A failed chain transfer is retried and never moves ownership back.
+
+- Only an issued, active card outside a sealed pack can be sent, and only after its last transfer, and its pack's, is confirmed on the chain. A card whose pack was refunded cannot be sent.
+- An unknown code and one whose owner may not receive cards get the same answer. Neither side sees the other's name or id.
+
+### 4.5 Bid for a single card
+
+A collector buys one card from another collector (decided and built 2026-12-27, test payments only). Details: [collector-trading.md](collector-trading.md).
+
+1. The buyer opens a card in Collections, names a price in US dollars and keeps the bid open for 7, 14 or 30 days. Nothing is charged. At most 10 bids are open at once.
+2. Every collector who owns a copy they can sell sees the bid under Offers. They offer one exact card at the bid price or a higher one, and see first what they receive after the card payment charge.
+3. The buyer sees each offered card's serial number and price, and chooses one. The card is reserved for 10 minutes.
+4. The buyer pays. Both collectors and the card are checked again before the money is taken.
+5. Once the payment is confirmed, ownership moves in the ledger and the blockchain transfer follows. If the card can no longer move, the buyer is refunded.
+6. The seller can withdraw the money at once.
+
+- The buyer is never told how many collectors own the card, or that none do, because that would show what sealed packs hold. Neither side sees the other's name or id.
+- Buyers and sellers both pass the age and place checks. The platform and the brand earn nothing.
+- Which cards can be sold is the same as which can be sent (§4.4).
 
 ## 5. Identity and access control
 
@@ -766,7 +820,7 @@ This milestone should produce a reusable identity layer that every other module 
 - Implement role-based and permission-based authorization for collector, brand, platform, support, compliance, and service-account actions.
 - Support brand-scoped authorization so brand users can only access resources belonging to their assigned brand.
 - Map authenticated identities to domain objects such as Collector, Brand Membership, Platform Admin, Support Agent, Compliance User, and Service Account.
-- Emit audit events for login, failed login, token issuance, role changes, permission changes, privileged access, and access denial.
+- Emit audit events for login, failed login, token issuance, role changes, permission changes, privileged access, and access denial. The event names, the fields and what is never stored are decided in D-11 ([mvp-architecture-validation.md](mvp-architecture-validation.md)); not built yet.
 
 ### 5.2 Identity Tables and Role Model
 
@@ -1049,7 +1103,7 @@ The frontend is split by product experience rather than one framework for every 
 - TypeScript for safe frontend development and shared API contracts.
 - Framer Motion for page transitions, card reveals, vault interactions, rarity effects, and micro-interactions.
 - GSAP for advanced cinematic animations such as pack opening, reveal sequences, and campaign landing pages.
-- Three.js or React Three Fiber for optional 3D card presentation, holographic effects, tilt interactions, and premium collectible showcases.
+- Three.js or React Three Fiber for optional 3D card presentation, holographic effects, tilt interactions, and premium collectible showcases. In use (Three.js): the shop shows each pack as a 3D foil booster, one at a time, that can be ripped open as a preview.
 - Tailwind CSS or a token-based design system for highly customized, brandable visual design.
 - WebSocket or server-sent event support for live drops, ownership updates, limited-edition availability, and future marketplace activity.
 
@@ -1276,12 +1330,14 @@ The platform maintains a continuity framework consisting of independent custody 
 
 ### Open continuity decisions
 
-- **TBD-CP-01:** Select custody provider (e.g., Fireblocks).
-- **TBD-CP-02:** Define escrow provider and release conditions.
-- **TBD-CP-03:** Define successor operator governance model.
-- **TBD-CP-04:** Define collector self-custody migration strategy.
-- **TBD-CP-05:** Define long-term metadata storage strategy (S3 only vs. S3 + decentralized storage).
-- **TBD-CP-06:** Define brand step-in rights contract template.
+The MVP builds the collector and brand exports, a read-only verification mode, public verification and a runbook; escrow, the successor operator and step-in rights are left to contracts (D-10, 2026-12-30). Who decides each parked item, and when, is in [mvp-architecture-validation.md](mvp-architecture-validation.md).
+
+- **TBD-CP-01 (parked until before a public launch):** Select custody provider (e.g., Fireblocks).
+- **TBD-CP-02 (parked until before the first paying brand):** Define escrow provider and release conditions.
+- **TBD-CP-03 (parked until before a public launch):** Define successor operator governance model.
+- **TBD-CP-04 (decided for now, D-14):** Define collector self-custody migration strategy. The draft contract allows releasing one card at a time (§1.5); it is not offered for now and may be enabled later (§1.5, D-14).
+- **TBD-CP-05 (decided, D-10):** Long-term metadata storage is object storage only for the MVP. Decentralized storage is looked at again once public passport snapshots exist.
+- **TBD-CP-06 (parked until before the first paying brand):** Define brand step-in rights contract template.
 
 ## 8. Delivery: MVP capabilities and next artifacts
 

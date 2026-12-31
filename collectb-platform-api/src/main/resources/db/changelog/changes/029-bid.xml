@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- Bids for single cards (TR-09; Market context). A bid names a card, never a copy or an owner. An answer names one
+	     copy, and its price and charge never change: that is what the buyer agrees to. At most one answer per seller
+	     stands on a bid. -->
+	<changeSet id="029-01-bid" author="claude">
+		<sql><![CDATA[
+			CREATE TABLE bid (
+				bid_id UUID NOT NULL CONSTRAINT pk_bid PRIMARY KEY,
+				buyer_collector_id UUID NOT NULL CONSTRAINT fk_bid_buyer REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				template_id UUID NOT NULL CONSTRAINT fk_bid_template
+					REFERENCES collectible_template (template_id) ON DELETE RESTRICT,
+				price_minor BIGINT NOT NULL,
+				currency CHAR(3) NOT NULL,
+				status VARCHAR(20) NOT NULL DEFAULT 'OPEN',
+				trade_id UUID,
+				idempotency_key VARCHAR(100) NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL,
+				expires_at TIMESTAMPTZ NOT NULL,
+				ended_at TIMESTAMPTZ,
+				CONSTRAINT uq_bid_key UNIQUE (buyer_collector_id, idempotency_key),
+				CONSTRAINT ck_bid_price CHECK (price_minor > 0),
+				CONSTRAINT ck_bid_status CHECK (status IN ('OPEN', 'CONFIRMED', 'COMPLETED', 'WITHDRAWN', 'EXPIRED')),
+				CONSTRAINT ck_bid_trade CHECK ((status IN ('CONFIRMED', 'COMPLETED')) = (trade_id IS NOT NULL)),
+				CONSTRAINT ck_bid_ended CHECK ((status IN ('OPEN', 'CONFIRMED')) = (ended_at IS NULL))
+			);
+			CREATE INDEX ix_bid_open_template ON bid (template_id, price_minor DESC) WHERE status = 'OPEN';
+			CREATE INDEX ix_bid_open_expiry ON bid (expires_at) WHERE status = 'OPEN';
+
+			CREATE TABLE bid_answer (
+				answer_id UUID NOT NULL CONSTRAINT pk_bid_answer PRIMARY KEY,
+				bid_id UUID NOT NULL CONSTRAINT fk_bid_answer_bid REFERENCES bid (bid_id) ON DELETE RESTRICT,
+				seller_collector_id UUID NOT NULL CONSTRAINT fk_bid_answer_seller
+					REFERENCES collector (collector_id) ON DELETE RESTRICT,
+				adc_id UUID NOT NULL CONSTRAINT fk_bid_answer_adc REFERENCES adc (adc_id) ON DELETE RESTRICT,
+				serial BIGINT NOT NULL,
+				price_minor BIGINT NOT NULL,
+				charge_minor BIGINT NOT NULL,
+				status VARCHAR(20) NOT NULL DEFAULT 'OFFERED',
+				created_at TIMESTAMPTZ NOT NULL,
+				ended_at TIMESTAMPTZ,
+				CONSTRAINT ck_bid_answer_price CHECK (charge_minor >= 0 AND price_minor > charge_minor),
+				CONSTRAINT ck_bid_answer_status CHECK (status IN ('OFFERED', 'CHOSEN', 'WITHDRAWN', 'CLOSED')),
+				CONSTRAINT ck_bid_answer_ended CHECK ((status IN ('OFFERED', 'CHOSEN')) = (ended_at IS NULL))
+			);
+			CREATE UNIQUE INDEX uq_bid_answer_standing ON bid_answer (bid_id, seller_collector_id)
+				WHERE status IN ('OFFERED', 'CHOSEN');
+			CREATE UNIQUE INDEX uq_bid_answer_chosen ON bid_answer (bid_id) WHERE status = 'CHOSEN';
+			CREATE INDEX ix_bid_answer_seller ON bid_answer (seller_collector_id, created_at DESC);
+
+			-- "Not interested": seen by nobody but the collector who said it.
+			CREATE TABLE bid_dismissal (
+				bid_id UUID NOT NULL CONSTRAINT fk_bid_dismissal_bid REFERENCES bid (bid_id) ON DELETE CASCADE,
+				collector_id UUID NOT NULL CONSTRAINT fk_bid_dismissal_collector
+					REFERENCES collector (collector_id) ON DELETE CASCADE,
+				CONSTRAINT pk_bid_dismissal PRIMARY KEY (bid_id, collector_id)
+			);
+		]]></sql>
+	</changeSet>
+</databaseChangeLog>

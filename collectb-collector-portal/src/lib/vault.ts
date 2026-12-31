@@ -26,6 +26,23 @@ export function rarities(items: VaultItem[]): string[] {
   );
 }
 
+export interface BrandGroup {
+  brandId: string;
+  name: string;
+  items: VaultItem[];
+}
+
+/** One group per brand, keeping the order of the items, so the brand of the newest item comes first. */
+export function byBrand(items: VaultItem[]): BrandGroup[] {
+  const groups = new Map<string, BrandGroup>();
+  for (const item of items) {
+    const group = groups.get(item.brandId);
+    if (group) group.items.push(item);
+    else groups.set(item.brandId, { brandId: item.brandId, name: item.brandName ?? "Unknown brand", items: [item] });
+  }
+  return [...groups.values()];
+}
+
 export interface ItemState {
   /** Short label for the card; absent for a normal issued item. */
   badge?: string;
@@ -35,7 +52,8 @@ export interface ItemState {
 }
 
 /** Only an ISSUED, active, settled item reads as issued to you; anything else, unknown values included, does not. */
-export function itemState({ issuanceStatus, assetStatus, ownershipStatus }: VaultItem): ItemState {
+export function itemState(item: VaultItem): ItemState {
+  const { issuanceStatus, assetStatus, ownershipStatus } = item;
   if (issuanceStatus === "CANCELLED") return { badge: "Cancelled", text: "Issuance was cancelled", tone: "stopped" };
   if (issuanceStatus === "ISSUANCE_FAILED") {
     return { badge: "Not issued", text: "Issuance has not gone through", tone: "stopped" };
@@ -45,5 +63,11 @@ export function itemState({ issuanceStatus, assetStatus, ownershipStatus }: Vaul
   if (assetStatus === "REVOKED") return { badge: "Revoked", text: "Revoked", tone: "stopped" };
   if (assetStatus !== "ACTIVE") return { badge: "Retired", text: "No longer active", tone: "stopped" };
   if (ownershipStatus !== "ACTIVE") return { badge: "Transfer pending", text: "Transfer pending", tone: "wait" };
-  return { text: "Issued to you", tone: "good" };
+  if (item.reserved) {
+    return { badge: "Offered", text: "Promised to another collector. It is yours until they accept it, or pay for it.", tone: "wait" };
+  }
+  if (item.transferConfirming) {
+    return { badge: "Confirming", text: "Yours. You can send it on once the transfer is confirmed.", tone: "wait" };
+  }
+  return { text: item.acquisitionType === "TRANSFER" ? "Yours" : "Issued to you", tone: "good" };
 }

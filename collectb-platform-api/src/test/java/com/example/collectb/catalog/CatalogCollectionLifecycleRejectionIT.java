@@ -324,7 +324,7 @@ class CatalogCollectionLifecycleRejectionIT {
 
 	/** An ACTIVE brand with a BRAND_EDITOR (author) and a BRAND_ADMIN (reviewer). */
 	private Brand newBrand() throws Exception {
-		String adminToken = login("admin@example.com", "abc123");
+		String adminToken = login("padmin@example.com", "abc123");
 		String brandId = createActiveBrand(adminToken);
 		return new Brand(adminToken, brandId, newUser(adminToken, brandId, "BRAND_EDITOR"),
 				newUser(adminToken, brandId, "BRAND_ADMIN"));
@@ -365,9 +365,8 @@ class CatalogCollectionLifecycleRejectionIT {
 	private static String templateBody(String code) {
 		return """
 				{"templateCode":"%s","displayName":"Charizard Holographic","editionSize":1000,
-				 "metadataSchemaVersion":"1.0","metadataUri":"s3://brand-assets/charizard.json",
-				 "metadataHash":"%s","mediaAssetId":null,"traits":{"element":"fire"}}
-				""".formatted(code, HEX_HASH);
+				 "mediaAssetId":null,"traits":{"element":"fire"}}
+				""".formatted(code);
 	}
 
 	// ---- collection and template operations ---------------------------------------------------------------

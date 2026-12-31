@@ -4,6 +4,6 @@ import java.util.Map;
 import java.util.UUID;
 
 public record CreateTemplateRequest(String templateCode, String displayName, UUID rarityId, int editionSize,
-		String metadataSchemaVersion, String metadataUri, String metadataHash, UUID mediaAssetId,
+		UUID mediaAssetId,
 		Map<String, String> traits) {
 }

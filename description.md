@@ -1301,3 +1301,192 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-20 - Owner accepted the B-06 decisions
 - No upgrade proxy; holder transfers blocked behind a one-way switch; a burn skips an already burned token; the reveal anchors the metadata file hash; batches of at most 100; 2-of-3 multisig admin key.
 - Recorded in the spec and design docs. Documentation only; the review of the whole spec before deployment is still open.
+
+## 2026-12-21 - Card metadata generated per card (CAT-09)
+- Each card now gets an ERC-721 metadata file made by the platform, so the three template fields `metadataSchemaVersion`, `metadataUri` and `metadataHash` are gone from the database, API, portal, guide and seed. `collectb-adc` owns the new write-once table `card_metadata` (random public token, storage key, SHA-256 of the RFC 8785 canonical file) and generates the file in two steps: the intent row in the transaction that creates the card, the file after the commit. The file goes to a private area of the brand through new `storePrivate`/`readPrivate` on `MediaStoragePort` (local and S3 adapters).
+- A pack mint now waits, still pending, until every card of the pack has its file. `GET /api/v1/card-metadata/{token}` is public and returns the file only for an issued card whose pack is opened; every other case is the same 404, so a sealed pack's files cannot be found. Decisions taken with the owner on 2026-12-20; the rest followed the architect's recommendations (recorded in `mvp-architecture-validation.md`).
+- Verified: new `CanonicalJsonTest`, `CardMetadataDocumentTest`, `MediaObjectKeysPrivateTest`, `CardMetadataIT` (sealed vs opened, mint gate with a storage outage, write-once, concurrent writers, hash matches); portal tests and build. Local databases need `docker compose down -v` because template columns were removed in place.
+- Reviews: code review fixed the public read holding a database connection during storage I/O (query now in its own short transaction), a storage failure for an opened card (now 503 `no-store`, never a 500 or a different 404 for sealed cards), a pack card with no metadata row (now holds the mint back) and the trigger's cascade check (now "the card row is already gone"). Security review found nothing above low; the public file is cached one day, not as immutable, so a voided pack does not stay visible. Not done, for follow-up: fail startup in production without a CDN image address or without `collectb.card-metadata.enabled`; rate limit or CDN in front of the endpoint; the mint must never carry the token.
+
+## 2026-12-24 - Project agents run on Opus 5.6
+- Owner request: `architect`, `code-reviewer`, `security`, `test-runner` and `ux` in `.claude/agents` now name `claude-opus-5-6`. Four of them followed the session's model before; `test-runner` was on Haiku, so its runs now cost more.
+
+## 2026-12-24 - One 3D pack at a time on Packs on sale (CP-PACK-3D)
+- Owner request: the grid on `/packs` is now one realistic foil booster, turned left and right (buttons, arrow keys on the stage, swipe) to reach the others. `src/components/pack/`: the shape is worked out in code (filled film, serrated ridged seals, creases, back fin), the print is drawn per pack (six palettes, three patterns, name, odds on the back) and the cover shows up to three published cards of the set of a rarity the pack can hold, or a drawn gem when there is no usable artwork. No trade dress of a real brand is copied. Three.js was already a dependency; it loads only on this page.
+- Pressing the pack twice (once from the keyboard) flips it three times and rips it; face-down cards come up. In the shop this is only a preview: nothing is held, bought or drawn, and the page says so. `/profile/packs`, where a bought pack is really opened, is unchanged.
+- `?page=` is now the pack's place in the list (was a page of nine), so sign-in and checkout come back to the same place; if an earlier pack sells out meanwhile, that place is the next pack. Price and Buy come before the odds, and turning waits while a pack is being held. Reduced motion skips the flips; without WebGL the printed front is shown as a picture.
+- Verified: portal tests (new for the shape, the stage and the viewer), lint, build, and in the browser at phone and desktop size, light and dark, against a stand-in API with the seeded artwork. Code review found that a rip could carry over to the next pack while it loaded, fixed with a test; the UX review's six suggestions were applied. NOT done: a run against the real API, and the frame rate on a real phone.
+
+## 2026-12-24 - The start script installs new portal packages (DEV-NPM)
+- After the 3D pack merge the collector portal failed with "Can't resolve 'three'" in an existing checkout: `scripts/dev.ps1` ran `npm install` only when `node_modules` did not exist. It now installs, for both portals, whenever the hash of `package-lock.json` differs from the one kept in `node_modules/.collectb-lock-hash` after the last install. A hash and not file dates, because git gives the file a new date on every branch switch.
+- A portal that is already running is left alone, with a warning to stop and start it when its packages may be out of date: npm cannot replace files a running server holds open on Windows.
+- Verified: the script's own functions in Windows PowerShell 5.1 against a throwaway npm project (missing, unchanged, only the date changed, new package, no hash yet, failing install, running portal). Every existing checkout installs once more on its next start. NOT done: a full start of the stack with the changed script.
+
+## 2026-12-26 - Per-card release flag in the contract draft (D-14)
+- Owner request. In `docs/design/contracts/ICollectb.sol` the one-way switch for all holder transfers is replaced by `release`, which marks one revealed card and moves it to the collector's wallet; the spec and design docs say the same.
+- The operator can still move or burn a released card, as before. That, the refund-window rule and whether to offer withdrawal at all stay open in D-14.
+- Security review: no critical or high finding. Its points are in the spec: a separate releaser key, checks and a reservation around a withdrawal, rules for `to`, and exceptions for released cards where the spec said the platform is the only mover.
+- Documents only: nothing calls it, and the interface is not compiled (as before).
+
+## 2026-12-26 - No self-custody for now (D-14)
+- Owner decision: collectors cannot withdraw cards for now; it may be enabled after the contract is deployed. `RELEASER_ROLE` is not granted at deployment.
+- Still to settle before deployment, because the contract cannot change afterwards: the operator's power over released cards, and royalties. Documents only.
+
+## 2026-12-26 - The platform keeps its power over released cards (D-14)
+- Owner decision: the platform may still move or burn a released card, for exceptions such as theft, fraud or a court order, with two people approving each use.
+- The draft contract already allows it; the two approvals are for the off-chain flow, not built. Documents only.
+- Owner decision, same day: no royalties; the contract does not provide ERC-2981.
+
+## 2026-12-27 - Design for sending a card and bidding for one (TR-00)
+- Owner request: a collector can send a card from their collection to another collector, and can bid for a single card, since brands sell only packs. Design and mock-ups: `docs/design/collector-trading.md` and `.html`. Nothing is built.
+- Sending is recommended first: it proves reserving and moving one card without money. Bids stay on the mock provider until the lawyer and the payment provider answer, because resale can also affect pack sales.
+- Architect review changed the draft: ownership-first for single cards is a new decision, a card must wait for the unconfirmed transfer of its pack, and the trade order belongs in commerce.
+- Nine product choices are proposed and wait for the owner. Mock-ups checked in a browser at phone and desktop width; documents only, so no test suite was run.
+
+## 2026-12-27 - Owner decisions on sending a card (TR-01)
+- The owner accepted three TR-00 choices: ownership of a single card moves in the ledger first and the chain follows (this replaces the confirm-first rule), cards from a new pack may be sent at once, and a gift recipient needs only an active account.
+- The other choices concern bids and stay open. Documents only.
+
+## 2026-12-27 - Reserve one card (TR-02)
+- New table `card_reservation` and `CardReservationService` in `collectb-adc`: at most one active promise per card, only for a card that can move, and the ledger refuses to move or close a reserved card for anything else.
+- A card also waits for its pack's unconfirmed chain transfer; moving it first would make that transfer fail for ever. Tested in `OwnershipLedgerIT`.
+
+## 2026-12-27 - Move one card in the ledger (TR-03)
+- `CardTransferService` moves a reserved card, uses the reservation up and writes `card_transfer`, written once except for its chain progress. The card is checked again under its lock, so one frozen meanwhile stays put. Tested in `OwnershipLedgerIT`.
+- `AcquisitionType` stays TRANSFER for a gift.
+
+## 2026-12-27 - Single-card transfers on the chain (TR-04)
+- `CardTransferOrchestrator` follows the pack-transfer pattern (`collectb.card-transfer.enabled`, on in development): idempotent keys, a new key only after a recorded failure, one `card_transfer_stuck` alert, and it waits for a frozen card or a suspended recipient.
+- The demo cards got tokens on the pretend chain, so they can be sent too. New changelogs 022 to 025 are appended, so a local database needs no reset. Tested with the gift flow in `CardGiftIT`.
+
+## 2026-12-27 - Collector code (TR-05)
+- Each collector has a random 12-character code (about 59 bits), made when first asked for and replaceable; the old one stops working at once. It is the only way to name another collector. Tested in `CollectorCodeIT`.
+
+## 2026-12-27 - Send a card to another collector (TR-06)
+- Offer to a code, accept, decline, cancel, expiry after 7 days (always on, so a card never stays reserved when sending is switched off). Per sender: 10 open offers, 30 a day, 10 attempts a minute. Accepting checks both collectors, the card, its pack's payment and the time again in one transaction.
+- An unknown and an ineligible code get the same answer, and only for a card the sender can really send. Neither side sees the other's name or id. Events `card.gift-offered` and `card.transferred` hold ids only.
+- The endpoints exist only where the chain job runs. The checkout's per-account limiter became the shared `RequestRateLimiter`. Reviewed for code and security; the small findings are fixed. Verified by `CardGiftIT`, including simultaneous offers and answers, and the full backend suite.
+
+## 2026-12-27 - Screens for sending a card (TR-07)
+- Collector portal: "Send this card" in a card's details, a new Offers section under Profile with a count in the menu, and the collector code on Account. A card on offer reads "Offered"; a received one reads "Confirming" until the chain agrees.
+- On-screen help explains each step; no guide describes the collector portal, so none changed. The ux review's suggestions are applied. Verified with Vitest, lint, the production build and a live run with two collectors.
+
+## 2026-12-27 - Community design: a chat room for each brand (CM-00)
+- Owner request. Decided in chat: any signed-in collector may take part, under a new unique nickname (never the display name); the brand moderates its own room and the platform every room; posting from age 13.
+- Design in `docs/design/community-chat.md`: a new `collectb-community` module, polling before live connections, message numbers that follow commit order, and safety rules because adults and teenagers share rooms. The owner accepted the six smaller proposals the same day. Off in production until a lawyer has looked at it.
+- Checked against the code by the architect agent and its findings fixed. Documents only; nothing is built.
+
+## 2026-12-27 - Public nickname for collectors (CM-01)
+- A collector chooses a unique nickname on the Account page (`PUT /api/v1/collectors/me/nickname`), changeable every 30 days. The display name is prefilled with a real name at sign-up, so it is never shown to others.
+- Each nickname keeps one row for good, so claiming one is a single atomic statement; a given-up name stays with its last owner for 90 days. Brand names (through `ReservedNicknamePort`) and platform words are refused with the same answer as a taken name.
+- New changelog 026 is appended, so a local database needs no reset. Verified by `CollectorNicknameIT`, including simultaneous claims, and portal tests.
+
+## 2026-12-27 - Community module and rooms (CM-02)
+- New `collectb-community` without sibling dependencies; `ChatBrandPolicy` and `ChatParticipantPolicy` are answered by adapters in platform-api. A room follows its brand's licence (open, read-only, none); nothing is stored for a room until somebody writes.
+- Only collectors with `CHAT:PARTICIPATE`, an active account and no birth date under 13 may enter, checked in the database on every request. The brand and platform permissions come with their screens (CM-08, CM-09).
+- Off by default (`collectb.community.enabled`), on in development. Verified by `ChatRoomIT` and `ChatSwitchTest`.
+
+## 2026-12-27 - Writing and reading in a brand's room (CM-03)
+- Post, read and delete one's own messages, after accepting the community rules. Text only, 500 characters; links, e-mail addresses, phone numbers and blocked words are refused, because adults and teenagers share rooms. One message every 3 seconds, 20 in 5 minutes, across all rooms.
+- Every change to a message takes the next number under the room's row lock, so "what changed since N" cannot miss one; a repeated send with the same client id is one message. Others see the nickname only, or "Former collector" after the account is closed.
+- The blocked-words list in `application.properties` is a short start, also used for nicknames; the full one is needed before real users. Verified by `ChatMessageIT` (with simultaneous writers and a reader) and `MessageCheckTest`.
+
+## 2026-12-27 - Community screens in the collector portal (CM-04)
+- "Community" in the menu lists a room per brand; a room shows messages, asks for changes every 4 seconds (15 when quiet, not at all in a hidden tab) and has the box to write in, or the one thing missing before it can be used (birth date, nickname, rules). Collections link to their brand's room.
+- Shown in development, elsewhere only with `NEXT_PUBLIC_COMMUNITY_ENABLED=true`; the nickname form in Account follows the same switch. Verified by `ChatRoom.test`.
+
+## 2026-12-27 - Review fixes for brand chat (CM-01, CM-03, CM-04)
+- Security and code review found nothing critical. Fixed: a phone number could be a nickname; "Pokemon_Support" and "Adm1n" passed; the contact check missed other dashes, digits of other scripts and domains in other alphabets, and took "12/27/2026 10:30" for a phone number; refused posts and repeated deletes were not limited (now 60 requests a minute per person).
+- In the portal: text typed while a message was being sent was lost, a deleted message could come back with an older page, and the room could open at its oldest message. After the UX review: Send beside the box, refusals in the error colour, and a way back to the chat from Account.
+- A person who wants to can still get around the contact check, so reporting (CM-05) stays a condition for real users. Verified by the full backend suite before the fixes, the chat and collector tests after them, and by using a room in the browser.
+
+## 2026-12-27 - My collection is grouped by brand
+- Owner decision: a collector's items from several brands are no longer mixed in one grid. Each brand has its own section with its name and item count, newest item first, and the brand of the newest item comes first. The rarity filter works across the sections; a brand with no match is left out and the others keep their order.
+- `GET /api/v1/collectors/me/adcs` now returns `brandName`, whatever the brand's license status, so an owned item keeps its brand after the brand stops being public. The item detail uses it instead of the public brand route.
+- Verified with the full backend suite, the portal tests, lint and build, and in a browser at phone and desktop widths against a mock API with three brands.
+
+## 2026-12-27 - Reporting and blocking in brand chat (CM-05)
+- A collector can report a message with a reason. Three people's reports hide it from everybody, a threat or child-safety report at once; accounts younger than 24 hours hide nothing. Added to the design: one person's urgent reports hide at most 5 messages a day, or one person could silence a room.
+- Blocking is one way, for every room, and undone on the Account page. Nobody learns who reported or blocked, or whether a message was hidden or deleted.
+- Nobody can decide on a report yet: that is CM-06 to CM-09. Until then an urgent report leaves a warning in the server log with the message id. New changelog 028, so a local database needs no reset. Verified by `ChatReportIT`, `ChatRoom.test` and `BlockedPeople.test`.
+- The security and code reviews found that the daily limit could be got around by reporting again after a day or in several rooms at once, and that blocking the author of a removed message told who wrote it. Both fixed; the report form can now block in the same step, before the report hides the message.
+
+## 2026-12-27 - Seed brand users renamed, assaf added
+- Owner request: the development seed has a new Pokemon brand admin, `assaf@example.com`. `reviewer@example.com` is now `breviewer1@example.com` and `Satoshi@example.com` is now `breviewer2@example.com`, still the author of the sample catalog and packs.
+- The seed was edited in place (pre-release rule), so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.
+- Verified with the full backend suite; a new test signs in as `assaf@example.com` and checks the Pokemon role.
+
+## 2026-12-27 - No platform earnings on sales between collectors (TR-00)
+- The owner decided that the platform takes nothing when one collector buys a card from another (choice 3 of the bid design). Mock-ups and documents changed; nothing is built.
+- Still open in that choice: a brand share, and who pays the payment provider's charge for each sale.
+
+## 2026-12-27 - No waiting times for sales between collectors (TR-00)
+- The owner decided that a card can be sold at any time after its pack was bought, and that the seller can withdraw the money whenever they want (choice 4; this replaces the proposed 14 days for each). Documents and mock-ups only.
+- Recorded risk: cards bought with a stolen payment card can be sold and the money withdrawn before the chargeback. To be revisited before real payments.
+
+## 2026-12-27 - Bids decided, with test payments only (TR-00)
+- The owner accepted the remaining bid choices: test payments only, the card charge taken from the seller at cost and shown first, no brand share, the new owner keeps a card whose pack payment is disputed, sellers pass the age and place checks, 10 open bids, US dollars.
+- Who is the seller on the receipt and who handles tax went to the lawyer's list (PK-06), at the owner's request. Documents only.
+
+## 2026-12-27 - Bids and owners' answers (TR-09)
+- New module `collectb-market` and the `market` package in the API: place and withdraw a bid, an inbox worked out from the cards an owner can sell at that moment, answers with one exact card, "Not interested", expiry. Buyers and sellers pass the same account, age and place checks.
+- The seller sends back the amount they were shown; a different charge is refused. The example charge is 2.6% plus 10 cents (`SaleCharge`), to be replaced with the real provider's.
+- `collectb.market.enabled` is on in development only; startup fails if it is set outside development and test. Tested in `BidIT`, including that a sealed pack never shows through.
+
+## 2026-12-27 - Payments for sales between collectors (TR-10)
+- `trade_order` in Commerce holds one sale of one card with its one payment, apart from the pack purchase tables, so pack payments are unchanged. `TradeService` follows the purchase rules: authorize, check again, capture, hand over; void or refund when that fails; recovery and reconciliation for lost reports.
+- `PaymentEventRouter` is now the one entrance for provider reports. Mock provider only. Tested with TR-11 in `TradeIT`.
+
+## 2026-12-27 - Choose an answer, pay, get the card (TR-11)
+- The buyer picks one answer, which reserves the card for 10 minutes; after payment the card changes owner, the bid closes and the chain follows through the TR-04 job. If the card cannot move any more, the buyer is refunded and the bid opens again.
+- At most 10 unpaid reservations in 24 hours, so nobody can block other people's cards. Neither side learns who the other is. Tested in `TradeIT`: two buyers at once, time running out, failed, late, lost, repeated and reordered reports, a card frozen and a seller suspended before and after the money is taken.
+
+## 2026-12-27 - Seller proceeds and pretend withdrawal (TR-12)
+- A seller's balance is every completed sale not paid out yet: the price less the card charge, available at once. Withdrawing takes all of it, once, with an idempotency key. Money that went back to the buyer, or that the provider contradicts, is held; a suspended account's money waits.
+- Only the mock provider can pay out, so no money moves. Tested in `TradeIT`, including two withdrawals at once.
+
+## 2026-12-27 - Bids in the collector portal (TR-13)
+- Each card in Collections has its own page with "Bid for this card". Offers now shows bids for the collector's cards, their own bids with the cards offered, cards they offered to sell, and the money from sales with a pretend withdrawal. A chosen card is paid for at `/checkout/card?trade=`. The seller sees the card charge and what they receive before offering.
+- Where bidding is switched off none of it shows: the endpoints are absent, and `GET /api/v1/catalog/bidding` tells the page of a visitor.
+- The help is on the screens themselves; no guide describes this flow. Vitest, lint and the production build pass.
+
+## 2026-12-27 - Review fixes for bids and sales (TR-09 to TR-13)
+- Code and security review: a card whose pack is refunded while its sale runs is no longer sold (checked again before the money is taken and before the card moves), and its cards leave the lists. Declined payments now count towards the 10 unpaid cards a day. An answer whose card is gone no longer hides the bid from its owner. Stuck sales count in the reconciliation report.
+- UX review: the outcome of a press takes the focus and comes into view, disabled buttons look disabled, "Buy" says it only reserves, hiding a bid asks first, and running bids come before bids to answer.
+- Before real payments: a rule for a sale refunded after the seller withdrew, payment screening, a second check when withdrawing, and a daily limit on answers.
+- Four Java crash logs that were committed by mistake on 2026-12-15 are gone.
+
+## 2026-12-27 - Seed users: assaf is a collector, admin and brand users renamed
+- Owner request: `assaf@example.com` is now a second collector with a profile and an empty collection, no longer a brand admin. `admin@example.com` is now `padmin@example.com`; `breviewer1` and `breviewer2` are now `buser1` and `buser2`, email and display name.
+- The seed was edited in place, so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.
+- Verified with the full backend suite; the seed user test now checks that `assaf@example.com` is a collector only.
+
+## 2026-12-27 - Moderation API for brand chat (CM-06)
+- Brand Admins moderate their own room, platform admins every room: remove, release, close reports, mute, ban, lift, slow mode and a log that is written once. Only the platform restores, answers appeals and restricts somebody in all rooms, which needs a fresh second factor. No screens yet.
+- Rules settled while building: the brand never learns of threat, child-safety or nickname reports; what the platform has undone the brand cannot do again over the same message; the person is told the reason, never the moderator's note.
+- Posting reads mutes and bans after taking the lock that every mute and ban takes, so nothing gets in once a ban is there; tested for one room and for all. Changelogs 027 and 028 were edited in place (pre-release rule) and 032 is new, so a local database must be recreated: `scripts/dev.ps1 -ResetDb`.
+- Security and code review found no way into another brand's room, but ways around the platform's last word (banning over a restored message, lifting and banning again during an appeal, muting again after a mute that had run out was reversed) and a leak of platform-removed text through the brand's log. All fixed with tests, as were an appeal answered twice at once, restrictions beyond the first 100, and a gap in the portal's history after an old message is restored.
+
+## 2026-12-30 - Brand applications are deferred (D-08)
+- The loop took the card's recommended option: no application workflow in the MVP, because brands are few and each comes with an agreement. Platform Admins keep creating brands. BA-01 to BA-05 are deferred; BA-06 (suspend, reinstate, revoke) stays and no longer waits for them.
+- Decision record in `mvp-architecture-validation.md`; the main design doc says so where it describes the workflow.
+- `.claude/loop.md` now covers the whole board except PR-01 and PR-02 (owner, in chat).
+
+## 2026-12-30 - Continuity: exports first (D-10)
+- The loop took the card's recommended option: build X-01 to X-04 and R-03; escrow, successor operator and step-in rights are contracts, not code.
+- Each TBD-CP item is now decided or parked with an owner and a time to look again. Card metadata stays in object storage only: there are no passport snapshots yet that could be published elsewhere.
+
+## 2026-12-30 - Which identity events are audited (D-11)
+- The loop took the card's recommended option, an append-only table in a new `collectb-audit` module, and listed the event names and fields.
+- One change: audit rows do not go through the outbox. D-07 keeps personal data out of outbox events, and an audit row holds an IP address.
+- What was typed in a failed login for an unknown account is not stored: people type passwords into the wrong field.
+
+## 2026-12-30 - A pack is minted in random card order (PK-34h)
+- A pack's mint batch followed the draw. A real contract numbers tokens in batch order, so the token ids of a sealed pack would have shown which slot, and so which rarity odds, each card came from. The batch is now ordered by the cards' random ids. Nothing had leaked: only the sandbox chain is in use.
+- `pack_mint_item.position` is gone, since nothing sent to the chain may follow it. Changeset 017 was edited in place (pre-release rule), so a local database must be recreated: `scripts/dev.ps1 -ResetDb`.
+- The security review found one more place: warnings about missing card metadata files could list a sealed pack's cards in draw order. They now go by card id too.
+- Burns and transfers already went by card id. A new test in `PackOpenIT` sets the draw against the id order; it failed on the old code.
+
+## 2026-12-30 - Bid and send-card tests wait for the focus
+- `BidForm.test.tsx` checked the focus as soon as the confirmation appeared, sometimes before the effect that moves it had run, and failed CI on an unrelated PR. It and `SendCard.test.tsx` now wait for it. Tests only.
+- Not reproduced locally (24 parallel runs passed before the fix, and 24 after); the CI log shows the text present and the focus not yet moved. All portal tests pass.

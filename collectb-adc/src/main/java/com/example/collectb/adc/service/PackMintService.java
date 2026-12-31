@@ -54,6 +54,9 @@ public class PackMintService {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 
+	@org.springframework.beans.factory.annotation.Autowired
+	private CardMetadataService cardMetadata;
+
 	@PersistenceContext
 	private EntityManager em;
 
@@ -85,6 +88,14 @@ public class PackMintService {
 		return result;
 	}
 
+	/**
+	 * Writes any metadata file the pack's cards still lack and says whether every card has one (CAT-09). The caller mints only
+	 * when it does, so a minted card always has its file and hash. Calls the storage, so not inside a transaction.
+	 */
+	public boolean ensureCardFiles(UUID packId) {
+		return cardMetadata.ensureGenerated(packId);
+	}
+
 	/** The collector the pack's ADCs were issued to, whose wallet receives the tokens. */
 	@Transactional(readOnly = true)
 	public Optional<UUID> recipient(UUID packId) {
@@ -109,7 +120,7 @@ public class PackMintService {
 
 	/**
 	 * PENDING to SUBMITTING: stores salt, registry entry and hashes of the cards to mint, marks them SUBMITTED, and
-	 * returns them in pack order. An attempt that finds the pack no longer sealed is CANCELLED and returns nothing.
+	 * returns them in the order of {@link #cards}. An attempt that finds the pack no longer sealed is CANCELLED and returns nothing.
 	 * Repeating it for an attempt that is already SUBMITTING or later returns the same cards.
 	 */
 	@Transactional
@@ -129,18 +140,14 @@ public class PackMintService {
 			setStatus(packId, attempt, "CANCELLED");
 			return List.of();
 		}
-		// cards locked in id order (the order of the void), their pack position kept separately
+		// cards locked in id order (the order of the void)
 		List<?> rows = em.createNativeQuery("""
-				SELECT p.adc_id, p.position FROM pack_adc p JOIN adc a ON a.adc_id = p.adc_id
+				SELECT p.adc_id FROM pack_adc p JOIN adc a ON a.adc_id = p.adc_id
 				WHERE p.pack_id = :p AND (:attempt = 1 OR a.mint_status IN ('NOT_SUBMITTED', 'FAILED')) ORDER BY p.adc_id
-				""").setParameter("p", packId).setParameter("attempt", attempt).getResultList();
-		int position = 0;
+				""", UUID.class).setParameter("p", packId).setParameter("attempt", attempt).getResultList();
 		List<Adc> locked = new ArrayList<>();
-		Map<UUID, Integer> positions = new java.util.HashMap<>();
-		for (Object row : rows) {
-			Object[] r = (Object[]) row;
-			locked.add(em.find(Adc.class, r[0], LockModeType.PESSIMISTIC_WRITE));
-			positions.put((UUID) r[0], ((Number) r[1]).intValue());
+		for (Object id : rows) {
+			locked.add(em.find(Adc.class, id, LockModeType.PESSIMISTIC_WRITE));
 		}
 		if (locked.stream().anyMatch(card -> card.getIssuanceStatus() != IssuanceStatus.PENDING_ISSUANCE)) {
 			setStatus(packId, attempt, "CANCELLED"); // a card was cancelled or issued some other way: nothing to mint
@@ -149,12 +156,11 @@ public class PackMintService {
 		for (Adc card : locked) {
 			card.transitionMint(MintStatus.SUBMITTED);
 			ensureRegistryEntry(card);
-			em.createNativeQuery("INSERT INTO pack_mint_item (pack_id, attempt, adc_id, position) VALUES (:p, :a, :c, :n)")
+			em.createNativeQuery("INSERT INTO pack_mint_item (pack_id, attempt, adc_id) VALUES (:p, :a, :c)")
 					.setParameter("p", packId).setParameter("a", attempt).setParameter("c", card.getAdcId())
-					.setParameter("n", positions.get(card.getAdcId())).executeUpdate();
-			position++;
+					.executeUpdate();
 		}
-		if (position == 0) {
+		if (locked.isEmpty()) {
 			setStatus(packId, attempt, "CONFIRMED");
 			return List.of();
 		}
@@ -163,12 +169,16 @@ public class PackMintService {
 		return cards(packId, attempt);
 	}
 
-	/** The cards of an attempt with their hashes, in pack order. */
+	/**
+	 * The cards of an attempt with their hashes, ordered by their random ids and never by the draw: the chain numbers
+	 * tokens in batch order, so the order of the draw would show which slot, and so which rarity odds, each token of a
+	 * sealed pack came from.
+	 */
 	@Transactional(readOnly = true)
 	public List<MintCard> cards(UUID packId, int attempt) {
 		List<?> rows = em.createNativeQuery("""
 				SELECT i.adc_id, r.authenticity_hash FROM pack_mint_item i JOIN registry_entry r ON r.adc_id = i.adc_id
-				WHERE i.pack_id = :p AND i.attempt = :a ORDER BY i.position
+				WHERE i.pack_id = :p AND i.attempt = :a ORDER BY i.adc_id
 				""").setParameter("p", packId).setParameter("a", attempt).getResultList();
 		List<MintCard> cards = new ArrayList<>();
 		for (Object row : rows) {

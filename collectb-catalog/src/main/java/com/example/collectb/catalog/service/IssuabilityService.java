@@ -48,7 +48,6 @@ public class IssuabilityService implements IssuabilityPolicy {
 					+ " editions of the template have been issued");
 		}
 		return new IssuableTemplate(template.getTemplateId(), collection.getCollectionId(), collection.getBrandId(),
-				template.getTemplateCode(), template.getDisplayName(), template.getEditionSize(), remaining,
-				template.getMetadataSchemaVersion(), template.getMetadataUri(), template.getMetadataHash());
+				template.getTemplateCode(), template.getDisplayName(), template.getEditionSize(), remaining);
 	}
 }

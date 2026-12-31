@@ -117,7 +117,7 @@ class IssuanceAuthorityIT {
 
 	@Test
 	void nobodyCanGrantTheIssuerRoleToThemselvesOnAnyPath() throws Exception {
-		String self = "admin@example.com";
+		String self = "padmin@example.com";
 		UUID selfId = userId(self);
 		String body = "{\"email\":\"" + self + "\",\"roleName\":\"BRAND_ISSUER\"}";
 
@@ -139,7 +139,7 @@ class IssuanceAuthorityIT {
 		assertThat(issuers(brand)).isZero();
 
 		// control: the same grant by someone else goes through
-		assertThat(status(post("/api/v1/brands/" + brand + "/users"), body, userId("reviewer@example.com")))
+		assertThat(status(post("/api/v1/brands/" + brand + "/users"), body, userId("buser1@example.com")))
 				.isEqualTo(201);
 		assertThat(issuers(brand)).isEqualTo(1);
 	}
@@ -169,7 +169,7 @@ class IssuanceAuthorityIT {
 		UUID id = UUID.randomUUID();
 		String code = "a07-" + id.toString().substring(0, 8);
 		jdbc.update("INSERT INTO brand (brand_id, brand_code, name, license_status, created_by_user_id) "
-				+ "VALUES (?, ?, ?, ?, ?)", id, code, code, status, userId("admin@example.com"));
+				+ "VALUES (?, ?, ?, ?, ?)", id, code, code, status, userId("padmin@example.com"));
 		return id;
 	}
 

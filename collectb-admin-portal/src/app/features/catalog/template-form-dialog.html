@@ -22,7 +22,7 @@
     </div>
 
     @if (isClone()) {
-      <p class="catalog-help">The clone copies all other fields (edition size, metadata, artwork, traits) from the original template as a new draft.</p>
+      <p class="catalog-help">The clone copies all other fields (edition size, artwork, traits) from the original template as a new draft.</p>
     } @else {
       <div class="catalog-form-grid">
         <label>Rarity
@@ -41,27 +41,9 @@
             <small class="catalog-field-error">Edition size is required and must be at least 1.</small>
           }
         </label>
-        <label>Metadata schema version
-          <input pInputText name="metadataSchemaVersion" [(ngModel)]="form.metadataSchemaVersion"
-            #metadataSchemaVersion="ngModel" required pattern=".*\S.*" maxlength="20"
-            [attr.aria-invalid]="templateNgForm.submitted && metadataSchemaVersion.invalid" />
-          @if (templateNgForm.submitted && metadataSchemaVersion.invalid) {
-            <small class="catalog-field-error">Metadata schema version is required and must not be blank.</small>
-          }
-        </label>
-        <label>Metadata hash (optional)
-          <input pInputText name="metadataHash" [(ngModel)]="form.metadataHash" />
-          <small class="catalog-help">SHA-256 or SHA-512 of the metadata file, to prove it has not changed.</small>
-        </label>
-        <label class="catalog-wide">Metadata URI
-          <input pInputText name="metadataUri" [(ngModel)]="form.metadataUri" #metadataUri="ngModel" required
-            pattern=".*\S.*" [attr.aria-invalid]="templateNgForm.submitted && metadataUri.invalid" />
-          <small class="catalog-help">Where the collectible's metadata JSON is published (an https:// or s3:// address).</small>
-          @if (templateNgForm.submitted && metadataUri.invalid) {
-            <small class="catalog-field-error">Metadata URI is required and must not be blank.</small>
-          }
-        </label>
       </div>
+
+      <p class="catalog-help">You do not write a metadata file. The platform creates one for each card when it is issued, from this template's name, rarity, traits and artwork and the collection's description.</p>
 
       <h4 class="catalog-section-title">Artwork / media</h4>
       <div class="media-picker" role="group" aria-label="Choose the template artwork">

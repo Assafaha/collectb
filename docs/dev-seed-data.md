@@ -20,21 +20,22 @@ environment therefore starts with no users at all, so it needs its own first-adm
 
 ## Platform users
 
-All four users share the same password.
+All five users share the same password.
 
 | Email | Password | Display name | Actor type | Role (scope) | Notes |
 |---|---|---|---|---|---|
-| `admin@example.com` | `abc123` | Assaf Aharoni | `PLATFORM_ADMIN` | `PLATFORM_ADMIN` (platform-wide) | Root seed user. Can manage brands and identity, read any collector (`COLLECTOR_PROFILE:READ_ANY`), and suspend, reinstate or close collectors (`COLLECTOR_PROFILE:SUSPEND_ANY`, `COLLECTOR_PROFILE:CLOSE_ANY`). |
-| `Satoshi@example.com` | `abc123` | Satoshi | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. Email has a capital `S`. |
-| `reviewer@example.com` | `abc123` | Brand Reviewer | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Second brand admin, so content created or last edited by Satoshi can be reviewed by someone else (the creator/last editor can never approve their own work). |
+| `padmin@example.com` | `abc123` | Assaf Aharoni | `PLATFORM_ADMIN` | `PLATFORM_ADMIN` (platform-wide) | Root seed user. Can manage brands and identity, read any collector (`COLLECTOR_PROFILE:READ_ANY`), and suspend, reinstate or close collectors (`COLLECTOR_PROFILE:SUSPEND_ANY`, `COLLECTOR_PROFILE:CLOSE_ANY`). |
+| `buser2@example.com` | `abc123` | buser2 | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. Author of the sample catalog and packs. |
+| `buser1@example.com` | `abc123` | buser1 | `BRAND_USER` | `BRAND_ADMIN` (scope: brand `POKEMON`) | Manages only the Pokemon brand. Approved the sample catalog and packs. With two brand admins, content one creates or last edits can be reviewed by the other (never by its creator or last editor). |
 | `omri@example.com` | `abc123` | Omri Harari | `COLLECTOR` | `COLLECTOR` (own account) | Has a collector profile: account `ACTIVE`, eligibility `ELIGIBLE`, KYC and onboarding `NOT_STARTED`. A confirmed birth date and place (US, NY), so the purchase age and place checks pass. |
+| `assaf@example.com` | `abc123` | assaf | `COLLECTOR` | `COLLECTOR` (own account) | Second collector, with the same profile state as Omri but an empty collection. |
 
 ## Sample catalog (Pokemon brand)
 
 Also development-only (context `dev-seed`, `007-seed-catalog-demo.xml` + `catalog-demo.sql`): one
 `PUBLISHED` collection `CELEBRATIONS-25` with one `PUBLISHED` template `CHARIZARD-004` (Charizard 4/102,
 `Holo Rare`, edition size 1000) and its artwork, so the portal has content without creating it by hand.
-It was authored by Satoshi and approved by `reviewer@example.com`, matching the independent-review rule.
+It was authored by `buser2@example.com` and approved by `buser1@example.com`, matching the independent-review rule.
 The fixed ids are in the SQL.
 
 A second `PUBLISHED` collection, `KANTO-DEMO`, holds 60 `PUBLISHED` templates for building packs. It is an
@@ -61,13 +62,13 @@ Each artwork row points at `s3://collectb-dev-media/brands/<brand>/media/<id>/<f
 cannot upload files, so `DevSeedMediaUploader` puts every bundled image (`resources/dev-seed/<file>.png`)
 there at startup, only in the development profile with `collectb.media.storage.type=s3` and that bucket (the
 MinIO in `docker-compose.yml`); it skips if the object exists and never blocks startup. With the default local
-storage the rows exist but the image is not uploaded. The portal does not render images yet. The metadata URI
-is a placeholder (`https://example.com/...`); generating real metadata is task CAT-09.
+storage the rows exist but the image is not uploaded. The portal does not render images yet. Cards get their metadata
+file (CAT-09) when a pack is filled; the seeded templates carry no metadata fields.
 
 Notes:
 - Passwords are stored as Argon2id hashes (`{argon2}` prefix); the plaintext above is only what you
   type at login.
-- `admin@example.com` also has a placeholder Google OIDC credential record with no usable secret.
+- `padmin@example.com` also has a placeholder Google OIDC credential record with no usable secret.
   It is not a way to log in.
 - Login is OAuth2 authorization code + PKCE only (no password grant). For API smoke tests there is
   also `POST /api/v1/auth/login` with `{"email": "...", "password": "..."}`, which returns an
@@ -82,7 +83,8 @@ collector, readable at `GET /api/v1/collectors/me/adcs`. Eight are `ISSUED`; Gya
 `SUBMITTED` mint, so the confirming state can be seen. They did not go through issuance or any chain (the `CONFIRMED`
 mint status is only there because the schema requires it) and have no registry entries. ADC ids are
 `66666666-0000-0000-0000-000000000NNN`, where `NNN` is the Pokedex number; their edition serials are marked taken in
-the pool. The Celebrations Charizard is deliberately left without ADCs, because ADC tests use it as their scratch
+the pool. The eight issued cards have tokens on the pretend chain (`025-seed-card-tokens-demo.xml`), so they can be sent to another
+collector. The Celebrations Charizard is deliberately left without ADCs, because ADC tests use it as their scratch
 template.
 
 | Template | Rarity | Serial |

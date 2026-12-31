@@ -349,9 +349,9 @@
 		</insert>
 	</changeSet>
 
-	<!-- Seed the remaining identity data needed to exercise the first login flow: four seed
-	     users all sharing the password "abc123" (admin/platform admin, Satoshi and reviewer/brand
-	     admins, Omri/collector), a default "Pokemon" brand, and the sample role assignments tying users
+	<!-- Seed the remaining identity data needed to exercise the first login flow: five seed
+	     users all sharing the password "abc123" (padmin/platform admin, buser1 and
+	     buser2/brand admins, Omri and assaf/collectors), a default "Pokemon" brand, and the sample role assignments tying users
 	     to the roles seeded above (looked up by role_name, not the fixed role_id values, so this
 	     file stays readable without cross-referencing the UUIDs above). This is intentionally
 	     executed once, guarded by a precondition so local reboots or repeated app starts do not
@@ -364,7 +364,7 @@
 	     reference data without a context, so they are applied everywhere. -->
 	<changeSet id="005-seed-identity-data" author="copilot" context="dev-seed">
 		<preConditions onFail="MARK_RAN">
-			<sqlCheck expectedResult="0">SELECT COUNT(*) FROM platform_user WHERE email = 'admin@example.com';</sqlCheck>
+			<sqlCheck expectedResult="0">SELECT COUNT(*) FROM platform_user WHERE email = 'padmin@example.com';</sqlCheck>
 		</preConditions>
 		<sqlFile path="insert.sql" relativeToChangelogFile="true" splitStatements="true" stripComments="true"/>
 	</changeSet>

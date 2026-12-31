@@ -33,12 +33,11 @@ test.describe('catalog (seeded sample data)', () => {
     await expect(large).toHaveCount(0);
   });
 
-  test('shows every template field, including the metadata URI, in the details dialog', async ({ page }) => {
+  test('shows every template field, and no metadata fields, in the details dialog', async ({ page }) => {
     await selectSeededCollection(page);
     await page.getByRole('gridcell', { name: 'CHARIZARD-004' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('Metadata URI');
-    await expect(dialog).toContainText('https://example.com/dev-seed/');
+    await expect(dialog).not.toContainText('Metadata URI');
     await expect(dialog).toContainText('Holo Rare');
   });
 });

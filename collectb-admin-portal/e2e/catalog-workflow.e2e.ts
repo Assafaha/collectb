@@ -122,7 +122,6 @@ test.describe.serial('catalog workflow: author creates, reviewer approves and pu
     await dialog.getByLabel('Code').fill(TEMPLATE_CODE);
     await dialog.getByLabel('Display name').fill(TEMPLATE_NAME);
     await dialog.getByLabel('Edition size').fill('25');
-    await dialog.getByLabel('Metadata URI').fill(`https://example.com/e2e/${runId}.json`);
     await dialog.getByRole('button', { name: 'Add trait' }).click();
     await dialog.getByLabel("Trait 1 name").fill('Type');
     await dialog.getByLabel("Trait 1 value").fill('Fire');

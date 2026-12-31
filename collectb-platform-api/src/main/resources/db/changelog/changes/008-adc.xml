@@ -467,6 +467,52 @@
 		</sql>
 	</changeSet>
 
+	<!-- The metadata file of a card (CAT-09): one per ADC, generated from its approved template. public_token is the
+	     unguessable part of the file's public address (256 random bits, not derived from any id). The row is created with
+	     the card, the file and its hash are filled in once and then never change, and nobody deletes the row itself (it goes
+	     only with its card, which the application never deletes; the guard allows the cascade of such a delete). While the
+	     card's pack is sealed nothing may reveal the token or the file (PK-04). -->
+	<changeSet id="008-11-card-metadata" author="claude">
+		<sql splitStatements="false">
+			CREATE TABLE card_metadata (
+				adc_id UUID NOT NULL CONSTRAINT fk_card_metadata_adc REFERENCES adc (adc_id) ON DELETE CASCADE,
+				brand_id UUID NOT NULL,
+				public_token VARCHAR(43) NOT NULL,
+				document_version INTEGER NOT NULL,
+				storage_key TEXT,
+				metadata_hash CHAR(64),
+				content_length INTEGER,
+				generated_at TIMESTAMPTZ,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+				CONSTRAINT pk_card_metadata PRIMARY KEY (adc_id),
+				CONSTRAINT uq_card_metadata_token UNIQUE (public_token),
+				CONSTRAINT ck_card_metadata_token CHECK (public_token ~ '^[A-Za-z0-9_-]{43}$'),
+				CONSTRAINT ck_card_metadata_hash CHECK (metadata_hash IS NULL OR metadata_hash ~ '^[0-9a-f]{64}$'),
+				CONSTRAINT ck_card_metadata_written CHECK ((storage_key IS NULL AND metadata_hash IS NULL
+					AND content_length IS NULL AND generated_at IS NULL)
+					OR (storage_key IS NOT NULL AND metadata_hash IS NOT NULL AND content_length IS NOT NULL
+					AND generated_at IS NOT NULL))
+			);
+			CREATE INDEX ix_card_metadata_pending ON card_metadata (created_at) WHERE generated_at IS NULL;
+			CREATE FUNCTION refuse_card_metadata_change() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN
+				IF TG_OP = 'UPDATE' AND OLD.storage_key IS NULL AND OLD.adc_id = NEW.adc_id AND OLD.brand_id = NEW.brand_id
+						AND OLD.public_token = NEW.public_token AND OLD.document_version = NEW.document_version THEN
+					RETURN NEW; -- the one allowed change: the file is written
+				END IF;
+				IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM adc WHERE adc_id = OLD.adc_id) THEN
+					RETURN OLD; -- the cascade of deleting the card (its row is already gone), not a delete of this row
+				END IF;
+				RAISE EXCEPTION '% on % is not allowed: a card metadata file is written once', TG_OP, TG_TABLE_NAME
+					USING ERRCODE = 'integrity_constraint_violation';
+			END $$;
+			CREATE TRIGGER trg_card_metadata_write_once BEFORE UPDATE OR DELETE ON card_metadata
+				FOR EACH ROW EXECUTE FUNCTION refuse_card_metadata_change();
+			CREATE TRIGGER trg_card_metadata_no_truncate BEFORE TRUNCATE ON card_metadata
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_card_metadata_change();
+		</sql>
+	</changeSet>
+
 	<!-- Who may issue (D-06): a brand-scoped issuer role. Permissions are flat in the token, so every check also
 	     asks for the role on the brand in question. -->
 	<changeSet id="008-seed-adc-issuer-role" author="copilot">

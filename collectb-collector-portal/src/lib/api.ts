@@ -46,6 +46,9 @@ export interface CollectorProfile {
   ageConfirmedAt?: string | null;
   country?: string | null;
   region?: string | null;
+  /** The public name in the community; null until chosen. */
+  nickname?: string | null;
+  nicknameChangeableFrom?: string | null;
 }
 
 export function getMyCollectorProfile(accessToken: string): Promise<CollectorProfile> {
@@ -69,6 +72,20 @@ export async function saveMyDetails(accessToken: string, details: CollectorDetai
   if (!response.ok) {
     const reason = response.status === 400 || response.status === 409 ? await response.text() : "";
     throw new ApiError(response.status, reason || "Could not save your details. Please try again.");
+  }
+  return (await response.json()) as CollectorProfile;
+}
+
+/** Chooses or changes the public nickname. A 400 or 409 body is a sentence for the collector. */
+export async function saveMyNickname(accessToken: string, nickname: string): Promise<CollectorProfile> {
+  const response = await fetch("/api/v1/collectors/me/nickname", {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ nickname }),
+  });
+  if (!response.ok) {
+    const reason = response.status === 400 || response.status === 409 ? await response.text() : "";
+    throw new ApiError(response.status, reason || "Could not save your nickname. Please try again.");
   }
   return (await response.json()) as CollectorProfile;
 }
@@ -101,6 +118,7 @@ export interface VaultItem {
   adcId: string;
   templateId: string;
   brandId: string;
+  brandName: string | null;
   templateName: string | null;
   rarity: string | null;
   editionSize: number | null;
@@ -110,6 +128,10 @@ export interface VaultItem {
   ownershipStatus: string;
   acquisitionType: string;
   acquiredAt: string;
+  /** Offered to another collector, who has not answered yet. */
+  reserved: boolean;
+  /** Yours already; the transfer that brought it is not confirmed yet, so it cannot be sent on. */
+  transferConfirming: boolean;
 }
 
 interface VaultPage {
@@ -132,7 +154,6 @@ export function artworkUrl(templateId: string): string {
 
 /** What the public catalog says about an item's product; parts that are no longer public are missing. */
 export interface ProductFacts {
-  brandName?: string;
   collectionName?: string;
   traits?: Record<string, string>;
 }
@@ -146,12 +167,11 @@ async function publicGet<T>(path: string): Promise<T | undefined> {
   }
 }
 
-export async function getProductFacts(templateId: string, brandId: string): Promise<ProductFacts> {
-  const [template, brand] = await Promise.all([
-    publicGet<{ collectionId: string; traits: Record<string, string> }>(`/api/v1/catalog/templates/${templateId}`),
-    publicGet<{ name: string }>(`/api/v1/catalog/brands/${brandId}`),
-  ]);
+export async function getProductFacts(templateId: string): Promise<ProductFacts> {
+  const template = await publicGet<{ collectionId: string; traits: Record<string, string> }>(
+    `/api/v1/catalog/templates/${templateId}`,
+  );
   const collection =
     template && (await publicGet<{ name: string }>(`/api/v1/catalog/collections/${template.collectionId}`));
-  return { brandName: brand?.name, collectionName: collection?.name, traits: template?.traits };
+  return { collectionName: collection?.name, traits: template?.traits };
 }

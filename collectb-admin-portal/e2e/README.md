@@ -17,7 +17,7 @@ report is in `e2e-report/`.
 
 ## What they cover
 
-- `catalog-smoke.e2e.ts`: sign in, catalog tabs and grids, the seeded template, thumbnail loading and the large image view, the template details dialog (metadata URI).
+- `catalog-smoke.e2e.ts`: sign in, catalog tabs and grids, the seeded template, thumbnail loading and the large image view, the template details dialog.
 - `catalog-workflow.e2e.ts`: create/edit a collection through the dialog, template validation and inline media upload, the author never being offered the review, the reviewer approving the collection, publishing the template and then the collection, and delete with confirmation.
 
 ## Notes
@@ -26,5 +26,5 @@ report is in `e2e-report/`.
   collections, templates and media behind; use `dev.ps1 -ResetDb` to clean up.
 - Catalog rules the flow follows: a template can be reviewed/published only after its collection is approved, and a
   collection can be published only after it has a published template.
-- Seeded users: the author is `Satoshi@example.com`, the independent reviewer `reviewer@example.com` (the creator or
+- Seeded users: the author is `buser2@example.com`, the independent reviewer `buser1@example.com` (the creator or
   last editor can never review their own work).

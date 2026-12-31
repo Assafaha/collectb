@@ -133,6 +133,9 @@ public class PackMintOrchestrator {
 				if (wallet.isEmpty()) {
 					return;
 				}
+				if (!mints.ensureCardFiles(attempt.packId())) {
+					return; // a card is minted only after its metadata file is written (CAT-09); tried again next run
+				}
 				List<MintCard> cards = mints.prepare(attempt.packId(), attempt.attempt());
 				if (!cards.isEmpty()) {
 					submit(attempt, wallet.get(), cards);

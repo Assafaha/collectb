@@ -20,6 +20,7 @@ function item(overrides: Partial<VaultItem> & { adcId: string }): VaultItem {
   return {
     templateId: `t-${overrides.adcId}`,
     brandId: "b1",
+    brandName: "Pokemon",
     templateName: "Pikachu",
     rarity: "Uncommon",
     editionSize: 500,
@@ -29,6 +30,8 @@ function item(overrides: Partial<VaultItem> & { adcId: string }): VaultItem {
     ownershipStatus: "ACTIVE",
     acquisitionType: "ISSUANCE",
     acquiredAt: "2026-12-01T10:00:00Z",
+    reserved: false,
+    transferConfirming: false,
     ...overrides,
   };
 }
@@ -49,7 +52,7 @@ describe("My collection", () => {
     router.replace.mockReset();
     router.back.mockReset();
     vi.mocked(getMyVault).mockReset().mockResolvedValue([pikachu, gyarados]);
-    vi.mocked(getProductFacts).mockReset().mockResolvedValue({ brandName: "Pokemon", collectionName: "Kanto Demo" });
+    vi.mocked(getProductFacts).mockReset().mockResolvedValue({ collectionName: "Kanto Demo" });
   });
   afterEach(cleanup);
 
@@ -70,7 +73,8 @@ describe("My collection", () => {
     vi.mocked(getMyVault).mockResolvedValue([pikachu]);
 
     await act(() => vi.advanceTimersByTimeAsync(5000));
-    expect(screen.getByText("1 item")).toBeInTheDocument();
+    expect(screen.queryByText(/confirming/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Gyarados/ })).not.toBeInTheDocument();
     vi.useRealTimers();
   });
 
@@ -97,6 +101,7 @@ describe("My collection", () => {
 
     const detail = await screen.findByRole("complementary", { name: "Pikachu" });
     expect(await within(detail).findByText("Kanto Demo")).toBeInTheDocument();
+    expect(within(detail).getByText("Pokemon")).toBeInTheDocument();
     expect(within(detail).getByText("25 of 500")).toBeInTheDocument();
     expect(within(detail).getByText("Issued to you")).toBeInTheDocument();
   });
@@ -133,6 +138,41 @@ describe("My collection", () => {
     expect(screen.queryByRole("link", { name: /Pikachu/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Gyarados/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Holo Rare" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("has a section per brand with its item count, the brand of the newest item first", async () => {
+    const goku = item({ adcId: "a3", brandId: "b2", brandName: "Dragon Ball", templateName: "Goku" });
+    vi.mocked(getMyVault).mockResolvedValue([goku, pikachu, gyarados]);
+    render(<Home />);
+
+    const pokemon = await screen.findByRole("region", { name: "Pokemon" });
+    expect(screen.getAllByRole("region").map((section) => section.querySelector("h2")?.textContent)).toEqual([
+      "Dragon Ball",
+      "Pokemon",
+    ]);
+    expect(within(pokemon).getByText("2 items")).toBeInTheDocument();
+    expect(within(pokemon).getAllByRole("link")).toHaveLength(2);
+    expect(within(pokemon).queryByRole("link", { name: /Goku/ })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Dragon Ball" })).getByText("1 item")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Holo Rare" }));
+    expect(screen.queryByRole("region", { name: "Dragon Ball" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Pokemon" })).getByText("1 item")).toBeInTheDocument();
+    expect(screen.getByText(/^1 of 3 items/)).toBeInTheDocument();
+  });
+
+  it("keeps the order of the brands under a filter", async () => {
+    const goku = item({ adcId: "a3", brandId: "b2", brandName: "Dragon Ball", rarity: "Rare" });
+    const vegeta = item({ adcId: "a4", brandId: "b2", brandName: "Dragon Ball" });
+    vi.mocked(getMyVault).mockResolvedValue([goku, pikachu, vegeta]);
+    render(<Home />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Uncommon" }));
+
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "Dragon Ball",
+      "Pokemon",
+    ]);
   });
 
   it("says so for an item the collector does not hold", async () => {

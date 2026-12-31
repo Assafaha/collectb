@@ -46,7 +46,6 @@ class IssuabilityServiceTest {
 		assertThat(issuable.templateCode()).isEqualTo("CHAR-1");
 		assertThat(issuable.editionSize()).isEqualTo(10);
 		assertThat(issuable.remainingEditions()).isEqualTo(7);
-		assertThat(issuable.metadataUri()).isEqualTo("ipfs://meta");
 	}
 
 	@Test
@@ -118,7 +117,7 @@ class IssuabilityServiceTest {
 		Collection collection = new Collection(BRAND, "SET-1", "Set", null, null, null, ACTOR);
 		collection.transition(collectionStatus, null, Instant.now(), null);
 		CollectibleTemplate template = new CollectibleTemplate(null, null, "CHAR-1", "Charizard", null, editionSize,
-				"1.0", "ipfs://meta", null, Map.of(), ACTOR);
+				Map.of(), ACTOR);
 		template.transition(templateStatus, null, Instant.now(), null);
 		when(templates.findById(any())).thenReturn(Optional.of(template));
 		when(collections.findById(any())).thenReturn(Optional.of(collection));
