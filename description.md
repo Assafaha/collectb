@@ -1476,3 +1476,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The loop took the card's recommended option, an append-only table in a new `collectb-audit` module, and listed the event names and fields.
 - One change: audit rows do not go through the outbox. D-07 keeps personal data out of outbox events, and an audit row holds an IP address.
 - What was typed in a failed login for an unknown account is not stored: people type passwords into the wrong field.
+
+## 2026-12-30 - Bid and send-card tests wait for the focus
+- `BidForm.test.tsx` checked the focus as soon as the confirmation appeared, sometimes before the effect that moves it had run, and failed CI on an unrelated PR. It and `SendCard.test.tsx` now wait for it. Tests only.
+- Not reproduced locally (24 parallel runs passed before the fix, and 24 after); the CI log shows the text present and the focus not yet moved. All portal tests pass.
