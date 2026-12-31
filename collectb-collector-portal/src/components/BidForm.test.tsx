@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api";
 import { getMyBids, isBiddingOpen, placeBid, type Bid } from "@/lib/market";
@@ -49,7 +49,7 @@ describe("BidForm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not place the bid. Try again.");
     await enter("24.00");
 
-    expect(await screen.findByText(/Your bid of \$24\.00 is open until/)).toHaveFocus();
+    await waitFor(() => expect(screen.getByText(/Your bid of \$24\.00 is open until/)).toHaveFocus());
     const [first, second] = vi.mocked(placeBid).mock.calls;
     expect(first.slice(0, 4)).toEqual(["t", "t1", 2400, 14]);
     expect(second[4]).toBe(first[4]);

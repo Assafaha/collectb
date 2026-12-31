@@ -13,7 +13,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,11 +25,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.collectb.collector.service.CollectorActor;
 import com.example.collectb.collector.service.NicknameService;
 import com.example.collectb.collector.service.NicknameService.PublicName;
-import com.example.collectb.community.service.ChatAccessDeniedException;
 import com.example.collectb.community.service.ChatBlockService;
 import com.example.collectb.community.service.ChatBlockService.Block;
 import com.example.collectb.community.service.ChatBrandPolicy.BrandRoom;
-import com.example.collectb.community.service.ChatMessageNotFoundException;
 import com.example.collectb.community.service.ChatMessageService;
 import com.example.collectb.community.service.ChatMessageService.Message;
 import com.example.collectb.community.service.ChatMessageService.Page;
@@ -38,7 +35,6 @@ import com.example.collectb.community.service.ChatMessageService.Posted;
 import com.example.collectb.community.service.ChatRefusedException;
 import com.example.collectb.community.service.ChatRefusedException.Reason;
 import com.example.collectb.community.service.ChatReportService;
-import com.example.collectb.community.service.ChatRoomNotFoundException;
 import com.example.collectb.community.service.ChatRoomService;
 import com.example.collectb.community.service.ReportReason;
 import com.example.collectb.web.RequestRateLimiter;
@@ -215,32 +211,5 @@ public class ChatController {
 
 	private static RoomResponse response(BrandRoom room) {
 		return new RoomResponse(room.brandId(), room.brandName(), room.open());
-	}
-
-	/** The reason is about the caller only, so the portal can say what is wrong. */
-	@ExceptionHandler
-	public ResponseEntity<Map<String, String>> denied(ChatAccessDeniedException ex) {
-		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("reason", ex.getReason().name()));
-	}
-
-	@ExceptionHandler
-	public ResponseEntity<Map<String, String>> refused(ChatRefusedException ex) {
-		HttpStatus status = switch (ex.getReason()) {
-			case EMPTY, TOO_LONG, BAD_CHARACTERS, CONTACT_DETAILS, BLOCKED_WORD -> HttpStatus.BAD_REQUEST;
-			case TOO_FAST, TOO_MANY -> HttpStatus.TOO_MANY_REQUESTS;
-			case ROOM_READ_ONLY, BIRTH_DATE_MISSING, NICKNAME_MISSING, RULES_NOT_ACCEPTED, ID_REUSED, RULES_CHANGED ->
-				HttpStatus.CONFLICT;
-		};
-		return ResponseEntity.status(status).body(Map.of("reason", ex.getReason().name()));
-	}
-
-	@ExceptionHandler
-	public ResponseEntity<String> noMessage(ChatMessageNotFoundException ex) {
-		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
-	}
-
-	@ExceptionHandler
-	public ResponseEntity<String> noRoom(ChatRoomNotFoundException ex) {
-		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
 	}
 }

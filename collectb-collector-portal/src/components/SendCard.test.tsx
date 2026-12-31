@@ -25,8 +25,8 @@ describe("SendCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send for free" }));
 
     await waitFor(() => expect(onSent).toHaveBeenCalled());
-    expect(screen.getByRole("status")).toHaveTextContent("Offered. They have until");
-    expect(screen.getByRole("status")).toHaveFocus();
+    expect(await screen.findByRole("status")).toHaveTextContent("Offered. They have until");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
     const [first, second] = vi.mocked(sendCard).mock.calls;
     expect(first.slice(0, 3)).toEqual(["t", "a1", "K7QM-2XRD-9HTB"]);
     expect(second[3]).toBe(first[3]);

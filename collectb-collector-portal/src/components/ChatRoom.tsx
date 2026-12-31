@@ -62,6 +62,8 @@ export function ChatRoom({
   const [blockedSomebody, setBlockedSomebody] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
+  /** Where the loaded history starts. Not the first message shown: a restored one can be much older. */
+  const from = useRef(history.items[0]?.position);
   /** Distance from the end to keep when older messages are put in above. */
   const keep = useRef<number | null>(null);
   const cursor = useRef(history.cursor);
@@ -180,10 +182,11 @@ export function ChatRoom({
     setProblem(null);
     try {
       const asked = round.current;
-      const page = await getHistory(token.current, brandId, messages[0]?.position);
+      const page = await getHistory(token.current, brandId, from.current);
       if (asked !== round.current) return;
       const box = list.current;
       if (box) keep.current = box.scrollHeight - box.scrollTop;
+      from.current = page.items[0]?.position ?? from.current;
       const present = page.items.filter((message) => !deleted.current.has(message.messageId));
       setMessages((shown) => merge(shown, present));
       setOlder(page.more);
@@ -203,6 +206,7 @@ export function ChatRoom({
       if (asked !== round.current) return;
       round.current++;
       cursor.current = page.cursor;
+      from.current = page.items[0]?.position;
       setMessages(page.items);
       setOlder(page.more);
     } catch {
@@ -399,6 +403,8 @@ function Writing({
   switch (room.refusal) {
     case "ROOM_READ_ONLY":
       return <p className="card">This room is read-only for now. You can still read it.</p>;
+    case "MUTED":
+      return <p className="card">You are muted in this room for now. You can still read it.</p>;
     case "BIRTH_DATE_MISSING":
       return (
         <p className="card">
