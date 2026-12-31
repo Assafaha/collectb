@@ -38,6 +38,7 @@ import org.springframework.security.oauth2.server.authorization.client.JdbcRegis
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.security.oauth2.server.authorization.oidc.web.authentication.OidcLogoutAuthenticationSuccessHandler;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
@@ -110,6 +111,8 @@ public class AuthorizationServerConfig {
 		signOut.setLogoutHandler(new CompositeLogoutHandler(new SecurityContextLogoutHandler(), announce));
 		http.oauth2AuthorizationServer(authorizationServer -> authorizationServer
 				.oidc(oidc -> oidc.logoutEndpoint(logout -> logout.logoutResponseHandler(signOut))));
+		// OIDC brings a resource server of its own, for /userinfo
+		http.oauth2ResourceServer(oauth2 -> oauth2.authenticationEntryPoint(unauthorized()));
 
 		OAuth2AuthorizationServerConfigurer authorizationServerConfigurer = http
 				.getConfigurer(OAuth2AuthorizationServerConfigurer.class);
@@ -233,8 +236,25 @@ public class AuthorizationServerConfig {
 		// flow authenticate API requests (not just the browser session from formLogin above) -
 		// required for any resource-server endpoint (e.g. Brand/Catalog) guarded by
 		// @PreAuthorize/hasAuthority checks against the token's roles/permissions claims.
-		http.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)));
+		// Its metadata, and the pointer to it in a 401, name the configured address: behind a load balancer that ends
+		// HTTPS the request says http (SEC-12).
+		http.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
+				.authenticationEntryPoint(unauthorized())
+				.protectedResourceMetadata(metadata -> metadata
+						.protectedResourceMetadataCustomizer(resource -> resource.resource(publicAddress()))));
 		return http.build();
+	}
+
+	private String publicAddress() {
+		return issuerUri.endsWith("/") ? issuerUri.substring(0, issuerUri.length() - 1) : issuerUri;
+	}
+
+	/** Answers 401 with a pointer to the metadata at the configured address. */
+	private BearerTokenAuthenticationEntryPoint unauthorized() {
+		BearerTokenAuthenticationEntryPoint entryPoint = new BearerTokenAuthenticationEntryPoint();
+		entryPoint.setResourceMetadataParameterResolver(
+				request -> publicAddress() + "/.well-known/oauth-protected-resource");
+		return entryPoint;
 	}
 
 	/**

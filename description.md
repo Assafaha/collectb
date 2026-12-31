@@ -1601,3 +1601,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The collector portal keeps a started sign-in (with its PKCE verifier) in the tab's sessionStorage, no longer in localStorage. Silent renewal is not affected: the library's hidden frame only hands its address to the page, which reads the stored state itself (read in the library's source, not tried in a browser).
 - Reviews: three seeded staff permissions that nothing checks yet joined the list (`SUPPORT_USER:VIEW`, `COMPLIANCE_AUDIT:VIEW`, `SERVICE_API:INVOKE`). Accepted: whoever starts signing in from two tabs at once can see "Sign-in failed" once, because the server remembers only the last started request; trying again should work.
 - Verified with IdentityAuditIT, and the collector portal's tests, lint and build.
+
+## 2026-12-31 - Public addresses must be https in production (SEC-12)
+- The OAuth protected-resource metadata, and the pointer to it in a 401, name the configured issuer address, no longer the scheme and host of the request.
+- `PublicAddressGuard` refuses to start outside the development and test profiles unless `collectb.oauth2.issuer-uri` and `collectb.card-metadata.public-api-url` are https with a public host name: no IP address, no name for local use, and not unset. Nothing checked this before. The loop took the card's recommended option.
+- Reviews: `/userinfo` has a chain of its own and was missed at first; the guard checked only the exact names prod and production. Both fixed. Left for SEC-13, older and needed before the first deployment: both portals are registered with redirect addresses of the visitor's own computer in every profile, where Spring accepts any port, so a program there could obtain a 15-minute access token of somebody signed in.
+- Verified with PublicAddressGuardTest and ProtectedResourceMetadataIT.
