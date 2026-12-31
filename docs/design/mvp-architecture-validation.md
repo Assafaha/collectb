@@ -528,7 +528,7 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 
 ### Decision D-11 (2026-12-30): identity audit events
 
-**Chosen by the loop: the card's recommended option (A), with one change marked below. The owner can overrule it.** The table and its writer (E-03) and the identity events (E-04) are built. Nobody can read the log yet (E-05), and the lifecycle decisions in the last row are not recorded yet (E-10).
+**Chosen by the loop: the card's recommended option (A), with one change marked below. The owner can overrule it.** The table and its writer (E-03) and the identity events (E-04) are built. Platform administrators can read it through an API (E-05); there is no screen yet. The lifecycle decisions in the last row are not recorded yet (E-10).
 
 | Question | Decision |
 |---|---|
@@ -560,6 +560,13 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 - **Permission keys** must now be `RESOURCE:ACTION` in upper case, at most 64 characters, so that every one fits an entry. Creating a role, and creating, renaming and deleting a permission, is recorded as `ROLE_PERMISSIONS_CHANGED` too.
 - **Not covered:** `PASSWORD_CHANGED` has no writer because passwords cannot be changed yet. `TOKEN_REVOKED` is ready but not used: the revocation endpoint is closed to public clients, and both portals are public. A request for something of another brand that is answered with "not found" is not a refusal and is not recorded.
 - **Before public launch:** nothing limits how often somebody may try to sign in, and each failed attempt adds a row that cannot be deleted (SEC-03).
+
+**Reading the log (E-05, built; the loop chose the details).** `GET /api/v1/audit-events` lists entries newest first, filtered by actor, object, action and time; `GET /api/v1/audit-events/{id}` shows one.
+
+- **Who:** `AUDIT_EVENT:READ` and a role with platform scope. The log covers all brands, so the permission on a brand role gives nothing to somebody who has only brand roles. Only `PLATFORM_ADMIN` has it; the compliance role gets it when somebody needs it.
+- **Personal data:** people are ids, never names. The IP address and browser are left out of the list and shown for one entry at a time.
+- **The read is recorded** as `PRIVILEGED_READ` on `AUDIT_EVENT`, with what was looked for, before anything is shown.
+- **Paging** follows the last entry seen (`nextCursor`, at most 100 a page), because entries are added while somebody reads.
 
 ## Platform continuity requirements
 
@@ -623,7 +630,7 @@ The target is one Maven module per business boundary, assembled into the deploya
 | Collector | `collectb-collector` module implemented (P2): profile entity, self read (`GET /api/v1/collectors/me`), admin read (`GET /api/v1/admin/collectors/{id}`, `COLLECTOR_PROFILE:READ_ANY`), and the `CollectorEligibilityPolicy` port. Profile is created at registration via `CollectorRegistrationPort` (adapter in platform-api). | Future ADC issuance consumes `CollectorEligibilityPolicy`; KYC/onboarding flows and status-change endpoints are not built. |
 | ADC and Ownership | `collectb-adc` module exists: the `adc`, `edition_serial` and `edition_counter` tables (A-02) and the `Adc` entity with its status guard (A-03). Serial allocation, issuance orchestration, ownership, passport and registry are not built. | Add a focused ADC/ownership module; keep the related aggregates internally cohesive while exposing separate ownership operations/contracts. |
 | Custody and Blockchain | No integration module/service found. | Define adapter boundaries now; initially stub/simulate external operations for development. Deploy separately only when security, reliability, or operational ownership warrants it. |
-| Audit, History, Notification | `collectb-audit` holds the audit log and its writer (E-03); Identity, Collector and the Platform API write to it (E-04). No History or Notification module. | Keep event contracts and persistence ownership distinct. Start with reliable in-process/outbox delivery; separate workers/services when needed. |
+| Audit, History, Notification | `collectb-audit` holds the audit log, its writer (E-03) and its reader (E-05); Identity, Collector and the Platform API write to it (E-04). No History or Notification module. | Keep event contracts and persistence ownership distinct. Start with reliable in-process/outbox delivery; separate workers/services when needed. |
 | Community | Rooms, messages, reports, blocks and the collector screens, and the moderation API (CM-01 to CM-06), off in production. Moderation screens not built. | `collectb-community` module with no sibling dependencies; its ports are answered by adapters in Platform API (CM-00, [community-chat.md](community-chat.md)). |
 | Platform API | `collectb-platform-api` is the Spring Boot application and composes Identity, Brand, and Catalog. | Remains the composition/deployment root for business modules; owns application configuration and shared Liquibase changelog. |
 | Admin Portal | `collectb-admin-portal` Angular application | Separate frontend deployment; calls Platform API, not domain databases. |

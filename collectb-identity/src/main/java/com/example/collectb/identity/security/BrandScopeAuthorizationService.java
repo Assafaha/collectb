@@ -30,6 +30,7 @@ import org.springframework.stereotype.Component;
 public class BrandScopeAuthorizationService {
 
 	private static final String BRAND_SCOPE_TYPE = "BRAND";
+	private static final String PLATFORM_SCOPE_TYPE = "PLATFORM";
 
 	/** True if the caller holds any of {@code roleNames} scoped to {@code brandId}. */
 	public boolean hasBrandRole(Authentication authentication, UUID brandId, String... roleNames) {
@@ -39,6 +40,19 @@ public class BrandScopeAuthorizationService {
 		Set<String> allowedRoleNames = Set.of(roleNames);
 		return brandScopeGrants(authentication).stream()
 				.anyMatch(grant -> brandId.equals(grant.scopeId()) && allowedRoleNames.contains(grant.roleName()));
+	}
+
+	/** True if the caller holds any role that applies to the whole platform, for data that covers all brands. */
+	public boolean hasPlatformScope(Authentication authentication) {
+		if (authentication == null) {
+			return false;
+		}
+		if (authentication.getPrincipal() instanceof PlatformUserPrincipal principal) {
+			return principal.getScopeGrants().stream().anyMatch(grant -> PLATFORM_SCOPE_TYPE.equals(grant.scopeType()));
+		}
+		return authentication instanceof JwtAuthenticationToken jwt
+				&& jwt.getToken().getClaim("scopes") instanceof List<?> scopes && scopes.stream().anyMatch(
+						entry -> entry instanceof Map<?, ?> scope && PLATFORM_SCOPE_TYPE.equals(scope.get("scope_type")));
 	}
 
 	private List<PlatformUserPrincipal.ScopeGrant> brandScopeGrants(Authentication authentication) {
