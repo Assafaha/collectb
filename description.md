@@ -1589,3 +1589,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The session cookie is `Secure` everywhere except in development. Checked on a running server: redirects are relative, so none depends on http or https; the OAuth protected-resource metadata still does (found by the security review, SEC-12). The load balancer must send `Strict-Transport-Security`.
 - Apart from this card: `BrandCommercialTermsIT` failed once in a full run, because two times fell into the same step of the computer's clock. It now takes the earlier time a second back.
 - Verified with TrustedProxiesTest, TrustedProxiesIT, SessionCookieTest, MfaAttemptThrottleTest and BrandCommercialTermsIT.
+
+## 2026-12-31 - From a user's details to the audit log (E-12)
+- Users > Details has two links for people who may read the log: everything the person did, and everything about the account with failed sign-ins. Two, because a failed sign-in names nobody under Who.
+- The audit log page searches for the ids in its address, says whose entries it shows, and keeps the address in step when somebody goes on from an entry, so a reload or the Back button shows the same. Something typed never goes into the address.
+- Reviews: the guide had promised to show who tried to sign in, which the log cannot know; the address stayed behind after going on to another person; the page did not say whose entries it showed. Not done: reopening the same person's details on the way back.
+- Verified with the portal's tests and production build. Not looked at in a browser: the local stack was not running.

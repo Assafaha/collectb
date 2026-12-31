@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { AgGridAngular } from 'ag-grid-angular';
 import { AllCommunityModule, ColDef, ModuleRegistry } from 'ag-grid-community';
 import { ButtonModule } from 'primeng/button';
@@ -47,6 +48,7 @@ registerAgGridTheme();
     SelectModule,
     MessageModule,
     DialogModule,
+    RouterLink,
     TagModule,
   ],
   templateUrl: './users.html',
@@ -62,6 +64,7 @@ export class Users implements OnInit {
 
   /** Whether the caller is a platform identity manager (vs. a brand-scoped Brand Admin). */
   readonly isPlatformAdmin = () => this.currentUser.canManageRolePermissions();
+  readonly canReadAuditLog = () => this.currentUser.canReadAuditLog();
 
   // --- "Add user" dialog state (platform admin only) ---
   readonly actorTypes: string[] = [...ACTOR_TYPES];

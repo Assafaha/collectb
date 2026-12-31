@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { AuditEntry } from '../../core/audit-api.service';
 import { AuditLog } from './audit-log';
 import { auditLabel } from './audit-labels';
@@ -19,6 +20,17 @@ function setup() {
   fixture.detectChanges();
   const http = TestBed.inject(HttpTestingController);
   return { fixture, component: fixture.componentInstance, http, host: fixture.nativeElement as HTMLElement };
+}
+
+const none = { items: [], nextCursor: null };
+
+async function open(address: string) {
+  TestBed.configureTestingModule({
+    providers: [provideRouter([{ path: 'audit-log', component: AuditLog }]), provideHttpClient(), provideHttpClientTesting()],
+  });
+  const harness = await RouterTestingHarness.create();
+  const page = await harness.navigateByUrl(address, AuditLog);
+  return { harness, page, http: TestBed.inject(HttpTestingController) };
 }
 
 describe('AuditLog', () => {
@@ -55,6 +67,31 @@ describe('AuditLog', () => {
     component.apply();
 
     expect(first.cancelled).toBe(true);
+  });
+
+  it('searches for the ids in its address, and again when the address changes', async () => {
+    const { page, http, harness } = await open('/audit-log?actorId=admin-1');
+    http.expectOne(`${url}?actorId=admin-1`).flush(none);
+    expect(page.form.actorId).toBe('admin-1');
+
+    await harness.navigateByUrl('/audit-log?objectType=USER&objectId=user-1');
+    http.expectOne(`${url}?objectType=USER&objectId=user-1`).flush(none);
+    expect(page.form.actorId).toBe('');
+
+    page.clear();
+    await harness.fixture.whenStable();
+    http.expectOne(url).flush(none);
+    expect(TestBed.inject(Router).url).toBe('/audit-log');
+  });
+
+  it('asks nothing of the server for an address without a plain id and its kind', async () => {
+    const { page, http, harness } = await open('/audit-log?actorId=somebody@example.com');
+    http.expectNone((r) => r.url === url);
+    expect(page.filterMessage()).toContain('not a name or an e-mail address');
+
+    await harness.navigateByUrl('/audit-log?objectType=PIZZA&objectId=user-1');
+    http.expectNone((r) => r.url === url);
+    expect(page.filterMessage()).toContain('About');
   });
 
   it('asks for the kind when only an id is given, and searches nothing', () => {
@@ -101,19 +138,42 @@ describe('AuditLog', () => {
     expect(component.entries().map((e) => e.id)).toEqual(['2']);
   });
 
-  it('searches on from an entry without the other filters, and says what Who leaves out', () => {
-    const { component, http, fixture, host } = setup();
-    http.expectOne(url).flush({ items: [], nextCursor: null });
-    component.form.action = 'LOGOUT';
-    component.showObject(entry('1'));
-    http.expectOne(`${url}?objectType=USER&objectId=user-1`).flush({ items: [], nextCursor: null });
-    fixture.detectChanges();
-    expect(host.textContent).not.toContain('Failed sign-ins are not listed');
+  it('searches on from an entry through the address, says whose entries these are, and what Who leaves out', async () => {
+    const { page, http, harness } = await open('/audit-log');
+    const text = () => (harness.fixture.detectChanges(), harness.routeNativeElement!.textContent);
+    http.expectOne(url).flush(none);
+    expect(text()).not.toContain('Showing only');
 
-    component.showActor(entry('1'));
-    http.expectOne(`${url}?actorId=admin-1`).flush({ items: [], nextCursor: null });
-    fixture.detectChanges();
-    expect(host.textContent).toContain('Failed sign-ins are not listed');
+    page.form.action = 'LOGOUT';
+    page.showObject(entry('1'));
+    await harness.fixture.whenStable();
+    http.expectOne(`${url}?objectType=USER&objectId=user-1`).flush(none);
+    expect(TestBed.inject(Router).url).toBe('/audit-log?objectType=USER&objectId=user-1');
+    expect(text()).toContain('Showing only entries about user user-1.');
+    expect(text()).not.toContain('Failed sign-ins are not listed');
+
+    page.showActor(entry('1'));
+    await harness.fixture.whenStable();
+    http.expectOne(`${url}?actorId=admin-1`).flush(none);
+    expect(text()).toContain('Showing only what admin-1 did.');
+    expect(text()).toContain('Failed sign-ins are not listed');
+
+    page.showAccount();
+    await harness.fixture.whenStable();
+    http.expectOne(`${url}?objectType=USER&objectId=admin-1`).flush(none);
+  });
+
+  it('searches again when the address already is the one asked for', async () => {
+    const { page, http, harness } = await open('/audit-log?actorId=admin-1');
+    http.expectOne(`${url}?actorId=admin-1`).flush(none);
+    page.form.actorId = 'admin-2';
+    page.apply();
+    http.expectOne(`${url}?actorId=admin-2`).flush(none);
+
+    page.showActor(entry('1'));
+    await harness.fixture.whenStable();
+    http.expectOne(`${url}?actorId=admin-1`).flush(none);
+    expect(page.form.actorId).toBe('admin-1');
   });
 
   it('never sends an e-mail address', () => {

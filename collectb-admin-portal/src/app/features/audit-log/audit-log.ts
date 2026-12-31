@@ -1,8 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { AgGridAngular } from 'ag-grid-angular';
 import { AllCommunityModule, CellKeyDownEvent, ColDef, FullWidthCellKeyDownEvent, ModuleRegistry } from 'ag-grid-community';
 import { ButtonModule } from 'primeng/button';
@@ -45,6 +46,9 @@ const emptyForm = (): FilterForm => ({ action: null, actorId: '', objectType: nu
 })
 export class AuditLog implements OnInit {
   private readonly api = inject(AuditApiService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** The guide and the brand page are for platform admins; another reader of the log gets no dead links. */
   readonly platformAdmin = inject(CurrentUserService).isPlatformAdmin();
@@ -91,8 +95,9 @@ export class AuditLog implements OnInit {
 
   readonly getRowId = (params: { data: AuditEntry }) => params.data.id;
 
+  /** Searches for what the address asks for, now and when it changes, such as from the menu on this same page. */
   ngOnInit(): void {
-    this.apply();
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => this.search(params));
   }
 
   apply(): void {
@@ -104,6 +109,7 @@ export class AuditLog implements OnInit {
     this.entries.set([]);
     this.nextCursor.set(null);
     this.errorMessage.set(null);
+    this.applied = {};
     const ids = [actorId, objectId].filter(Boolean);
     this.filterMessage.set(
       // checked here too, so that an e-mail address never gets into the address of a request
@@ -123,8 +129,7 @@ export class AuditLog implements OnInit {
   }
 
   clear(): void {
-    this.form = emptyForm();
-    this.apply();
+    this.show({});
   }
 
   loadMore(): void {
@@ -154,11 +159,25 @@ export class AuditLog implements OnInit {
   }
 
   showActor(entry: AuditEntry): void {
-    this.show({ actorId: entry.actorId ?? '' });
+    this.show({ actorId: entry.actorId! });
   }
 
   showObject(entry: AuditEntry): void {
-    this.show({ objectType: entry.objectType, objectId: entry.objectId ?? '' });
+    this.show({ objectType: entry.objectType!, objectId: entry.objectId! });
+  }
+
+  /** Failed sign-ins name nobody under "Who", so a search for a person cannot find them. */
+  showAccount(): void {
+    this.show({ objectType: 'USER', objectId: this.applied.actorId! });
+  }
+
+  /** Whose entries the rows are, for somebody who came here by a link and sees only ids in the form. */
+  showing(): string {
+    const { actorId, objectType, objectId } = this.applied;
+    return [
+      actorId && `what ${shortId(actorId)} did`,
+      objectId && `entries about ${auditLabel(objectType).toLowerCase()} ${shortId(objectId)}`,
+    ].filter(Boolean).join(', limited to ');
   }
 
   /** The changed fields of an entry, each with its values before and after. */
@@ -170,14 +189,23 @@ export class AuditLog implements OnInit {
     }));
   }
 
-  /** Failed sign-ins name nobody under "Who", so a search for a person cannot find them. */
   missesSignIns(): boolean {
     return !!this.applied.actorId;
   }
 
-  private show(filter: Partial<FilterForm>): void {
+  /** Searches through the address, so that a reload or the Back button shows the same. Never with something typed. */
+  private show(ids: { actorId?: string; objectType?: string; objectId?: string }): void {
     this.detailVisible.set(false);
-    this.form = { ...emptyForm(), ...filter };
+    const target = this.router.createUrlTree([], { relativeTo: this.route, queryParams: ids });
+    if (this.router.serializeUrl(target) === this.router.url) {
+      this.search(this.route.snapshot.queryParamMap); // the router would do nothing, while the form may say something else
+    } else {
+      void this.router.navigateByUrl(target);
+    }
+  }
+
+  private search(params: ParamMap): void {
+    this.form = { ...emptyForm(), ...fromAddress(params) };
     this.apply();
   }
 
@@ -197,6 +225,16 @@ export class AuditLog implements OnInit {
       },
     });
   }
+}
+
+/** Only ids are read from the address (E-12), so nobody is tempted to put a name or an e-mail address there. */
+function fromAddress(params: ParamMap): Partial<FilterForm> {
+  const objectType = params.get('objectType');
+  return {
+    actorId: params.get('actorId') ?? '',
+    objectType: objectType && AUDIT_OBJECT_TYPES.includes(objectType) ? objectType : null,
+    objectId: params.get('objectId') ?? '',
+  };
 }
 
 /** The first part of a UUID, enough to tell rows apart; the details show it whole. */
