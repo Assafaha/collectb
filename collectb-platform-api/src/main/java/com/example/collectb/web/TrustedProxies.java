@@ -1,17 +1,29 @@
 package com.example.collectb.web;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
+import org.apache.catalina.connector.Request;
+import org.apache.catalina.connector.Response;
 import org.apache.catalina.util.NetMask;
 import org.apache.catalina.valves.RemoteIpValve;
+import org.apache.catalina.valves.ValveBase;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.tomcat.ConfigurableTomcatWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+
+import jakarta.servlet.ServletException;
 
 /**
  * The visitor's address behind our own proxies (SEC-06): the sign-in limit, the second factor's limit and the audit log
@@ -25,6 +37,9 @@ import org.springframework.util.StringUtils;
  */
 @Component
 class TrustedProxies implements WebServerFactoryCustomizer<ConfigurableTomcatWebServerFactory> {
+
+	private static final Logger log = LoggerFactory.getLogger(TrustedProxies.class);
+	private static final Duration WARN_EVERY = Duration.ofMinutes(10);
 
 	static final String PROPERTY = "collectb.web.trusted-proxies";
 	/** Must say "none": left out, Spring Boot turns its own support on where it finds Kubernetes. */
@@ -58,7 +73,43 @@ class TrustedProxies implements WebServerFactoryCustomizer<ConfigurableTomcatWeb
 		RemoteIpValve valve = new RemoteIpValve();
 		valve.setInternalProxies(String.join(",", networks));
 		valve.setProtocolHeader(null); // only the address; scheme, host and port stay as they arrive
-		factory.addEngineValves(valve);
+		factory.addEngineValves(valve, new OddAddressWarning());
+	}
+
+	/**
+	 * Says so when a trusted proxy writes something else than a plain address, such as one with a port: the limits per
+	 * address then do not work. The value stays as it is, because guessing at it would hide the mistake (SEC-09).
+	 */
+	private static class OddAddressWarning extends ValveBase {
+
+		private final AtomicReference<Instant> last = new AtomicReference<>(Instant.MIN);
+
+		OddAddressWarning() {
+			super(true); // asynchronous requests pass through as well
+		}
+
+		@Override
+		public void invoke(Request request, Response response) throws IOException, ServletException {
+			if (!isPlain(request.getRemoteAddr())) {
+				Instant now = Instant.now();
+				Instant before = last.get();
+				if (before.isBefore(now.minus(WARN_EVERY)) && last.compareAndSet(before, now)) {
+					// without the value: it is a visitor's address, or whatever somebody sent
+					log.warn("A proxy in {} sends X-Forwarded-For with something else than a plain address, such as one "
+							+ "with a port. The limits per address do not work until it sends plain addresses.", PROPERTY);
+				}
+			}
+			getNext().invoke(request, response);
+		}
+
+		private static boolean isPlain(String address) {
+			try {
+				return address != null && !address.startsWith("[") && InetAddress.ofLiteral(address) != null;
+			}
+			catch (IllegalArgumentException ex) {
+				return false;
+			}
+		}
 	}
 
 	private static String network(String proxy) {

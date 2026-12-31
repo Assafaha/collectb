@@ -1582,3 +1582,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Apart from this card: `TradeIT` and `BidIT` set deadlines to exactly now by the database's clock, while the API uses its own; TradeIT failed once in a full run. They now set them a minute back.
 - Verified with RegistrationLimitTest, RegistrationLimitIT, SignInLimitIT and the collector portal's tests, lint and build.
 - Reviews: the 429 and the outage page say nothing about an account. Fixed: proxies in 100.64.0.0/10 counted as public, which would have given all visitors one limit; the length of an address was checked before lower-casing it; refused registrations and taken e-mail addresses went to the application log; clearer texts, and the login page's messages are now tied to the email field for screen readers.
+
+## 2026-12-31 - Before a proxy is trusted (SEC-09)
+- When a trusted proxy sends something else than a plain address (one with a port, or `unknown`), the API warns in its log, at most every 10 minutes and without the value. The value is not repaired, as the card recommended.
+- The second factor's limit per address counts a public IPv6 /64 network as one, like the sign-in limit.
+- The session cookie is `Secure` in production, from the new `application-production.properties`; the profile `prod` now also turns on `production`, so both read it. Checked on a running server: redirects are relative, so none depends on http or https. The load balancer must send `Strict-Transport-Security`.
+- Apart from this card: `BrandCommercialTermsIT` failed once in a full run, because two times fell into the same step of the computer's clock. It now takes the earlier time a second back.
+- Verified with TrustedProxiesTest, TrustedProxiesIT, SessionCookieTest, MfaAttemptThrottleTest and BrandCommercialTermsIT.
