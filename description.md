@@ -1555,6 +1555,13 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Verified with TrustedProxiesTest (a real connection to a small server) and TrustedProxiesIT (the whole API: the limit and the audit entry).
 - Reviews: no header trick gets past a correctly named proxy. Fixed: `server.tomcat.remoteip.*` would have turned on Spring Boot's own, looser support unnoticed; the pinned setting was an older name that Spring Boot 4.4 drops; `0.0.0.0/00` passed. Left for SEC-09: addresses with a port, and IPv6 networks in the second factor's limit.
 
+
+## 2026-12-31 - Two filter gaps in the collector portal
+- My collection's filters and sort are kept for the tab (sessionStorage), per account, so a reload or a visit to another page keeps them.
+- On the Collections pages, search text typed but not submitted now goes along when a dropdown or checkbox changes.
+- Verified: 199 portal tests, lint, build. No screen or text changed, so no ux review or guide edit.
+
+
 ## 2026-12-31 - A guesser cannot keep the owner out of their account (SEC-05)
 - After a sign-in on the login page the browser is remembered for that account (random token in a cookie for `/login` only, its hash in the new table `remembered_browser`). `SignInLimit` counts wrong passwords from such a browser apart from everybody else's, with the same limit.
 - Decided by the loop (the card's recommended option; the numbers are its own): 90 days after the last sign-in, 10 browsers per account, 5 accounts per browser. The cookie replaces neither the password nor the second factor. A right password now clears only the count it was typed under, so the owner signing in from a remembered browser gives a guesser no new tries.

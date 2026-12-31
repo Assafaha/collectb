@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import { useEffect, type FormEvent, type ReactNode, type RefObject } from "react";
 import styles from "./Filters.module.css";
 
 /** A row of labelled controls that narrow a list; it wraps on narrow screens. */
@@ -11,17 +11,18 @@ export function SearchBox({
   label,
   value,
   onSearch,
+  inputRef,
 }: {
   label: string;
   value: string;
   onSearch: (text: string) => void;
+  /** Lets the page take text that is typed but not submitted along with another filter change. */
+  inputRef: RefObject<HTMLInputElement | null>;
 }) {
-  const input = useRef<HTMLInputElement>(null);
-
   // the address may change under the box, which stays mounted so it keeps the focus
   useEffect(() => {
-    if (input.current) input.current.value = value;
-  }, [value]);
+    if (inputRef.current) inputRef.current.value = value;
+  }, [inputRef, value]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -33,7 +34,7 @@ export function SearchBox({
       <label htmlFor="filter-search">{label}</label>
       <div className={styles.row}>
         <input
-          ref={input}
+          ref={inputRef}
           id="filter-search"
           name="q"
           type="search"

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
@@ -18,10 +18,13 @@ import {
   itemState,
   NO_FILTERS,
   rarities,
+  readVaultView,
   sortVault,
   statusName,
   type VaultFilters,
   type VaultSort,
+  type VaultView,
+  writeVaultView,
 } from "@/lib/vault";
 import styles from "./page.module.css";
 
@@ -64,9 +67,11 @@ function Collection() {
   const router = useRouter();
   const selectedId = useSearchParams().get("item");
   const [state, setState] = useState<State>({ kind: "loading" });
-  // kept here, not in the address, so opening and closing an item leaves them alone
-  const [filters, setFilters] = useState<VaultFilters>(NO_FILTERS);
-  const [sort, setSort] = useState<VaultSort>("newest");
+  // kept for the tab, not in the address, so opening an item, reloading or visiting another page leaves them alone
+  const userId = session?.me.userId;
+  const saved = useMemo(() => readVaultView(userId), [userId]);
+  const [changed, setChanged] = useState<VaultView>();
+  const { filters, sort } = changed ?? saved;
   // whether the open item was reached from this gallery, so closing can simply go back
   const openedHere = useRef(false);
   const lastSelected = useRef<string | null>(null);
@@ -144,7 +149,11 @@ function Collection() {
     .map((group) => ({ ...group, items: sortVault(group.items.filter((item) => visible.has(item)), sort) }))
     .filter((group) => group.items.length > 0);
   const filtered = Object.values(filters).some(Boolean);
-  const change = (next: Partial<VaultFilters>) => setFilters((current) => ({ ...current, ...next }));
+  function show(view: VaultView) {
+    setChanged(view);
+    if (userId) writeVaultView(userId, view);
+  }
+  const change = (next: Partial<VaultFilters>) => show({ sort, filters: { ...filters, ...next } });
   const selected = items.find((item) => item.adcId === selectedId);
   const confirming = items.filter((item) => itemState(item).badge === "Confirming").length;
 
@@ -163,7 +172,7 @@ function Collection() {
             {confirming > 0 && ` · ${confirming} confirming`}
           </p>
           {filtered && (
-            <button type="button" className={styles.clear} onClick={() => setFilters(NO_FILTERS)}>
+            <button type="button" className={styles.clear} onClick={() => show({ sort, filters: NO_FILTERS })}>
               Clear filters
             </button>
           )}
@@ -183,7 +192,7 @@ function Collection() {
             </label>
             <label>
               Sort within each brand
-              <select value={sort} onChange={(event) => setSort(event.target.value as VaultSort)}>
+              <select value={sort} onChange={(event) => show({ filters, sort: event.target.value as VaultSort })}>
                 {Object.entries(SORTS).map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
