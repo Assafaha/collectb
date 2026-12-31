@@ -1,6 +1,7 @@
 package com.example.collectb.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -178,6 +179,92 @@ class PublicCatalogIT {
 		hidden("/templates/" + template(collection, asset(brand, "https://elsewhere.test/a.png"), "PUBLISHED")
 				+ "/media");
 		hidden("/templates/" + template(collection, asset(other, objectUri(other)), "PUBLISHED") + "/media");
+	}
+
+	@Test
+	void brandsAndCollectionsAreSearchedByNameWithinWhatIsPublic() throws Exception {
+		UUID brand = brand("ACTIVE");
+		UUID other = brand("ACTIVE");
+		UUID hiddenBrand = brand("SUSPENDED");
+		String word = "Zebra" + brand.toString().substring(0, 8);
+		UUID found = named(collection(brand, "PUBLISHED", null), "Big " + word + " set");
+		named(collection(brand, "PUBLISHED", null), "Another set");
+		named(collection(other, "DRAFT", null), word);
+		named(collection(other, "PUBLISHED", Instant.now().plus(1, ChronoUnit.DAYS)), word);
+		named(collection(hiddenBrand, "PUBLISHED", null), word);
+
+		read("/brands?q=" + word.toLowerCase()).andExpect(jsonPath("$.items[*].brandId")
+				.value(containsInAnyOrder(brand.toString())));
+		read("/brands?q=000 " + other).andExpect(jsonPath("$.items[*].brandId")
+				.value(containsInAnyOrder(other.toString())));
+		// a brand that is not public is not found by its own name either
+		read("/brands?q=000 " + hiddenBrand).andExpect(jsonPath("$.totalItems").value(0));
+		read("/brands/" + brand + "/collections?q=" + word).andExpect(jsonPath("$.items[*].collectionId")
+				.value(containsInAnyOrder(found.toString())));
+		read("/brands/" + brand + "/collections").andExpect(jsonPath("$.totalItems").value(2));
+		// wildcards are ordinary characters
+		read("/brands/" + brand + "/collections?q=%").andExpect(jsonPath("$.totalItems").value(0));
+		read("/brands?q=" + "a".repeat(101)).andExpect(status().isBadRequest());
+		read("/brands?q=" + (char) 0).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void aCollectionsCardsAreSearchedFilteredAndSorted() throws Exception {
+		UUID brand = brand("ACTIVE");
+		UUID collection = collection(brand, "PUBLISHED", null);
+		UUID common = rarity(brand, "Common", 1);
+		UUID rare = rarity(brand, "Rare", 2);
+		UUID unused = rarity(brand, "Unreleased", 3);
+		UUID ant = card(collection, "a1", "Ant", common, 500, "PUBLISHED");
+		UUID cat = card(collection, "a2", "cat", rare, 10, "PUBLISHED");
+		UUID bee = card(collection, "a3", "Bee", null, 100, "PUBLISHED");
+		card(collection, "a4", "Secret bee", unused, 1, "APPROVED");
+		String path = "/collections/" + collection + "/templates";
+
+		read(path).andExpect(jsonPath("$.items[*].templateId").value(contains(ids(ant, cat, bee))));
+		read(path + "?sort=NAME").andExpect(jsonPath("$.items[*].templateId").value(contains(ids(ant, bee, cat))));
+		read(path + "?sort=RARITY").andExpect(jsonPath("$.items[*].templateId").value(contains(ids(cat, ant, bee))));
+		read(path + "?sort=EDITION").andExpect(jsonPath("$.items[*].templateId").value(contains(ids(cat, bee, ant))));
+		read(path + "?q=BEE").andExpect(jsonPath("$.items[*].templateId").value(contains(ids(bee))));
+		read(path + "?rarity=Rare").andExpect(jsonPath("$.items[*].templateId").value(contains(ids(cat))));
+		read(path + "?rarity=Unreleased").andExpect(jsonPath("$.totalItems").value(0));
+		read(path + "?sort=RARITY&size=1&page=1").andExpect(jsonPath("$.totalItems").value(3))
+				.andExpect(jsonPath("$.items[0].templateId").value(ant.toString()));
+		read("/collections/" + collection + "/rarities").andExpect(jsonPath("$").value(contains("Rare", "Common")));
+		read(path + "?sort=PRICE").andExpect(status().isBadRequest());
+		read(path + "?q=" + "a".repeat(101)).andExpect(status().isBadRequest());
+		read(path + "?rarity=" + "a".repeat(101)).andExpect(status().isBadRequest());
+		UUID suspended = brand("SUSPENDED");
+		for (UUID unseen : new UUID[] { collection(brand, "DRAFT", null),
+				collection(brand, "PUBLISHED", Instant.now().plus(1, ChronoUnit.DAYS)),
+				collection(suspended, "PUBLISHED", null) }) {
+			hidden("/collections/" + unseen + "/rarities");
+			hidden("/collections/" + unseen + "/templates?q=a&sort=RARITY");
+		}
+	}
+
+	private static String[] ids(UUID... ids) {
+		return java.util.Arrays.stream(ids).map(UUID::toString).toArray(String[]::new);
+	}
+
+	private UUID named(UUID collectionId, String name) {
+		jdbc.update("update collection set name = ? where collection_id = ?", name, collectionId);
+		return collectionId;
+	}
+
+	private UUID rarity(UUID brandId, String name, int level) {
+		UUID id = UUID.randomUUID();
+		jdbc.update("insert into rarity (rarity_id, brand_id, name, sort_order) values (?, ?, ?, ?)", id, brandId, name,
+				level);
+		return id;
+	}
+
+	private UUID card(UUID collectionId, String code, String name, UUID rarityId, int editionSize, String status) {
+		UUID id = template(collectionId, null, status);
+		jdbc.update("""
+				update collectible_template set template_code = ?, display_name = ?, rarity_id = ?, edition_size = ?
+				where template_id = ?""", code, name, rarityId, editionSize, id);
+		return id;
 	}
 
 	@Test

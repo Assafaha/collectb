@@ -2,6 +2,7 @@
 export interface PublicPack {
   packId: string;
   name: string;
+  brandId: string;
   brandName: string;
   collectionId: string;
   collectionName: string;

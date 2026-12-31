@@ -61,6 +61,7 @@ describe("Checkout", () => {
     keepPack({
       packId: "d1",
       name: "Origins booster",
+      brandId: "b1",
       brandName: "Acme",
       collectionId: "c1",
       collectionName: "Origins",

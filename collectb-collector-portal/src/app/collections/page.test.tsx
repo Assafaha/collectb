@@ -1,12 +1,13 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Item from "./[collectionId]/page";
 import Collections from "./page";
 
 const query = vi.hoisted(() => ({ value: "" }));
+const replace = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace }),
   useSearchParams: () => new URLSearchParams(query.value),
   useParams: () => ({ collectionId: "c1" }),
 }));
@@ -32,6 +33,139 @@ describe("Collections", () => {
     cleanup();
     vi.unstubAllGlobals();
     query.value = "";
+    replace.mockReset();
+  });
+
+  const brands = [
+    { brandId: "b1", name: "Acme", description: null },
+    { brandId: "b2", name: "Zenith", description: null },
+  ];
+  const johto = { collectionId: "c2", brandId: "b2", name: "Johto", description: null };
+
+  /** Answers by whole address, so a test can see what was asked for. */
+  function catalog(extra: Record<string, unknown> = {}) {
+    const routes: Record<string, unknown> = {
+      "/brands?size=100": page(brands),
+      "/brands?page=0&size=10": page(brands),
+      "/brands/b1": brands[0],
+      "/brands/b2": brands[1],
+      "/brands/b1/collections?size=100": page([collection]),
+      "/brands/b2/collections?size=100": page([johto]),
+      "/packs": { items: [{ brandId: "b2", collectionId: "c2" }] },
+      ...extra,
+    };
+    const fetched = vi.fn(async (url: string) => {
+      const path = url.replace("/api/v1/catalog", "");
+      return path in routes
+        ? new Response(JSON.stringify(routes[path]), { status: 200 })
+        : new Response("Not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetched);
+    return fetched;
+  }
+
+  it("asks the server to search, keeping only the matching collections of a brand found that way", async () => {
+    query.value = "q=joh";
+    catalog({
+      "/brands?q=joh&page=0&size=10": page([brands[1]]),
+      "/brands/b2/collections?size=100&q=joh": page([johto]),
+    });
+    render(<Collections />);
+
+    expect(await screen.findByRole("link", { name: "Johto" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search brands and collections" })).toHaveValue("joh");
+    expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute("href", "/collections");
+  });
+
+  it("puts the search and the filters in the address", async () => {
+    catalog();
+    render(<Collections />);
+    await screen.findByRole("link", { name: "Kanto" });
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: " kan " } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(replace).toHaveBeenLastCalledWith("/collections?q=kan", { scroll: false });
+
+    fireEvent.change(screen.getByLabelText("Brand"), { target: { value: "b2" } });
+    expect(replace).toHaveBeenLastCalledWith("/collections?brand=b2", { scroll: false });
+
+    fireEvent.click(screen.getByLabelText("With packs on sale"));
+    expect(replace).toHaveBeenLastCalledWith("/collections?onSale=true", { scroll: false });
+  });
+
+  it("ends the search when the box is emptied, and says when a search finds no card", async () => {
+    query.value = "q=zzz";
+    catalog({
+      "/collections/c1": collection,
+      "/collections/c1/rarities": [],
+      "/collections/c1/templates?q=zzz&page=0&size=24": page([]),
+    });
+    render(<Item />);
+
+    expect(await screen.findByRole("heading", { name: "No cards match “zzz”" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    expect(replace).toHaveBeenLastCalledWith("/collections/c1", { scroll: false });
+  });
+
+  it("shows one chosen brand", async () => {
+    query.value = "brand=b2";
+    catalog();
+    render(<Collections />);
+
+    expect(await screen.findByRole("link", { name: "Johto" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Kanto" })).not.toBeInTheDocument();
+  });
+
+  it("shows only collections with packs on sale", async () => {
+    query.value = "onSale=true";
+    catalog();
+    render(<Collections />);
+
+    expect(await screen.findByRole("link", { name: "Johto" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Acme" })).not.toBeInTheDocument();
+  });
+
+  it("narrows a chosen brand, or what is on sale, by the search too", async () => {
+    query.value = "brand=b2&q=joh";
+    catalog({ "/brands/b2/collections?size=100&q=joh": page([johto]) });
+    render(<Collections />);
+    expect(await screen.findByRole("link", { name: "Johto" })).toBeInTheDocument();
+    cleanup();
+
+    query.value = "onSale=true&q=kan";
+    catalog({ "/brands/b2/collections?size=100&q=kan": page([]) });
+    render(<Collections />);
+    expect(await screen.findByText(/^No collections match/)).toBeInTheDocument();
+  });
+
+  it("says when nothing matches", async () => {
+    query.value = "q=zzz";
+    catalog({ "/brands?q=zzz&page=0&size=10": page([]) });
+    render(<Collections />);
+
+    expect(await screen.findByText(/^No collections match/)).toBeInTheDocument();
+  });
+
+  it("filters and sorts a collection's cards on the server", async () => {
+    query.value = "q=pika&rarity=Rare&sort=RARITY";
+    const fetched = catalog({
+      "/collections/c1": collection,
+      "/collections/c1/rarities": ["Rare", "Common"],
+      "/collections/c1/templates?q=pika&rarity=Rare&sort=RARITY&page=0&size=24": page([
+        { templateId: "t1", displayName: "Pikachu", rarity: "Rare", editionSize: 100, mediaUrl: null },
+      ]),
+    });
+    render(<Item />);
+
+    expect(await screen.findByText("1 matching item")).toBeInTheDocument();
+    expect(screen.getByLabelText("Rarity")).toHaveValue("Rare");
+    expect(fetched).toHaveBeenCalledWith(
+      "/api/v1/catalog/collections/c1/templates?q=pika&rarity=Rare&sort=RARITY&page=0&size=24",
+      expect.anything(),
+    );
+
+    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "NAME" } });
+    expect(replace).toHaveBeenLastCalledWith("/collections/c1?q=pika&rarity=Rare&sort=NAME", { scroll: false });
   });
 
   it("lists each brand's collections", async () => {

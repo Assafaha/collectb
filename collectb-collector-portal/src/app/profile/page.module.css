@@ -1,6 +1,24 @@
 .summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4);
   margin: 0 0 var(--space-4);
   color: var(--color-text-muted);
+}
+
+.summary p {
+  margin: 0;
+}
+
+.clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .filters {
@@ -11,6 +29,7 @@
 }
 
 .filters button {
+  flex: none;
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
@@ -21,11 +40,30 @@
   cursor: pointer;
 }
 
+/* one line on a phone, scrolled sideways; the padding keeps the focus ring from being cut off */
+@media (max-width: 39.99rem) {
+  .filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-bottom: var(--space-2);
+    padding: var(--space-1);
+  }
+}
+
 .filters button[aria-pressed="true"] {
   border-color: var(--color-accent);
   background: var(--color-accent);
   color: var(--color-accent-contrast);
   font-weight: 700;
+}
+
+.more {
+  margin-bottom: var(--space-4);
+}
+
+.more summary {
+  padding: var(--space-2) 0;
+  cursor: pointer;
 }
 
 .brand + .brand {

@@ -30,6 +30,7 @@ vi.mock("./coverArt", () => ({ coverArt: () => Promise.resolve([]) }));
 const packs = ["One", "Two"].map((name) => ({
   packId: name,
   name,
+  brandId: "b1",
   brandName: "Acme",
   collectionId: "c",
   collectionName: "Set",

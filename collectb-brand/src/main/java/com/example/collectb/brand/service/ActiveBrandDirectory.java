@@ -1,5 +1,6 @@
 package com.example.collectb.brand.service;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,6 +31,14 @@ public class ActiveBrandDirectory {
 	public Page<ActiveBrand> page(int page, int size) {
 		return repository
 				.findByLicenseStatus(BrandLicenseStatus.ACTIVE, PageRequest.of(page, size, Sort.by("name", "brandId")))
+				.map(ActiveBrandDirectory::toActive);
+	}
+
+	/** The active brands whose name contains {@code name}, together with any active ones among {@code alsoIds}. */
+	@Transactional(readOnly = true)
+	public Page<ActiveBrand> search(String name, Collection<UUID> alsoIds, int page, int size) {
+		return repository
+				.search(BrandLicenseStatus.ACTIVE, name, alsoIds, PageRequest.of(page, size, Sort.by("name", "brandId")))
 				.map(ActiveBrandDirectory::toActive);
 	}
 

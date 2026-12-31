@@ -1504,3 +1504,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The reviews found events without an entry; now recorded too: collectors suspended or closed by staff, brand user lists, renames, new roles, replaced recovery codes, every other 403. The application log no longer holds the typed e-mail address of a sign-in.
 - The full test run found that a stepped-up token could not be read back from the store (a Long was not allowed), so nobody with a second factor would have got one; fixed and tested. Neither portal can revoke tokens (public clients), so TOKEN_REVOKED has no caller yet.
 - Left: recording brand and template decisions (E-10), reading the log (E-05), a limit on sign-in attempts before public launch.
+
+## 2026-12-31 - More filters on Collections and My collection
+- Collections: search by brand or collection name, brand, "With packs on sale". A collection's cards: search, rarity, sort. These are in the address; search, rarity and sort are answered by the public API (new `q`, `rarity`, `sort` and `.../rarities`), over released content only.
+- My collection: search (name or serial), brand, collection, status, how I got it, duplicates only, sort within each brand, beside the rarity chips. Filtered in the browser, which already holds every card; the Vault now returns `collectionId`, `collectionName` and `rarityLevel`.
+- "Rarest first" follows the brand's own rarity order, not the fixed name list the card frames use.
+- Verified: 61 targeted integration tests, 194 portal tests, lint, build; code and ux reviews; screens checked against a stand-in API, not the real one. Left: keep My collection's filters across a reload, apply typed search text when a dropdown changes, one ungrouped list when sorted.
