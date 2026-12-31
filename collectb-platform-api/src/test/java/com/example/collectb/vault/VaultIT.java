@@ -152,6 +152,12 @@ class VaultIT {
 				.andExpect(jsonPath("$.items[1].adcId").value(older.toString()))
 				.andExpect(jsonPath("$.items[0].templateName").value(templateName))
 				.andExpect(jsonPath("$.items[0].editionSize").value(editionSize))
+				.andExpect(jsonPath("$.items[0].collectionId").value(jdbc.queryForObject(
+						"select collection_id::text from collectible_template where display_name = ?", String.class,
+						templateName)))
+				.andExpect(jsonPath("$.items[0].collectionName").value(jdbc.queryForObject("""
+						select c.name from collection c join collectible_template t using (collection_id)
+						where t.display_name = ?""", String.class, templateName)))
 				.andExpect(jsonPath("$.items[0].acquisitionType").value("ISSUANCE"))
 				.andExpect(jsonPath("$.items[0].issuanceStatus").value("PENDING_ISSUANCE"));
 		vault(bob.token(), "")

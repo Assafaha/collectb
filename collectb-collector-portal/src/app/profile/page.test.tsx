@@ -22,7 +22,10 @@ function item(overrides: Partial<VaultItem> & { adcId: string }): VaultItem {
     brandId: "b1",
     brandName: "Pokemon",
     templateName: "Pikachu",
+    collectionId: "c1",
+    collectionName: "Kanto",
     rarity: "Uncommon",
+    rarityLevel: 2,
     editionSize: 500,
     serial: 25,
     issuanceStatus: "ISSUED",
@@ -203,4 +206,120 @@ describe("My collection", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not load/i);
   });
+
+  const more = () => fireEvent.click(screen.getByText(/^More filters/));
+  const cards = () => [...document.querySelectorAll("[data-item]")].map((card) => card.getAttribute("data-item"));
+  const choose = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  const mixed = [
+    item({ adcId: "m1", templateId: "t-pika", serial: 9 }),
+    item({
+      adcId: "m2",
+      brandId: "b2",
+      brandName: "Dragon Ball",
+      collectionId: "c2",
+      collectionName: "Saiyan Saga",
+      templateName: "Goku",
+      rarity: "Legendary",
+      serial: 3,
+      acquisitionType: "TRANSFER",
+    }),
+    item({ adcId: "m3", templateId: "t-pika", serial: 1, assetStatus: "FROZEN" }),
+  ];
+
+  it("searches by card, collection or serial number and clears again", async () => {
+    vi.mocked(getMyVault).mockResolvedValue(mixed);
+    render(<Home />);
+    await screen.findByText("3 items");
+
+    choose("Search", "saiyan");
+    expect(cards()).toEqual(["m2"]);
+    expect(screen.getByText("1 of 3 items")).toBeInTheDocument();
+
+    choose("Search", "#9");
+    expect(cards()).toEqual(["m1"]);
+
+    choose("Search", "nothing like it");
+    expect(screen.getByRole("heading", { name: "No cards match “nothing like it”" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(cards()).toEqual(["m1", "m3", "m2"]);
+  });
+
+  it("narrows by brand, status, how it was got and duplicates", async () => {
+    vi.mocked(getMyVault).mockResolvedValue(mixed);
+    render(<Home />);
+    await screen.findByText("3 items");
+    more();
+
+    choose("Brand", "b2");
+    expect(cards()).toEqual(["m2"]);
+    choose("Brand", "");
+
+    choose("Status", "Frozen");
+    expect(cards()).toEqual(["m3"]);
+    choose("Status", "");
+
+    choose("How I got it", "TRANSFER");
+    expect(cards()).toEqual(["m2"]);
+    choose("How I got it", "");
+
+    fireEvent.click(screen.getByLabelText("Duplicates only"));
+    expect(cards()).toEqual(["m1", "m3"]);
+    expect(screen.getByText("More filters (1)")).toBeInTheDocument();
+  });
+
+  it("drops the chosen collection when another brand is chosen", async () => {
+    vi.mocked(getMyVault).mockResolvedValue(mixed);
+    render(<Home />);
+    await screen.findByText("3 items");
+    more();
+
+    choose("Collection", "c2");
+    expect(cards()).toEqual(["m2"]);
+    choose("Brand", "b1");
+    expect(cards()).toEqual(["m1", "m3"]);
+  });
+
+  it("sorts by name, and by the brand's own rarity levels", async () => {
+    vi.mocked(getMyVault).mockResolvedValue([
+      item({ adcId: "r1", templateName: "Abra", rarity: "Common", rarityLevel: 1 }),
+      item({ adcId: "r2", templateName: "Zubat", rarity: "Mythic", rarityLevel: 5 }),
+      item({ adcId: "r3", templateName: "Mew", rarity: "Uncommon", rarityLevel: 2 }),
+    ]);
+    render(<Home />);
+    await screen.findAllByText("3 items");
+
+    choose("Sort within each brand", "rarity");
+    expect(cards()).toEqual(["r2", "r3", "r1"]);
+    choose("Sort within each brand", "name");
+    expect(cards()).toEqual(["r1", "r3", "r2"]);
+  });
+
+  it("does not count a cancelled or failed issuance as a duplicate", async () => {
+    vi.mocked(getMyVault).mockResolvedValue([
+      item({ adcId: "d1", templateId: "same" }),
+      item({ adcId: "d2", templateId: "same", issuanceStatus: "CANCELLED" }),
+      item({ adcId: "d3", templateId: "same", issuanceStatus: "ISSUANCE_FAILED" }),
+    ]);
+    render(<Home />);
+    await screen.findAllByText("3 items");
+
+    expect(screen.queryByLabelText("Duplicates only")).not.toBeInTheDocument();
+  });
+
+  it("sorts inside each brand without moving the brands", async () => {
+    vi.mocked(getMyVault).mockResolvedValue(mixed);
+    render(<Home />);
+    await screen.findByText("3 items");
+
+    choose("Sort within each brand", "serial");
+    expect(cards()).toEqual(["m3", "m1", "m2"]);
+    choose("Sort within each brand", "oldest");
+    expect(cards()).toEqual(["m3", "m1", "m2"]);
+    choose("Sort within each brand", "newest");
+    expect(cards()).toEqual(["m1", "m3", "m2"]);
+  });
 });
+

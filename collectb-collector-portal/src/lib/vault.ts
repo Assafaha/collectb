@@ -71,3 +71,91 @@ export function itemState(item: VaultItem): ItemState {
   }
   return { text: item.acquisitionType === "TRANSFER" ? "Yours" : "Issued to you", tone: "good" };
 }
+
+export type VaultSort = "newest" | "oldest" | "rarity" | "name" | "serial";
+
+/** Empty text means the filter is off. */
+export interface VaultFilters {
+  q: string;
+  brand: string;
+  collection: string;
+  rarity: string;
+  status: string;
+  acquired: string;
+  duplicates: boolean;
+}
+
+export const NO_FILTERS: VaultFilters = {
+  q: "",
+  brand: "",
+  collection: "",
+  rarity: "",
+  status: "",
+  acquired: "",
+  duplicates: false,
+};
+
+/** The card's badge, or "Ready" for one without any. */
+export function statusName(item: VaultItem): string {
+  return itemState(item).badge ?? "Ready";
+}
+
+export const ACQUIRED: Record<string, string> = {
+  ISSUANCE: "Issued to me",
+  TRANSFER: "From a collector",
+  RECOVERY: "Recovered",
+};
+
+/** A cancelled or failed issuance is not a copy the collector has. */
+function held(item: VaultItem): boolean {
+  return item.issuanceStatus !== "CANCELLED" && item.issuanceStatus !== "ISSUANCE_FAILED";
+}
+
+/** The cards of which more than one copy is held. */
+function duplicatedTemplates(items: VaultItem[]): Set<string> {
+  const seen = new Set<string>();
+  const twice = new Set<string>();
+  for (const item of items) {
+    if (!held(item)) continue;
+    if (seen.has(item.templateId)) twice.add(item.templateId);
+    seen.add(item.templateId);
+  }
+  return twice;
+}
+
+/** A search finds part of a name, or a serial number written as "25" or "#25". */
+function matches(item: VaultItem, q: string): boolean {
+  const text = q.trim().toLowerCase();
+  if (!text) return true;
+  if (text.replace(/^#/, "") === String(item.serial)) return true;
+  return [item.templateName, item.collectionName, item.brandName].some((name) => name?.toLowerCase().includes(text));
+}
+
+export function filterVault(items: VaultItem[], filters: VaultFilters): VaultItem[] {
+  const twice = filters.duplicates ? duplicatedTemplates(items) : undefined;
+  return items.filter(
+    (item) =>
+      matches(item, filters.q) &&
+      (!filters.brand || item.brandId === filters.brand) &&
+      (!filters.collection || item.collectionId === filters.collection) &&
+      (!filters.rarity || item.rarity?.trim() === filters.rarity) &&
+      (!filters.status || statusName(item) === filters.status) &&
+      (!filters.acquired || item.acquisitionType === filters.acquired) &&
+      (!twice || (held(item) && twice.has(item.templateId))),
+  );
+}
+
+/** Takes the items as the server lists them, newest first. */
+export function sortVault(items: VaultItem[], sort: VaultSort): VaultItem[] {
+  if (sort === "newest") return items;
+  if (sort === "oldest") return [...items].reverse();
+  const byName = (a: VaultItem, b: VaultItem) =>
+    (a.templateName ?? "").localeCompare(b.templateName ?? "") || a.serial - b.serial;
+  const compare = {
+    name: byName,
+    serial: (a: VaultItem, b: VaultItem) => a.serial - b.serial || byName(a, b),
+    // levels belong to a brand's list, so this is for cards of one brand
+    rarity: (a: VaultItem, b: VaultItem) => (b.rarityLevel ?? 0) - (a.rarityLevel ?? 0) || byName(a, b),
+  }[sort];
+  return [...items].sort(compare);
+}
