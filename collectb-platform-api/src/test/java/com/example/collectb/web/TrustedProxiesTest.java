@@ -9,9 +9,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse.BodyHandlers;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServer;
 import org.springframework.mock.env.MockEnvironment;
@@ -21,6 +24,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /** Over a real connection, which comes from 127.0.0.1: the header is handled by the server, not by Spring. */
+@ExtendWith(OutputCaptureExtension.class)
 class TrustedProxiesTest {
 
 	@ParameterizedTest
@@ -39,6 +43,21 @@ class TrustedProxiesTest {
 			"127.0.0.1             | ''                                   | 127.0.0.1" })
 	void onlyATrustedProxyIsBelieved(String trusted, String header, String seen) throws Exception {
 		assertThat(seenBy(trusted, header)).isEqualTo(seen + " http");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "198.51.100.7:4711", "[2001:db8::7]:4711", "[2001:db8::7]", "unknown" })
+	void whatIsNotAPlainAddressLeavesOneWarning(String header, CapturedOutput output) throws Exception {
+		assertThat(seenBy("127.0.0.1", header, 2)).isEqualTo(header + " http"); // not cut off silently
+		assertThat(output.getOut().split("something else than a plain address", -1)).hasSize(2);
+		assertThat(output).doesNotContain(header);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "198.51.100.7", "2001:db8::7", "" })
+	void aPlainAddressLeavesNoWarning(String header, CapturedOutput output) throws Exception {
+		seenBy("127.0.0.1", header);
+		assertThat(output).doesNotContain("something else than a plain address");
 	}
 
 	@ParameterizedTest
@@ -68,6 +87,10 @@ class TrustedProxiesTest {
 	}
 
 	private static String seenBy(String trusted, String header) throws Exception {
+		return seenBy(trusted, header, 1);
+	}
+
+	private static String seenBy(String trusted, String header, int times) throws Exception {
 		TomcatServletWebServerFactory factory = new TomcatServletWebServerFactory(0);
 		new TrustedProxies(trusted, environment()).customize(factory);
 		WebServer server = factory.getWebServer(context -> context.addServlet("seen", new Seen()).addMapping("/"));
@@ -77,6 +100,9 @@ class TrustedProxiesTest {
 					.header("X-Forwarded-Proto", "https");
 			if (!header.isEmpty()) {
 				request.header("X-Forwarded-For", header);
+			}
+			for (int i = 1; i < times; i++) {
+				client.send(request.build(), BodyHandlers.ofString());
 			}
 			return client.send(request.build(), BodyHandlers.ofString()).body();
 		}

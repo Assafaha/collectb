@@ -52,6 +52,16 @@ class TrustedProxiesIT {
 		}
 	}
 
+	/** The API does not see HTTPS that ends at a load balancer, so it must not write a scheme into a redirect (SEC-09). */
+	@Test
+	void aRedirectDoesNotNameTheSchemeOfTheRequest() throws Exception {
+		HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/mfa"))
+				.header("Accept", "text/html").header("X-Forwarded-Proto", "https").build();
+		try (HttpClient client = HttpClient.newHttpClient()) {
+			assertThat(client.send(request, BodyHandlers.ofString()).headers().firstValue("Location")).contains("/login");
+		}
+	}
+
 	@Test
 	void theLimitAndTheAuditLogUseTheVisitorsAddress() throws Exception {
 		String email = "visitor-" + UUID.randomUUID() + "@example.com";

@@ -193,6 +193,12 @@ public class SignInLimit {
 		return from;
 	}
 
+	/** What to count under where private addresses count too: one key for a public IPv6 /64, else the address itself. */
+	public static String network(String address) {
+		String network = publicNetwork(address);
+		return network == null ? address : network;
+	}
+
 	/** The address, or its /64 for IPv6, which one household has to itself. Null when it is not a public one. */
 	static String publicNetwork(String address) {
 		if (address == null || !address.matches("[0-9.]+|[0-9a-fA-F:.]*:[0-9a-fA-F:.]*(%.*)?")) {

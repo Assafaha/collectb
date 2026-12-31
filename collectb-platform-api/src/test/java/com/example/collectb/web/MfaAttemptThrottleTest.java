@@ -53,6 +53,15 @@ class MfaAttemptThrottleTest {
 	}
 
 	@Test
+	void oneHouseholdsIpv6AddressesShareTheLimit() {
+		for (int i = 0; i < MfaAttemptThrottle.PER_ADDRESS; i++) {
+			assertThat(throttle.allow(UUID.randomUUID(), "2001:db8:1:2::" + Integer.toHexString(i + 1))).isTrue();
+		}
+		assertThat(throttle.allow(UUID.randomUUID(), "2001:db8:1:2:ffff::1")).isFalse();
+		assertThat(throttle.allow(UUID.randomUUID(), "2001:db8:1:3::1")).isTrue();
+	}
+
+	@Test
 	void manyUsersFromOneAddressAreStoppedAtTheAddressLimit() {
 		for (int i = 0; i < MfaAttemptThrottle.PER_ADDRESS; i++) {
 			assertThat(throttle.allow(UUID.randomUUID(), "10.0.0.3")).isTrue();
