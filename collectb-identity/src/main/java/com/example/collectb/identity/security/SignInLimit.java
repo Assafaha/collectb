@@ -13,6 +13,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -25,6 +26,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>An attempt counts before its password is checked, so that many at once cannot slip through; a right one takes it
  * back. Counts are per application instance and in memory, like those of the second factor.
+ *
+ * <p>A browser the account signed in with before is counted apart (SEC-05), so that others who guess cannot keep its owner
+ * out. A right password clears only the count it was typed under: the owner signing in gives a guesser no new tries.
  *
  * <p>There is a limit per address too, but not for private addresses: a proxy there stands for everybody behind it, and
  * one attacker would shut out all. A proxy with a public address must be named in {@code collectb.web.trusted-proxies}
@@ -207,6 +211,11 @@ public class SignInLimit {
 	 */
 	static String name(String typed) {
 		return typed == null ? "" : typed.trim().toLowerCase(Locale.ROOT);
+	}
+
+	/** What to count under for a browser the account signed in with before. No name can be this: it has a line break. */
+	static String apart(String typedName, UUID browser) {
+		return name(typedName) + "\n" + browser;
 	}
 
 	/** A hash, because people type passwords into the wrong field, and because it has a fixed length. */

@@ -1,5 +1,7 @@
 package com.example.collectb.identity.security;
 
+import java.util.UUID;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -13,10 +15,12 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 import com.example.collectb.identity.security.SignInLimit.Decision;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 /**
  * Puts {@link SignInLimit} around the one password check, which the login page and the login API share. Of the attempts
  * refused in one pause only the first goes to the audit log, so that guessing cannot fill it; Spring Security publishes
- * no event for {@link SignInLimitedException} itself.
+ * no event for {@link SignInLimitedException} itself. A browser the account signed in with before has a count of its own.
  */
 public class LimitedAuthenticationProvider implements AuthenticationProvider {
 
@@ -27,12 +31,14 @@ public class LimitedAuthenticationProvider implements AuthenticationProvider {
 
 	private final AuthenticationProvider passwords;
 	private final SignInLimit limit;
+	private final RememberedBrowsers browsers;
 	private final ApplicationEventPublisher events;
 
 	public LimitedAuthenticationProvider(AuthenticationProvider passwords, SignInLimit limit,
-			ApplicationEventPublisher events) {
+			RememberedBrowsers browsers, ApplicationEventPublisher events) {
 		this.passwords = passwords;
 		this.limit = limit;
+		this.browsers = browsers;
 		this.events = events;
 	}
 
@@ -42,9 +48,12 @@ public class LimitedAuthenticationProvider implements AuthenticationProvider {
 		if (!possible(name, authentication.getCredentials())) {
 			throw new SignInLimitedException();
 		}
-		String address = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes request
-				? request.getRequest().getRemoteAddr() : null;
-		Decision decision = limit.attempt(name, address);
+		HttpServletRequest request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes current
+				? current.getRequest() : null;
+		String address = request == null ? null : request.getRemoteAddr();
+		UUID browser = browsers.find(request, name);
+		String counted = browser == null ? name : SignInLimit.apart(name, browser);
+		Decision decision = limit.attempt(counted, address);
 		if (decision != Decision.CHECK) {
 			SignInLimitedException refused = new SignInLimitedException();
 			if (decision == Decision.FIRST_REFUSED) {
@@ -61,10 +70,10 @@ public class LimitedAuthenticationProvider implements AuthenticationProvider {
 			throw ex;
 		}
 		catch (RuntimeException ex) {
-			limit.takeBack(name, address);
+			limit.takeBack(counted, address);
 			throw ex;
 		}
-		limit.succeeded(name, address);
+		limit.succeeded(counted, address);
 		return result;
 	}
 

@@ -32,7 +32,7 @@ class LimitedAuthenticationProviderTest {
 		public boolean supports(Class<?> authentication) {
 			return true;
 		}
-	}, new SignInLimit(), events::add);
+	}, new SignInLimit(), new RememberedBrowsers(null, null), events::add);
 
 	@Test
 	void anOutageStaysAnOutageAndPausesNobody() {

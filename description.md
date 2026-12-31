@@ -1554,3 +1554,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Found on the way: the collector portal's proxy does not add the visitor's address but passes on what the visitor sent, so it may be named only behind a load balancer that adds it. Written down in the design doc and the portal's README.
 - Verified with TrustedProxiesTest (a real connection to a small server) and TrustedProxiesIT (the whole API: the limit and the audit entry).
 - Reviews: no header trick gets past a correctly named proxy. Fixed: `server.tomcat.remoteip.*` would have turned on Spring Boot's own, looser support unnoticed; the pinned setting was an older name that Spring Boot 4.4 drops; `0.0.0.0/00` passed. Left for SEC-09: addresses with a port, and IPv6 networks in the second factor's limit.
+
+## 2026-12-31 - A guesser cannot keep the owner out of their account (SEC-05)
+- After a sign-in on the login page the browser is remembered for that account (random token in a cookie for `/login` only, its hash in the new table `remembered_browser`). `SignInLimit` counts wrong passwords from such a browser apart from everybody else's, with the same limit.
+- Decided by the loop (the card's recommended option; the numbers are its own): 90 days after the last sign-in, 10 browsers per account, 5 accounts per browser. The cookie replaces neither the password nor the second factor. A right password now clears only the count it was typed under, so the owner signing in gives a guesser no new tries.
+- From a new browser the owner still waits out the pause. Changing a password, once it exists, must forget the remembered browsers.
+- Verified with RememberedBrowsersIT through the real login page (stolen, made-up, expired and planted cookies).
