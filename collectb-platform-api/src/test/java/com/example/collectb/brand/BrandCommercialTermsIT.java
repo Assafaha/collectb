@@ -117,7 +117,7 @@ class BrandCommercialTermsIT {
 
 	@Test
 	void anOlderSaleKeepsTheTermsThatWereInForceThen() throws Exception {
-		Instant beforeContract = Instant.now();
+		Instant beforeContract = Instant.now().minusSeconds(1); // the clock moves in steps, so now can be the contract's start
 		add(admin, brandId, CONTRACT).andExpect(status().isCreated())
 				.andExpect(jsonPath("$.holdMinutes").value(10))
 				.andExpect(jsonPath("$.reserveDays").value(14));
