@@ -55,4 +55,16 @@
 		</sql>
 	</changeSet>
 
+	<!-- E-05: reading the log. The permission is half of the check: the reader also needs a platform-wide role. -->
+	<changeSet id="033-03-audit-read-permission" author="claude">
+		<sql>
+			INSERT INTO permission (permission_id, permission_key, resource_type, action, description) VALUES
+				(gen_random_uuid(), 'AUDIT_EVENT:READ', 'AUDIT_EVENT', 'READ',
+					'Read the audit log of all brands. Works only with a platform-wide role; every read is recorded.');
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE r.role_name = 'PLATFORM_ADMIN' AND p.permission_key = 'AUDIT_EVENT:READ';
+		</sql>
+	</changeSet>
+
 </databaseChangeLog>
