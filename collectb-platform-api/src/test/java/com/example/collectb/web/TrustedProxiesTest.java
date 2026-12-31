@@ -42,24 +42,34 @@ class TrustedProxiesTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "proxy.internal", "0.0.0.0/0", "::/0", "10.0.0.0/33", "10.0.0", "10.0.0.1,", "10\\..*", "*",
+	@ValueSource(strings = { "proxy.internal", "0.0.0.0/0", "0.0.0.0/00", "::/0", "::/000", "10.0.0.0/33", "10.0.0", "10.0.0.1,", "10\\..*", "*",
 			"999.1.1.1" })
 	void whatIsNotClearlyAnAddressStopsTheStart(String trusted) {
-		assertThatThrownBy(() -> new TrustedProxies(trusted, new MockEnvironment()))
+		assertThatThrownBy(() -> new TrustedProxies(trusted, environment()))
 				.isInstanceOf(IllegalStateException.class).hasMessageContaining(TrustedProxies.PROPERTY);
 	}
 
 	@Test
 	void springsOwnSupportMustStayOff() {
-		for (String strategy : new String[] { "native", "framework" }) {
-			MockEnvironment environment = new MockEnvironment().withProperty("server.forward-headers-strategy", strategy);
-			assertThatThrownBy(() -> new TrustedProxies("", environment)).isInstanceOf(IllegalStateException.class);
+		refused(new MockEnvironment(), TrustedProxies.STRATEGY); // left out, it may turn itself on
+		refused(environment().withProperty(TrustedProxies.STRATEGY, "web_server"), TrustedProxies.STRATEGY);
+		for (String forbidden : TrustedProxies.FORBIDDEN) {
+			refused(environment().withProperty(forbidden, "X-Forwarded-For"), forbidden);
 		}
+	}
+
+	private static void refused(MockEnvironment environment, String named) {
+		assertThatThrownBy(() -> new TrustedProxies("", environment)).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining(named);
+	}
+
+	private static MockEnvironment environment() {
+		return new MockEnvironment().withProperty(TrustedProxies.STRATEGY, "none");
 	}
 
 	private static String seenBy(String trusted, String header) throws Exception {
 		TomcatServletWebServerFactory factory = new TomcatServletWebServerFactory(0);
-		new TrustedProxies(trusted, new MockEnvironment()).customize(factory);
+		new TrustedProxies(trusted, environment()).customize(factory);
 		WebServer server = factory.getWebServer(context -> context.addServlet("seen", new Seen()).addMapping("/"));
 		server.start();
 		try (HttpClient client = HttpClient.newHttpClient()) {

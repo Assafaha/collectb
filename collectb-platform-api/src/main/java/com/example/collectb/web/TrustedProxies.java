@@ -11,6 +11,7 @@ import org.springframework.boot.tomcat.ConfigurableTomcatWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 /**
  * The visitor's address behind our own proxies (SEC-06): the sign-in limit, the second factor's limit and the audit log
@@ -26,15 +27,24 @@ import org.springframework.stereotype.Component;
 class TrustedProxies implements WebServerFactoryCustomizer<ConfigurableTomcatWebServerFactory> {
 
 	static final String PROPERTY = "collectb.web.trusted-proxies";
-	private static final String STRATEGY = "server.forward-headers-strategy";
+	/** Must say "none": left out, Spring Boot turns its own support on where it finds Kubernetes. */
+	static final String STRATEGY = "server.request.header.forwarded.strategy";
+	/** Any of these turns Spring Boot's own support on as well: the older name, and the settings of its own valve. */
+	static final List<String> FORBIDDEN = List.of("server.forward-headers-strategy",
+			"server.tomcat.remoteip.remote-ip-header", "server.tomcat.remoteip.protocol-header");
 	/** Never a host name: that would be looked up, and whoever answers for the name would be trusted. */
 	private static final Pattern NETWORK = Pattern.compile("(\\d{1,3}(\\.\\d{1,3}){3}|[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*)(/\\d{1,3})?");
 
 	private final List<String> networks;
 
 	TrustedProxies(@Value("${" + PROPERTY + ":}") String proxies, Environment environment) {
-		if (!"none".equalsIgnoreCase(environment.getProperty(STRATEGY, "none"))) {
-			throw new IllegalStateException(STRATEGY + " must stay 'none': name the proxies in " + PROPERTY + " instead");
+		if (!"none".equalsIgnoreCase(environment.getProperty(STRATEGY))) {
+			throw new IllegalStateException(STRATEGY + " must be 'none': name the proxies in " + PROPERTY + " instead");
+		}
+		for (String forbidden : FORBIDDEN) {
+			if (StringUtils.hasText(environment.getProperty(forbidden))) {
+				throw new IllegalStateException(forbidden + " must not be set: name the proxies in " + PROPERTY + " instead");
+			}
 		}
 		this.networks = proxies.isBlank() ? List.of()
 				: Arrays.stream(proxies.split(",", -1)).map(String::trim).map(TrustedProxies::network).toList();
@@ -56,7 +66,7 @@ class TrustedProxies implements WebServerFactoryCustomizer<ConfigurableTomcatWeb
 			throw invalid(proxy, null);
 		}
 		String network = proxy.contains("/") ? proxy : proxy + (proxy.contains(":") ? "/128" : "/32");
-		if (network.endsWith("/0")) {
+		if (Integer.parseInt(network.substring(network.indexOf('/') + 1)) == 0) {
 			throw invalid(proxy, null);
 		}
 		try {

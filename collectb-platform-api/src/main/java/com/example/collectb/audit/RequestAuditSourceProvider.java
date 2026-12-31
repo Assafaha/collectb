@@ -9,7 +9,7 @@ import com.example.collectb.audit.service.AuditSourceProvider;
 
 /**
  * Takes the address and the user agent from the current web request. The address is the one that connected: behind a
- * proxy that is the proxy, until the deployment tells Spring which forwarded headers to trust.
+ * proxy that is the proxy, unless {@code collectb.web.trusted-proxies} names it (SEC-06).
  */
 @Component
 class RequestAuditSourceProvider implements AuditSourceProvider {

@@ -1,20 +1,25 @@
 package com.example.collectb.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
@@ -33,6 +38,20 @@ class TrustedProxiesIT {
 	@MockitoSpyBean
 	private SignInLimit limit;
 
+	/** The names an operator would use for environment variables must be caught too. */
+	@Test
+	void anEnvironmentVariableCannotTurnSpringsOwnSupportOn() {
+		for (String name : TrustedProxies.FORBIDDEN) {
+			StandardEnvironment environment = new StandardEnvironment();
+			environment.getPropertySources().replace(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+					new SystemEnvironmentPropertySource(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+							Map.of(name.toUpperCase().replace('.', '_').replace("-", ""), "x",
+									"SERVER_REQUEST_HEADER_FORWARDED_STRATEGY", "none")));
+			ConfigurationPropertySources.attach(environment);
+			assertThatThrownBy(() -> new TrustedProxies("", environment)).hasMessageContaining(name);
+		}
+	}
+
 	@Test
 	void theLimitAndTheAuditLogUseTheVisitorsAddress() throws Exception {
 		String email = "visitor-" + UUID.randomUUID() + "@example.com";
@@ -45,7 +64,7 @@ class TrustedProxiesIT {
 
 		verify(limit).attempt(email, "198.51.100.77");
 		assertThat(jdbc.queryForObject("""
-				SELECT count(*) FROM audit_event WHERE action = 'LOGIN_FAILED' AND host(source_ip::inet) = '198.51.100.77'
+				SELECT count(*) FROM audit_event WHERE action = 'LOGIN_FAILED' AND source_ip = '198.51.100.77'
 				""", Integer.class)).isEqualTo(1);
 	}
 }
