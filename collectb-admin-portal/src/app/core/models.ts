@@ -48,6 +48,8 @@ export interface Me {
   catalogMfaRequired: boolean;
   /** Epoch second until which the token's second factor counts, or null if it has none. */
   stepUpValidUntil: number | null;
+  /** True if one of the user's roles counts for the whole platform, not only for a brand. */
+  platformWide: boolean;
 }
 
 export interface CatalogCollection {

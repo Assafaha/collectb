@@ -25,3 +25,6 @@ export const rolesGuard = capabilityGuard((u) => u.canViewRoles());
 
 /** Role permissions screen: requires PLATFORM_IDENTITY:MANAGE. */
 export const rolePermissionsGuard = capabilityGuard((u) => u.canManageRolePermissions());
+
+/** Audit log screen: AUDIT_EVENT:READ through a platform-wide role. */
+export const auditLogGuard = capabilityGuard((u) => u.canReadAuditLog());

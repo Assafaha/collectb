@@ -1540,3 +1540,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Collectb-brand and collectb-catalog now depend on collectb-audit, like identity and collector. Decisions on collections and packs are not in D-11's list and are not recorded.
 - Both reviews found that two overlapping decisions could overwrite each other and leave the log disagreeing with the stored status. Every change to a template and the brand status change now lock the row before checking its status, so the second one waits and sees what the first one left.
 - Verified with LifecycleAuditIT (its overlap tests fail without the lock) and the full backend suite.
+
+## 2026-12-31 - Audit log page in the admin portal (E-11)
+- Platform administrators can search the audit log by action, person, object and time, load older entries, and open one with its IP address, browser and what changed. The browser text comes from the caller and is shown as text only.
+- `GET /api/v1/me` now has `platformWide`, because the API asks for a platform-wide role besides the permission; without it a brand user with the permission would see a menu entry that only refuses.
+- The details of a user in **Users** now show the user's id, which the search needs. New platform guide "Read the audit log". People stay ids, as D-11 decided.
+- Verified with the portal's tests and build, BrandPortalControllerIT, and in a browser against a stand-in API with made-up entries, not against the running stack.
+- Reviews: failed sign-ins name nobody under "Who", so the page says how to find them; only whole ids are searched, and an e-mail address is never sent; the public guide no longer says which refused sign-ins are left out. Older gaps are on SEC-08, a link from a user's details on E-12.

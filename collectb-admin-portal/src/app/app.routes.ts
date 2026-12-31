@@ -2,7 +2,7 @@ import { Routes, provideRouter, withRouterConfig } from '@angular/router';
 import { authGuard } from './core/auth.guard';
 import { adminGuard } from './core/admin.guard';
 import { usersGuard } from './core/users.guard';
-import { rolePermissionsGuard, rolesGuard } from './core/roles.guard';
+import { auditLogGuard, rolePermissionsGuard, rolesGuard } from './core/roles.guard';
 
 /** The router as the app runs it: brand sections are child routes that read their parent's brandId. */
 export const provideAppRouter = (appRoutes: Routes) =>
@@ -49,6 +49,11 @@ export const routes: Routes = [
     path: 'permissions',
     canActivate: [authGuard, rolePermissionsGuard],
     loadComponent: () => import('./features/permissions/permissions').then((m) => m.Permissions),
+  },
+  {
+    path: 'audit-log',
+    canActivate: [authGuard, auditLogGuard],
+    loadComponent: () => import('./features/audit-log/audit-log').then((m) => m.AuditLog),
   },
   {
     path: 'brands/:brandId',

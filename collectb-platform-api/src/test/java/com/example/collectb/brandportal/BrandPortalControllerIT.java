@@ -80,6 +80,17 @@ class BrandPortalControllerIT {
 	}
 
 	@Test
+	void meTellsWhetherARoleCountsForTheWholePlatform() throws Exception {
+		String user = userId(login("buser1@example.com", "abc123"));
+		for (boolean platform : new boolean[] { true, false }) {
+			var scope = java.util.Map.of("role", "R", "scope_type", platform ? "PLATFORM" : "BRAND");
+			mockMvc.perform(get("/api/v1/me").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt()
+					.jwt(j -> j.subject("x").claim("user_id", user).claim("scopes", java.util.List.of(scope)))))
+					.andExpect(status().isOk()).andExpect(jsonPath("$.platformWide").value(platform));
+		}
+	}
+
+	@Test
 	void meTellsUntilWhenTheSecondFactorCounts() throws Exception {
 		long at = java.time.Instant.now().getEpochSecond() - 60;
 		String reviewer = userId(login("buser1@example.com", "abc123"));
