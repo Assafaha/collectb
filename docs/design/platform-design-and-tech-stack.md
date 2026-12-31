@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2026-12-27.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2026-12-30.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -90,6 +90,9 @@ These principles recur throughout the source and are collected here so they can 
 | On-chain anchoring (D-04) | Issuance hash and initial passport hash at mint; later passport versions by periodic Merkle checkpoints. SHA-256 over canonical JSON. No personal data. |
 | Wallets and transfers (D-05) | One platform-managed wallet per collector for now; transfers only between platform wallets. For a sealed pack, and since 2026-12-27 for a single card, the ledger moves first and the chain follows. |
 | Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
+| Brand applications (D-08) | Deferred (2026-12-30). A Platform Admin creates each brand after an agreement made outside the platform; "For brands" on the public site is an information and contact page. Suspending, reinstating and revoking a brand stay in scope. |
+| Continuity (D-10) | Exports first (2026-12-30): collector and brand exports, a read-only verification mode, public verification and a runbook are built; escrow, successor operator and step-in rights stay contractual (§7). None of it is built yet. |
+| Audit events (D-11) | An append-only audit table in its own module, written with the change it records and not through the outbox, because it holds an IP address (2026-12-30). Never passwords, tokens, names or e-mail addresses. Not built yet (E-03 to E-05). |
 | Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
 | Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
@@ -293,6 +296,8 @@ Implementation-oriented definitions for each domain object. Each table lists rec
 A Brand represents a trusted issuer within the platform and must be treated as a privileged business entity rather than a standard user account. Brands can create collections, issue Authenticated Digital Collectibles, define scarcity and governance rules, manage collector experiences, and control official digital asset ecosystems. For this reason, Brand creation must not be exposed as an unrestricted public self-service action.
 
 The platform should support public user registration, but Brand activation should follow an approval workflow. A user may submit a Brand Application, but only a Platform Administrator may approve the application and create or activate the Brand tenant.
+
+> **Not in the MVP (D-08, 2026-12-30).** Until the application workflow is built, a Platform Administrator creates each brand after an agreement made outside the platform. The rest of this section describes the later workflow; suspending and revoking a brand stay in scope.
 
 ##### Registration Strategy
 
@@ -815,7 +820,7 @@ This milestone should produce a reusable identity layer that every other module 
 - Implement role-based and permission-based authorization for collector, brand, platform, support, compliance, and service-account actions.
 - Support brand-scoped authorization so brand users can only access resources belonging to their assigned brand.
 - Map authenticated identities to domain objects such as Collector, Brand Membership, Platform Admin, Support Agent, Compliance User, and Service Account.
-- Emit audit events for login, failed login, token issuance, role changes, permission changes, privileged access, and access denial.
+- Emit audit events for login, failed login, token issuance, role changes, permission changes, privileged access, and access denial. The event names, the fields and what is never stored are decided in D-11 ([mvp-architecture-validation.md](mvp-architecture-validation.md)); not built yet.
 
 ### 5.2 Identity Tables and Role Model
 
@@ -1325,12 +1330,14 @@ The platform maintains a continuity framework consisting of independent custody 
 
 ### Open continuity decisions
 
-- **TBD-CP-01:** Select custody provider (e.g., Fireblocks).
-- **TBD-CP-02:** Define escrow provider and release conditions.
-- **TBD-CP-03:** Define successor operator governance model.
-- **TBD-CP-04:** Define collector self-custody migration strategy. The draft contract allows releasing one card at a time (§1.5); it is not offered for now and may be enabled later (§1.5, D-14).
-- **TBD-CP-05:** Define long-term metadata storage strategy (S3 only vs. S3 + decentralized storage).
-- **TBD-CP-06:** Define brand step-in rights contract template.
+The MVP builds the collector and brand exports, a read-only verification mode, public verification and a runbook; escrow, the successor operator and step-in rights are left to contracts (D-10, 2026-12-30). Who decides each parked item, and when, is in [mvp-architecture-validation.md](mvp-architecture-validation.md).
+
+- **TBD-CP-01 (parked until before a public launch):** Select custody provider (e.g., Fireblocks).
+- **TBD-CP-02 (parked until before the first paying brand):** Define escrow provider and release conditions.
+- **TBD-CP-03 (parked until before a public launch):** Define successor operator governance model.
+- **TBD-CP-04 (decided for now, D-14):** Define collector self-custody migration strategy. The draft contract allows releasing one card at a time (§1.5); it is not offered for now and may be enabled later (§1.5, D-14).
+- **TBD-CP-05 (decided, D-10):** Long-term metadata storage is object storage only for the MVP. Decentralized storage is looked at again once public passport snapshots exist.
+- **TBD-CP-06 (parked until before the first paying brand):** Define brand step-in rights contract template.
 
 ## 8. Delivery: MVP capabilities and next artifacts
 

@@ -1456,6 +1456,20 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The seed was edited in place, so an existing local database must be recreated: `scripts/dev.ps1 -ResetDb`.
 - Verified with the full backend suite; the seed user test now checks that `assaf@example.com` is a collector only.
 
+## 2026-12-30 - Brand applications are deferred (D-08)
+- The loop took the card's recommended option: no application workflow in the MVP, because brands are few and each comes with an agreement. Platform Admins keep creating brands. BA-01 to BA-05 are deferred; BA-06 (suspend, reinstate, revoke) stays and no longer waits for them.
+- Decision record in `mvp-architecture-validation.md`; the main design doc says so where it describes the workflow.
+- `.claude/loop.md` now covers the whole board except PR-01 and PR-02 (owner, in chat).
+
+## 2026-12-30 - Continuity: exports first (D-10)
+- The loop took the card's recommended option: build X-01 to X-04 and R-03; escrow, successor operator and step-in rights are contracts, not code.
+- Each TBD-CP item is now decided or parked with an owner and a time to look again. Card metadata stays in object storage only: there are no passport snapshots yet that could be published elsewhere.
+
+## 2026-12-30 - Which identity events are audited (D-11)
+- The loop took the card's recommended option, an append-only table in a new `collectb-audit` module, and listed the event names and fields.
+- One change: audit rows do not go through the outbox. D-07 keeps personal data out of outbox events, and an audit row holds an IP address.
+- What was typed in a failed login for an unknown account is not stored: people type passwords into the wrong field.
+
 ## 2026-12-30 - A pack is minted in random card order (PK-34h)
 - A pack's mint batch followed the draw. A real contract numbers tokens in batch order, so the token ids of a sealed pack would have shown which slot, and so which rarity odds, each card came from. The batch is now ordered by the cards' random ids. Nothing had leaked: only the sandbox chain is in use.
 - `pack_mint_item.position` is gone, since nothing sent to the chain may follow it. Changeset 017 was edited in place (pre-release rule), so a local database must be recreated: `scripts/dev.ps1 -ResetDb`.
