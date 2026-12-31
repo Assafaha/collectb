@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2026-12-30.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2026-12-31.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -92,7 +92,7 @@ These principles recur throughout the source and are collected here so they can 
 | Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
 | Brand applications (D-08) | Deferred (2026-12-30). A Platform Admin creates each brand after an agreement made outside the platform; "For brands" on the public site is an information and contact page. Suspending, reinstating and revoking a brand stay in scope. |
 | Continuity (D-10) | Exports first (2026-12-30): collector and brand exports, a read-only verification mode, public verification and a runbook are built; escrow, successor operator and step-in rights stay contractual (§7). None of it is built yet. |
-| Audit events (D-11) | An append-only audit table in its own module, written with the change it records and not through the outbox, because it holds an IP address (2026-12-30). Never passwords, tokens, names or e-mail addresses. Not built yet (E-03 to E-05). |
+| Audit events (D-11) | An append-only audit table in its own module, written with the change it records and not through the outbox, because it holds an IP address (2026-12-30). Never passwords, tokens, names or e-mail addresses. The table and its writer are built (2026-12-31, E-03); recording events (E-04) and reading them (E-05) are not. |
 | Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
 | Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
@@ -549,10 +549,15 @@ Design note: marketplace listings should never become the ownership source of tr
 | Field | Explanation |
 |---|---|
 | auditEventId | Unique immutable audit record identifier. |
-| actorId | User, service, or system actor that performed the action. |
-| actionType | Security or business action that occurred. |
-| objectType / objectId | Object affected by the action. |
+| occurredAt | When it happened, set by the database. |
+| action | Security or business action that occurred (list in D-11). |
+| outcome | `SUCCESS`, `FAILURE` (tried and did not work) or `DENIED` (refused). |
+| actorType / actorId | A user or a service with its id; the system or somebody unknown without one. |
+| objectType / objectId | Object affected by the action, if there is one. |
+| brandId | The brand it happened in, if there is one. |
+| sourceIp / userAgent | Where the request came from. |
 | correlationId | Trace identifier connecting related requests, events, and operations. |
+| stateBefore / stateAfter | The change, as ids and states only. |
 
 Design rule: the Digital Passport is mutable only through append-only version creation. The current passport row may point to the latest version, but previous versions must never be overwritten or deleted because they are part of the ADC provenance trail.
 
@@ -587,7 +592,7 @@ Design rule: the Digital Passport is mutable only through append-only version cr
 
 The service catalog below is the logical decomposition. In the MVP these are modules inside one Platform API (see §1.3); only integration-heavy or operationally distinct capabilities (Blockchain/Custody, Notification/Audit processing) are candidates for separate deployment.
 
-The catalog below is the logical view. In the code, one modular monolith holds these modules: identity, brand, catalog, collector, adc (ADC, ownership, packs as instances), custody, blockchain, pack (definitions), commerce (holds, payments, payouts), outbox, and platform-api, which composes them. The admin portal (Angular) and the collector web portal (Next.js) are built; the mobile app is not started.
+The catalog below is the logical view. In the code, one modular monolith holds these modules: identity, brand, catalog, collector, adc (ADC, ownership, packs as instances), custody, blockchain, pack (definitions), commerce (holds, payments, payouts), market (bids between collectors), community (brand chat), outbox, audit (the audit log), and platform-api, which composes them. The admin portal (Angular) and the collector web portal (Next.js) are built; the mobile app is not started.
 
 ### 3.1 Service catalog
 
@@ -820,7 +825,7 @@ This milestone should produce a reusable identity layer that every other module 
 - Implement role-based and permission-based authorization for collector, brand, platform, support, compliance, and service-account actions.
 - Support brand-scoped authorization so brand users can only access resources belonging to their assigned brand.
 - Map authenticated identities to domain objects such as Collector, Brand Membership, Platform Admin, Support Agent, Compliance User, and Service Account.
-- Emit audit events for login, failed login, token issuance, role changes, permission changes, privileged access, and access denial. The event names, the fields and what is never stored are decided in D-11 ([mvp-architecture-validation.md](mvp-architecture-validation.md)); not built yet.
+- Emit audit events for login, failed login, token issuance, role changes, permission changes, privileged access, and access denial. The event names, the fields and what is never stored are decided in D-11 ([mvp-architecture-validation.md](mvp-architecture-validation.md)); the log is built, recording these events is not.
 
 ### 5.2 Identity Tables and Role Model
 

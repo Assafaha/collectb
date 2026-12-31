@@ -15,8 +15,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 /**
- * Append-only record of one collector account-status change. Interim audit store until the Audit module
- * exists (decision D-11); rows are never updated or deleted by application code.
+ * Append-only record of one collector account-status change. It is kept beside the audit log (decision D-11) because
+ * it holds the written reason, and that log stores no free text. Application code never updates or deletes a row.
  */
 @Entity
 @Table(name = "collector_status_change")

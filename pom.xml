@@ -47,6 +47,7 @@
 
 	<modules>
 		<module>collectb-outbox</module>
+		<module>collectb-audit</module>
 		<module>collectb-identity</module>
 		<module>collectb-brand</module>
 		<module>collectb-catalog</module>
@@ -66,6 +67,11 @@
 			<dependency>
 				<groupId>com.example</groupId>
 				<artifactId>collectb-outbox</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.example</groupId>
+				<artifactId>collectb-audit</artifactId>
 				<version>${project.version}</version>
 			</dependency>
 			<dependency>
