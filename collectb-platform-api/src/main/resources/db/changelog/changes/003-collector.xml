@@ -79,9 +79,9 @@
 		</sql>
 	</changeSet>
 
-	<!-- Interim, append-only record of every collector account-status change (who, when, why). Owned by
-	     the collector module; to be folded into the Audit module once decision D-11 is made. The actor has no
-	     FK so the row survives deletion of the actor. -->
+	<!-- Append-only record of every collector account-status change (who, when, why). Owned by
+	     the collector module, because it holds the written reason and the audit log (D-11) stores no free text.
+	     The actor has no FK so the row survives deletion of the actor. -->
 	<changeSet id="003-03-collector-status-change" author="claude">
 		<createTable tableName="collector_status_change">
 			<column name="change_id" type="UUID" defaultValueComputed="gen_random_uuid()">

@@ -1490,3 +1490,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 ## 2026-12-30 - Bid and send-card tests wait for the focus
 - `BidForm.test.tsx` checked the focus as soon as the confirmation appeared, sometimes before the effect that moves it had run, and failed CI on an unrelated PR. It and `SendCard.test.tsx` now wait for it. Tests only.
 - Not reproduced locally (24 parallel runs passed before the fix, and 24 after); the CI log shows the text present and the focus not yet moved. All portal tests pass.
+
+## 2026-12-31 - The audit log and its writer (E-03)
+- New module `collectb-audit` with the `audit_event` table (changelog 033) and `AuditWriter`. A change is recorded in its own transaction; failures and refusals in one of their own. Nothing writes to it yet: that is E-04, reading is E-05.
+- Written once: the writer has no update or delete, and triggers refuse both. The application's own database login still owns the table and could switch them off (PK-26).
+- Values must look like an id or a state, so an e-mail address or a long token is refused. D-11 gained an actor type for somebody unknown.
+- New table, so no database reset is needed.
