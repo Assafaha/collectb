@@ -89,6 +89,14 @@
         }
       </div>
 
+      @if (canReadAuditLog() && !editMode()) {
+        <p class="user-detail__audit">
+          In the audit log:
+          <a routerLink="/audit-log" [queryParams]="{ actorId: user.userId }">everything they did</a>
+          <a routerLink="/audit-log" [queryParams]="{ objectType: 'USER', objectId: user.userId }">everything about this account, with failed sign-ins</a>
+        </p>
+      }
+
       @if (detailSuccessMessage()) {
         <p-message severity="success">{{ detailSuccessMessage() }}</p-message>
       }

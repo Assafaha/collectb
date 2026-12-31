@@ -9,11 +9,20 @@ You need a **platform-wide** role with the right to read the log, such as **Plat
 1. Choose **Audit log** in the menu, under **Platform Admin**. The newest entries come first.
 2. Fill in what you know:
    - **What happened**: for example `Sign-in failed` or `Template approved`.
-   - **Who (id)**: the whole id of the person who did it. For somebody in **Users**, open **Details** there to copy it.
+   - **Who (id)**: the whole id of the person who did it. For somebody in **Users**, use the links described below.
    - **About** and **Its id**: the account, role, brand or template it was done to. An id needs a choice in **About**.
    - **From** and **Before**: your own local time.
 3. Choose **Search**. **Clear** shows everything again.
 4. Choose **Load older entries** to go further back.
+
+## Start from a person
+
+Open **Users**, then **Details** in the person's row. Under **In the audit log** there are two links:
+
+- **everything they did** lists what the person did, such as signing in or giving somebody a role.
+- **everything about this account, with failed sign-ins** lists changes to the account, sign-ins and failed sign-ins, and each time an administrator opened its details, so also when you did just now.
+
+The page says above the entries whose they are. **Clear** shows everybody's again. If a collector was suspended, reinstated or closed, see below.
 
 ## Open one entry
 

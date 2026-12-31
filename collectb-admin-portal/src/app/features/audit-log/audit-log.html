@@ -49,8 +49,18 @@
 }
 
 <div class="cb-card">
+  <p class="showing" role="status">
+    @if (showing(); as what) {
+      <strong>Showing only {{ what }}.</strong>
+    }
+  </p>
+  @if (showing() && platformAdmin) {
+    <p class="hint"><a routerLink="/users">Back to Users</a></p>
+  }
   @if (missesSignIns()) {
-    <p class="hint">Failed sign-ins are not listed under Who. To find them, choose User in About and put the id in Its id.</p>
+    <p class="hint">Failed sign-ins are not listed here, because nobody knows who tried.
+      <button type="button" class="link" (click)="showAccount()">Show everything about this account, with failed sign-ins</button>
+    </p>
   }
   @if (entries().length > 0) {
     <ag-grid-angular

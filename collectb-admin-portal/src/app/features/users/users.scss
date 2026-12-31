@@ -40,3 +40,15 @@
     margin: 0.5rem 0 0;
   }
 }
+
+.user-detail__audit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+  margin: 0;
+
+  a {
+    padding: 0.4rem 0;
+  }
+}
