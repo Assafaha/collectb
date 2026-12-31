@@ -95,7 +95,7 @@ public class AdminBrandApiController {
 
 	@PatchMapping("/{brandId}/license-status")
 	public BrandResponse updateLicenseStatus(@PathVariable UUID brandId,
-			@RequestBody UpdateLicenseStatusRequest request) {
+			@RequestBody UpdateLicenseStatusRequest request, Authentication authentication) {
 		BrandLicenseStatus newStatus;
 		try {
 			newStatus = BrandLicenseStatus.valueOf(request.licenseStatus());
@@ -103,7 +103,8 @@ public class AdminBrandApiController {
 			throw new IllegalArgumentException("licenseStatus must be one of "
 					+ List.of(BrandLicenseStatus.values()) + ", got: " + request.licenseStatus());
 		}
-		return BrandResponse.from(brandService.updateLicenseStatus(brandId, newStatus));
+		return BrandResponse.from(brandService.updateLicenseStatus(brandId, newStatus,
+				RoleAssignmentAdminService.resolveActingUserId(authentication)));
 	}
 
 	@GetMapping("/{brandId}/commercial-terms")

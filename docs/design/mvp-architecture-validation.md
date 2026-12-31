@@ -528,7 +528,7 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 
 ### Decision D-11 (2026-12-30): identity audit events
 
-**Chosen by the loop: the card's recommended option (A), with one change marked below. The owner can overrule it.** The table and its writer (E-03) and the identity events (E-04) are built. Platform administrators can read it through an API (E-05); there is no screen yet. The lifecycle decisions in the last row are not recorded yet (E-10).
+**Chosen by the loop: the card's recommended option (A), with one change marked below. The owner can overrule it.** The table and its writer (E-03) and the identity events (E-04) are built. Platform administrators can read it through an API (E-05); there is no screen yet. The lifecycle decisions in the last row are recorded since E-10.
 
 | Question | Decision |
 |---|---|
@@ -546,7 +546,7 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 | `ROLE_ASSIGNED`, `ROLE_REVOKED`, `ROLE_PERMISSIONS_CHANGED` | With the role and the brand it applies to |
 | `PRIVILEGED_READ` | Platform staff open somebody's personal data |
 | `ACCESS_DENIED` | A signed-in user is refused, including for another brand |
-| `BRAND_STATUS_CHANGED`, `TEMPLATE_APPROVED`, `TEMPLATE_PUBLISHED`, `TEMPLATE_RETIRED` | Lifecycle decisions |
+| `BRAND_STATUS_CHANGED`, `TEMPLATE_APPROVED`, `TEMPLATE_PUBLISHED`, `TEMPLATE_RETIRED` | A brand gets another license status; a template is approved, published or retired. With the brand and the status before and after |
 
 **Fields:** event id, time, actor id and type (user, service, system, or unknown for a failed login, where only the account that was tried is known), source IP and user agent, action, object type and id, brand, outcome, correlation id, and the state before and after as ids and states only.
 
@@ -568,6 +568,8 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 - **Known limits:** counts are in memory per instance and are lost on a restart. Somebody who keeps guessing can keep an account paused while they go on; people already signed in are not affected (SEC-05). An attempt counts until its password is checked, so after four wrong ones a double click with the right one can show the error once.
 - **One spelling:** the account is looked up by the same lower-case form the limit counts by, because the database folds some letters differently. A name no account can have, or an empty password, is refused without counting or recording it.
 - **Only for signing in:** registration still says when an e-mail address is taken (SEC-07).
+
+**Brand and template decisions (E-10, built).** `BrandService` and `CollectibleTemplateService` write their entry in the transaction of the change, so a decision that cannot be recorded does not happen. Setting a brand to the status it already has records nothing. Not recorded, because D-11 does not list them: creating a brand, asking for changes to a template, and decisions on collections and packs.
 
 **Error answers (SEC-04, built).** Every text the API answers with is sent as `text/plain` (`PlainTextAnswers`) unless JSON was asked for, never as HTML, and a parameter of the wrong type is answered with its name only (`InvalidValueResolver`, before any controller's own handler). Before this, a crafted link could put markup into an error page of our origin. `ErrorAnswersIT` tries every GET endpoint, so a new one is covered without a test of its own.
 
@@ -640,7 +642,7 @@ The target is one Maven module per business boundary, assembled into the deploya
 | Collector | `collectb-collector` module implemented (P2): profile entity, self read (`GET /api/v1/collectors/me`), admin read (`GET /api/v1/admin/collectors/{id}`, `COLLECTOR_PROFILE:READ_ANY`), and the `CollectorEligibilityPolicy` port. Profile is created at registration via `CollectorRegistrationPort` (adapter in platform-api). | Future ADC issuance consumes `CollectorEligibilityPolicy`; KYC/onboarding flows and status-change endpoints are not built. |
 | ADC and Ownership | `collectb-adc` module exists: the `adc`, `edition_serial` and `edition_counter` tables (A-02) and the `Adc` entity with its status guard (A-03). Serial allocation, issuance orchestration, ownership, passport and registry are not built. | Add a focused ADC/ownership module; keep the related aggregates internally cohesive while exposing separate ownership operations/contracts. |
 | Custody and Blockchain | No integration module/service found. | Define adapter boundaries now; initially stub/simulate external operations for development. Deploy separately only when security, reliability, or operational ownership warrants it. |
-| Audit, History, Notification | `collectb-audit` holds the audit log, its writer (E-03) and its reader (E-05); Identity, Collector and the Platform API write to it (E-04). No History or Notification module. | Keep event contracts and persistence ownership distinct. Start with reliable in-process/outbox delivery; separate workers/services when needed. |
+| Audit, History, Notification | `collectb-audit` holds the audit log, its writer (E-03) and its reader (E-05); Identity, Collector, Brand, Catalog and the Platform API write to it (E-04, E-10). No History or Notification module. | Keep event contracts and persistence ownership distinct. Start with reliable in-process/outbox delivery; separate workers/services when needed. |
 | Community | Rooms, messages, reports, blocks and the collector screens, and the moderation API (CM-01 to CM-06), off in production. Moderation screens not built. | `collectb-community` module with no sibling dependencies; its ports are answered by adapters in Platform API (CM-00, [community-chat.md](community-chat.md)). |
 | Platform API | `collectb-platform-api` is the Spring Boot application and composes Identity, Brand, and Catalog. | Remains the composition/deployment root for business modules; owns application configuration and shared Liquibase changelog. |
 | Admin Portal | `collectb-admin-portal` Angular application | Separate frontend deployment; calls Platform API, not domain databases. |
@@ -920,7 +922,7 @@ The source's MVP functional capabilities mapped to the backlog, so progress agai
 | Custody Service assigns the asset to a collector account using Fireblocks | P4 | Not started. |
 | Collector views the collectible in the portal or mobile app | P6 | Not started (no collector portal or mobile app). |
 | Collector verifies authenticity, ownership, and provenance | P6 | Not started. |
-| Audit, history, and notification around confirmed outcomes | P7 | The audit log records identity events (E-03, E-04). History and notification not started. |
+| Audit, history, and notification around confirmed outcomes | P7 | The audit log records identity events (E-03, E-04) and brand and template decisions (E-10). History and notification not started. |
 | Continuity and portability commitments | P8 (proposed) | Not scheduled. |
 
 ## Current implementation gaps

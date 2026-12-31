@@ -13,6 +13,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.collectb.audit.model.AuditAction;
+import com.example.collectb.audit.model.AuditActor;
+import com.example.collectb.audit.model.AuditEvent;
+import com.example.collectb.audit.model.AuditOutcome;
+import com.example.collectb.audit.model.AuditState;
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.catalog.entity.Collection;
 import com.example.collectb.catalog.entity.CollectibleTemplate;
 import com.example.collectb.catalog.entity.Rarity;
@@ -43,11 +49,13 @@ public class CollectibleTemplateService {
 	private final BrandCatalogPolicy brandCatalogPolicy;
 	private final TemplateApprovalHook templateApprovalHook;
 	private final RarityRepository rarityRepository;
+	private final AuditWriter audit;
 
 	public CollectibleTemplateService(CollectibleTemplateRepository templateRepository,
 			CollectionRepository collectionRepository, MediaAssetService mediaAssetService,
 			BrandCatalogPolicy brandCatalogPolicy, TemplateApprovalHook templateApprovalHook,
-			RarityRepository rarityRepository) {
+			RarityRepository rarityRepository, AuditWriter audit) {
+		this.audit = audit;
 		this.templateRepository = templateRepository;
 		this.collectionRepository = collectionRepository;
 		this.mediaAssetService = mediaAssetService;
@@ -99,7 +107,7 @@ public class CollectibleTemplateService {
 		brandCatalogPolicy.requireActiveBrand(brandId);
 		Collection collection = findCollection(brandId, collectionId);
 		requireCollectionAllowsTemplateChanges(collection);
-		CollectibleTemplate template = find(collectionId, templateId);
+		CollectibleTemplate template = findForChange(collectionId, templateId);
 		requireStatus(template, TemplateStatus.DRAFT, TemplateStatus.CHANGES_REQUESTED);
 		TemplateFields fields = validate(request.templateCode(), request.displayName(),
 				request.editionSize(), request.traits());
@@ -118,7 +126,7 @@ public class CollectibleTemplateService {
 	public void delete(UUID brandId, UUID collectionId, UUID templateId) {
 		brandCatalogPolicy.requireActiveBrand(brandId);
 		findCollection(brandId, collectionId);
-		CollectibleTemplate template = find(collectionId, templateId);
+		CollectibleTemplate template = findForChange(collectionId, templateId);
 		requireStatus(template, TemplateStatus.DRAFT);
 		templateRepository.delete(template);
 	}
@@ -146,7 +154,7 @@ public class CollectibleTemplateService {
 	public CollectibleTemplate submitForReview(UUID brandId, UUID collectionId, UUID templateId) {
 		brandCatalogPolicy.requireActiveBrand(brandId);
 		findCollection(brandId, collectionId);
-		CollectibleTemplate template = find(collectionId, templateId);
+		CollectibleTemplate template = findForChange(collectionId, templateId);
 		requireStatus(template, TemplateStatus.DRAFT, TemplateStatus.CHANGES_REQUESTED);
 		template.transition(TemplateStatus.READY_FOR_REVIEW, null, null, null);
 		return templateRepository.save(template);
@@ -155,7 +163,7 @@ public class CollectibleTemplateService {
 	@PreAuthorize("hasAuthority('TEMPLATE:WITHDRAW_FROM_REVIEW') and " + BRAND_EDIT)
 	@Transactional
 	public CollectibleTemplate withdrawFromReview(UUID brandId, UUID collectionId, UUID templateId) {
-		CollectibleTemplate template = findNested(brandId, collectionId, templateId);
+		CollectibleTemplate template = findNestedForChange(brandId, collectionId, templateId);
 		requireStatus(template, TemplateStatus.READY_FOR_REVIEW);
 		template.transition(TemplateStatus.DRAFT, null, null, null);
 		return templateRepository.save(template);
@@ -167,7 +175,7 @@ public class CollectibleTemplateService {
 			String comment, Authentication authentication) {
 		Collection collection = findCollection(brandId, collectionId);
 		requireStatus(collection, CollectionStatus.APPROVED, CollectionStatus.PUBLISHED);
-		CollectibleTemplate template = find(collectionId, templateId);
+		CollectibleTemplate template = findForChange(collectionId, templateId);
 		requireStatus(template, TemplateStatus.READY_FOR_REVIEW);
 		UUID actorId = CatalogActor.userId(authentication);
 		requireIndependentReviewer(template.getCreatedByUserId(), template.getUpdatedByUserId(), actorId);
@@ -176,6 +184,7 @@ public class CollectibleTemplateService {
 		log.info("Reviewed template templateId={} decision={} reviewer={}", templateId, next, actorId);
 		CollectibleTemplate saved = templateRepository.save(template);
 		if (next == TemplateStatus.APPROVED) {
+			record(AuditAction.TEMPLATE_APPROVED, brandId, saved, TemplateStatus.READY_FOR_REVIEW, actorId);
 			// Edition size is immutable from here on (D-01); prepare serials in the same transaction.
 			templateApprovalHook.onTemplateApproved(saved.getTemplateId(), saved.getEditionSize());
 		}
@@ -188,25 +197,39 @@ public class CollectibleTemplateService {
 		brandCatalogPolicy.requireActiveBrand(brandId);
 		Collection collection = findCollection(brandId, collectionId);
 		requireStatus(collection, CollectionStatus.APPROVED, CollectionStatus.PUBLISHED);
-		CollectibleTemplate template = find(collectionId, templateId);
+		CollectibleTemplate template = findForChange(collectionId, templateId);
 		requireStatus(template, TemplateStatus.APPROVED);
-		template.transition(TemplateStatus.PUBLISHED, CatalogActor.userId(authentication), Instant.now(), null);
-		return templateRepository.save(template);
+		UUID actorId = CatalogActor.userId(authentication);
+		template.transition(TemplateStatus.PUBLISHED, actorId, Instant.now(), null);
+		CollectibleTemplate saved = templateRepository.save(template);
+		record(AuditAction.TEMPLATE_PUBLISHED, brandId, saved, TemplateStatus.APPROVED, actorId);
+		return saved;
 	}
 
 	@PreAuthorize("hasAuthority('TEMPLATE:RETIRE') and " + BRAND_ADMIN + " and " + STEP_UP)
 	@Transactional
 	public CollectibleTemplate retire(UUID brandId, UUID collectionId, UUID templateId,
 			Authentication authentication) {
-		CollectibleTemplate template = findNested(brandId, collectionId, templateId);
+		CollectibleTemplate template = findNestedForChange(brandId, collectionId, templateId);
 		requireStatus(template, TemplateStatus.PUBLISHED);
-		template.transition(TemplateStatus.RETIRED, CatalogActor.userId(authentication), Instant.now(), null);
-		return templateRepository.save(template);
+		UUID actorId = CatalogActor.userId(authentication);
+		template.transition(TemplateStatus.RETIRED, actorId, Instant.now(), null);
+		CollectibleTemplate saved = templateRepository.save(template);
+		record(AuditAction.TEMPLATE_RETIRED, brandId, saved, TemplateStatus.PUBLISHED, actorId);
+		return saved;
 	}
 
-	private CollectibleTemplate findNested(UUID brandId, UUID collectionId, UUID templateId) {
+	private void record(AuditAction action, UUID brandId, CollectibleTemplate template, TemplateStatus before,
+			UUID actorId) {
+		audit.record(AuditEvent.of(action, AuditOutcome.SUCCESS, AuditActor.user(actorId))
+				.on("TEMPLATE", template.getTemplateId()).inBrand(brandId)
+				.changed(AuditState.of("status", before.name()),
+						AuditState.of("status", template.getPublishStatus().name())));
+	}
+
+	private CollectibleTemplate findNestedForChange(UUID brandId, UUID collectionId, UUID templateId) {
 		findCollection(brandId, collectionId);
-		return find(collectionId, templateId);
+		return findForChange(collectionId, templateId);
 	}
 
 	private Collection findCollection(UUID brandId, UUID collectionId) {
@@ -217,6 +240,13 @@ public class CollectibleTemplateService {
 
 	private CollectibleTemplate find(UUID collectionId, UUID templateId) {
 		return templateRepository.findByTemplateIdAndCollectionId(templateId, collectionId)
+				.orElseThrow(() -> new TemplateNotFoundException(
+						"No template " + templateId + " for collection " + collectionId));
+	}
+
+	/** Locks the template first, so that its status is still true when the change is written and recorded. */
+	private CollectibleTemplate findForChange(UUID collectionId, UUID templateId) {
+		return templateRepository.findForChange(templateId, collectionId)
 				.orElseThrow(() -> new TemplateNotFoundException(
 						"No template " + templateId + " for collection " + collectionId));
 	}

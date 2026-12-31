@@ -8,11 +8,14 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.collectb.brand.entity.Brand;
 import com.example.collectb.brand.model.BrandLicenseStatus;
+
+import jakarta.persistence.LockModeType;
 
 /** Spring Data repository for {@link Brand}. */
 public interface BrandRepository extends JpaRepository<Brand, UUID> {
@@ -20,6 +23,11 @@ public interface BrandRepository extends JpaRepository<Brand, UUID> {
 	boolean existsByBrandCode(String brandCode);
 
 	boolean existsByName(String name);
+
+	/** For a change of status: a second one waits here, and then sees the status the first one left. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select b from Brand b where b.brandId = :brandId")
+	Optional<Brand> findForChange(@Param("brandId") UUID brandId);
 
 	@Query("select b.name from Brand b")
 	List<String> findAllNames();
