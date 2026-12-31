@@ -259,6 +259,52 @@ class IdentityAuditIT {
 						org.assertj.core.groups.Tuple.tuple(only.formatted("WRITE"), null));
 	}
 
+	/** SEC-08: on a brand role these would open the whole platform to its holders. */
+	@Test
+	void onlyAPlatformRoleCanGetAPermissionForThePlatform() throws Exception {
+		String brand = role("BRAND");
+		String platform = role("PLATFORM");
+		String other = JsonPath.read(permission("E08_OTHER:READ").getContentAsString(), "$.permissionId");
+		for (String key : List.of("AUDIT_EVENT:READ", "PLATFORM_IDENTITY:MANAGE", "PLATFORM_BRAND:MANAGE")) {
+			String id = jdbc.queryForObject("SELECT permission_id::text FROM permission WHERE permission_key = ?",
+					String.class, key);
+			MockHttpServletResponse refused = send(put("/api/v1/roles/" + brand + "/permissions/" + id).with(admin()));
+			assertThat(refused.getStatus()).as(key).isEqualTo(400);
+			assertThat(refused.getContentAsString()).contains(key, "PLATFORM", "BRAND");
+			assertThat(holders(id, brand)).isZero();
+
+			String grant = "/api/v1/roles/" + platform + "/permissions/" + id;
+			try {
+				assertThat(send(put(grant).with(admin())).getStatus()).isEqualTo(204);
+				assertThat(holders(id, platform)).isOne();
+			}
+			finally {
+				jdbc.update("DELETE FROM role_permission WHERE role_id = ?::uuid", platform);
+			}
+			assertThat(rename(id, "E08_AWAY:READ")).as(key).isEqualTo(400);
+		}
+		// nor by giving a permission that a brand role holds such a name afterwards
+		assertThat(send(put("/api/v1/roles/" + brand + "/permissions/" + other).with(admin())).getStatus()).isEqualTo(204);
+		assertThat(rename(other, "PLATFORM_E08:MANAGE")).isEqualTo(400);
+		assertThat(rename(other, "E08_OTHER:WRITE")).isEqualTo(200);
+	}
+
+	private int rename(String permission, String key) throws Exception {
+		return send(json(put("/api/v1/roles/permissions/" + permission), permissionBody(key)).with(admin())).getStatus();
+	}
+
+	private int holders(String permission, String role) {
+		return jdbc.queryForObject("SELECT count(*) FROM role_permission WHERE permission_id = ?::uuid AND role_id = ?::uuid",
+				Integer.class, permission, role);
+	}
+
+	private String role(String type) throws Exception {
+		return JsonPath.read(send(json(post("/api/v1/roles"), """
+				{"roleName": "E08_%s", "roleType": "%s", "description": "x", "privileged": false}"""
+				.formatted(UUID.randomUUID().toString().substring(0, 8).toUpperCase(), type)).with(admin()))
+				.getContentAsString(), "$.roleId");
+	}
+
 	@Test
 	void aPermissionKeyTheLogCannotHoldIsRefused() throws Exception {
 		for (String key : List.of("two words:READ", "lower:read", "NOACTION", "A:" + "B".repeat(63))) {

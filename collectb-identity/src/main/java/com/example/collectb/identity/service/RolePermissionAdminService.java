@@ -36,6 +36,8 @@ public class RolePermissionAdminService {
 
 	private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
 	private static final String IDENTITY_MANAGE_KEY = "PLATFORM_IDENTITY:MANAGE";
+	private static final String AUDIT_READ_KEY = "AUDIT_EVENT:READ";
+	private static final String PLATFORM_ROLE_TYPE = "PLATFORM";
 	private static final java.util.regex.Pattern ROLE_IDENTIFIER = java.util.regex.Pattern.compile("[A-Z][A-Z0-9_]{1,29}");
 
 	/** The form every check is written in. The length is what an audit entry can hold. */
@@ -131,6 +133,11 @@ public class RolePermissionAdminService {
 				});
 		if (!key.equals(permission.getPermissionKey())) {
 			// changes what every role with this permission may do
+			if (platformOnly(key) || platformOnly(permission.getPermissionKey())) {
+				// a role of a brand may already hold it, and the checks in the code depend on the exact key
+				throw new IllegalStateException("Cannot rename " + permission.getPermissionKey() + " to " + key
+						+ " (one of them is a platform-wide permission)");
+			}
 			record("PERMISSION", permissionId, AuditState.of("permission", permission.getPermissionKey()),
 					AuditState.of("permission", key));
 		}
@@ -187,6 +194,10 @@ public class RolePermissionAdminService {
 		if (rolePermissionRepository.existsByRoleIdAndPermissionId(roleId, permissionId)) {
 			return;
 		}
+		if (platformOnly(permission.getPermissionKey()) && !PLATFORM_ROLE_TYPE.equals(role.getRoleType())) {
+			throw new IllegalStateException(permission.getPermissionKey() + " applies to all brands, so only a role of type "
+					+ PLATFORM_ROLE_TYPE + " can have it; " + role.getRoleName() + " is of type " + role.getRoleType());
+		}
 		rolePermissionRepository.save(new RolePermission(roleId, permissionId));
 		record("ROLE", roleId, null, grantState(role, permission));
 		log.info("Granted permission {} to role {}", permissionId, roleId);
@@ -216,6 +227,14 @@ public class RolePermissionAdminService {
 	private void record(String objectType, UUID objectId, AuditState before, AuditState after) {
 		audit.record(AuditEvent.of(AuditAction.ROLE_PERMISSIONS_CHANGED, AuditOutcome.SUCCESS, AuditActors.current())
 				.on(objectType, objectId).changed(before, after));
+	}
+
+	/**
+	 * Permissions that reach over all brands. Their checks do not ask which role the permission came from, so on a brand
+	 * role they would open the platform to its holders (SEC-08).
+	 */
+	private static boolean platformOnly(String key) {
+		return key.startsWith("PLATFORM_") || AUDIT_READ_KEY.equals(key);
 	}
 
 	private static String requirePermissionKey(String value) {

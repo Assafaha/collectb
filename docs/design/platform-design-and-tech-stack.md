@@ -92,7 +92,7 @@ These principles recur throughout the source and are collected here so they can 
 | Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
 | Brand applications (D-08) | Deferred (2026-12-30). A Platform Admin creates each brand after an agreement made outside the platform; "For brands" on the public site is an information and contact page. Suspending, reinstating and revoking a brand stay in scope. |
 | Continuity (D-10) | Exports first (2026-12-30): collector and brand exports, a read-only verification mode, public verification and a runbook are built; escrow, successor operator and step-in rights stay contractual (§7). None of it is built yet. |
-| Audit events (D-11) | An append-only audit table in its own module, written with the change it records and not through the outbox, because it holds an IP address (2026-12-30). Never passwords, tokens, names or e-mail addresses. Built (2026-12-31): the table, its writer, the identity events, brand and template decisions, and an API and an admin portal page for platform administrators to read the log (E-03 to E-05, E-10, E-11). |
+| Audit events (D-11) | An append-only audit table in its own module, written with the change it records and not through the outbox, because it holds an IP address (2026-12-30). Never passwords, tokens, names or e-mail addresses. Built (2026-12-31): the table, its writer, the identity events, brand and template decisions, and an API and an admin portal page for platform administrators to read the log (E-03 to E-05, E-10, E-11). The permission for it, and every `PLATFORM_` permission, can only be given to a role of type PLATFORM (SEC-08). |
 | Sign-in limit (SEC-03) | After 5 wrong passwords in a row an account takes no password for 1 minute, growing to at most 15; the answer is the same whether the account exists or not (2026-12-31). Browsers the account signed in with before are counted apart, so a guesser cannot keep the owner out there (SEC-05). A limit per address works once the deployment names its proxies in `collectb.web.trusted-proxies` (SEC-06, built, empty by default). |
 | Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
@@ -1023,7 +1023,7 @@ The PLATFORM_ADMIN role provides platform-wide governance and operational admini
 | BLOCKCHAIN_TRANSACTION:READ | View blockchain submission and reconciliation status. |
 | CUSTODIAL_WALLET:READ_METADATA | View non-secret wallet metadata and operational status. |
 | PLATFORM_REPORT:READ | View platform-wide operational reports. |
-| AUDIT_EVENT:READ | View administrative audit events across platform scopes, subject to purpose and data-minimization controls. Built (E-05): needs a platform-scoped role, shows people as ids, and every read is recorded. |
+| AUDIT_EVENT:READ | View administrative audit events across platform scopes, subject to purpose and data-minimization controls. Built (E-05): needs a platform-scoped role and can only be granted to one (SEC-08), shows people as ids, and every read is recorded. |
 | PLATFORM_CONFIGURATION:READ | View platform-level configuration. |
 | PLATFORM_CONFIGURATION:UPDATE | Modify approved non-secret platform settings. |
 | FEATURE_FLAG:READ / FEATURE_FLAG:UPDATE | View or change approved capability rollout state. |

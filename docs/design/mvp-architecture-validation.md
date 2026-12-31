@@ -581,7 +581,7 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 
 **Reading the log (E-05, built; the loop chose the details).** `GET /api/v1/audit-events` lists entries newest first, filtered by actor, object, action and time; `GET /api/v1/audit-events/{id}` shows one.
 
-- **Who:** `AUDIT_EVENT:READ` and a role with platform scope. The log covers all brands, so the permission on a brand role gives nothing to somebody who has only brand roles. Only `PLATFORM_ADMIN` has it; the compliance role gets it when somebody needs it.
+- **Who:** `AUDIT_EVENT:READ` and a role with platform scope. The log covers all brands, so the permission on a brand role would give nothing to somebody who has only brand roles. Only a role of type `PLATFORM` can get it, or any permission whose name starts with `PLATFORM_` (SEC-08): their checks do not ask which role the permission came from, so on a brand role they would open the platform to its holders. Such a permission cannot be renamed, and none can be renamed to one. Only `PLATFORM_ADMIN` has it; when compliance staff need it, they get a role of type `PLATFORM`.
 - **Personal data:** people are ids, never names. The IP address and browser are left out of the list and shown for one entry at a time.
 - **The read is recorded** as `PRIVILEGED_READ` on `AUDIT_EVENT`, with what was looked for, before anything is shown.
 - **Paging** follows the last entry seen (`nextCursor`, at most 100 a page), because entries are added while somebody reads.

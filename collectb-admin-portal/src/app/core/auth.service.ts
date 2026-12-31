@@ -24,7 +24,8 @@ const authConfig: AuthConfig = {
   scope: 'collectb.read collectb.write',
   oidc: false,
   requireHttps: false,
-  showDebugInformation: true,
+  // never true: the library then writes access and refresh tokens to the browser console (SEC-08)
+  showDebugInformation: false,
   // The access token is short-lived (15 min, see Oauth2ClientSeeder); without this the SPA has
   // no way to notice/renew it, so an open tab silently starts getting 401s on every API call
   // once it expires even though the user never "logged out". timeoutFactor controls how early
