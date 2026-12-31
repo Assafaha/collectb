@@ -44,7 +44,9 @@ class RegistrationLimitTest {
 		use("2001:db8:1:2::1");
 		assertThat(limit.allows("2001:db8:1:2:ffff::9")).isFalse();
 		assertThat(limit.allows("2001:db8:1:3::1")).isTrue();
-		for (String address : new String[] { "10.0.0.1", "127.0.0.1", null }) {
+		use("100.128.0.1");
+		assertThat(limit.allows("100.128.0.1")).isFalse();
+		for (String address : new String[] { "10.0.0.1", "127.0.0.1", "100.64.0.1", "100.127.255.254", null }) {
 			use(address);
 			assertThat(limit.allows(address)).isTrue();
 		}

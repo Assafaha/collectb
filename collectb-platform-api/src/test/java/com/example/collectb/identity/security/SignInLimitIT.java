@@ -135,7 +135,9 @@ class SignInLimitIT {
 		assertThat(page(email, RIGHT).getRedirectedUrl()).isEqualTo("/login?unavailable");
 		assertThat(api(email, RIGHT).getStatus()).isEqualTo(503);
 		assertThat(mvc.perform(get("/login").param("unavailable", "")).andReturn().getResponse().getContentAsString())
-				.contains("does not work right now").doesNotContain("Invalid username");
+				.contains("not working right now", "id=\"unavailable\"").doesNotContain("Invalid email");
+		assertThat(mvc.perform(get("/login").param("error", "")).andReturn().getResponse().getContentAsString())
+				.contains("Invalid email or password", "id=\"error\"").doesNotContain("not working");
 	}
 
 	private static RequestPostProcessor from(String address) {

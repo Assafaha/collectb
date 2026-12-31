@@ -97,11 +97,11 @@ public class PlatformUserRegistrationService {
 		if (email == null || email.isBlank()) {
 			throw new IllegalArgumentException("email is required");
 		}
-		String normalized = email.trim();
+		String normalized = email.trim().toLowerCase(Locale.ROOT); // first: it can make the address longer
 		if (!normalized.contains("@") || normalized.length() > MAX_EMAIL
 				|| normalized.chars().anyMatch(Character::isISOControl)) {
 			throw new IllegalArgumentException("email must be valid");
 		}
-		return normalized.toLowerCase(Locale.ROOT);
+		return normalized;
 	}
 }

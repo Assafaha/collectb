@@ -46,7 +46,7 @@ describe("Register", () => {
   });
 
   it("says when there were too many registrations", async () => {
-    const reason = "Too many registrations from your network. Please try again in an hour.";
+    const reason = "Your account was not created. Please try again in up to an hour.";
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(reason, { status: 429 })));
     render(<Register />);
 

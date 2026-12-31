@@ -232,6 +232,15 @@ class IdentityAuditIT {
 	}
 
 	@Test
+	void anAdministratorCannotMakeAnAccountThatCouldNotSignIn() throws Exception {
+		for (String address : List.of("a\\u0007b@example.com", "x".repeat(320) + "@example.com")) {
+			assertThat(send(json(post("/api/v1/users/accounts"), """
+					{"email": "%s", "displayName": "Made", "actorType": "BRAND_USER"}""".formatted(address))
+					.with(admin())).getStatus()).isEqualTo(400);
+		}
+	}
+
+	@Test
 	void changesToWhatARoleMayDoAreRecorded() throws Exception {
 		String name = "E04_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
 		String role = JsonPath.read(send(json(post("/api/v1/roles"), """

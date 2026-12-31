@@ -202,7 +202,8 @@ public class SignInLimit {
 			InetAddress parsed = InetAddress.getByName(address);
 			byte[] bytes = parsed.getAddress();
 			boolean uniqueLocal = parsed instanceof Inet6Address && (bytes[0] & 0xfe) == 0xfc;
-			if (parsed.isLoopbackAddress() || parsed.isSiteLocalAddress() || parsed.isLinkLocalAddress()
+			boolean shared = bytes.length == 4 && (bytes[0] & 0xff) == 100 && (bytes[1] & 0xc0) == 64; // 100.64.0.0/10
+			if (shared || parsed.isLoopbackAddress() || parsed.isSiteLocalAddress() || parsed.isLinkLocalAddress()
 					|| parsed.isAnyLocalAddress() || uniqueLocal) {
 				return null;
 			}

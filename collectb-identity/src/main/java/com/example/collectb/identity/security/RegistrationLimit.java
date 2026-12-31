@@ -5,6 +5,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +20,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class RegistrationLimit {
+
+	private static final Logger log = LoggerFactory.getLogger(RegistrationLimit.class);
 
 	/** Enough for a household, an office or a small event behind one address. */
 	static final int PER_ADDRESS = 30;
@@ -50,8 +54,12 @@ public class RegistrationLimit {
 			if (window == null || !window.started().plus(WINDOW).isAfter(now)) {
 				window = new Window(now, 0);
 			}
-			if (window.attempts() >= PER_ADDRESS) {
-				return false; // does not make the wait longer
+			if (window.attempts() >= PER_ADDRESS) { // does not make the wait longer
+				if (window.attempts() == PER_ADDRESS) {
+					log.warn("Registrations refused: too many from one address"); // once, or trying would fill the log
+					networks.put(network, new Window(window.started(), PER_ADDRESS + 1));
+				}
+				return false;
 			}
 			networks.put(network, new Window(window.started(), window.attempts() + 1));
 			return true;

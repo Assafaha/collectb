@@ -1581,3 +1581,4 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - During an outage the login page says that signing in does not work, instead of calling the password wrong.
 - Apart from this card: `TradeIT` and `BidIT` set deadlines to exactly now by the database's clock, while the API uses its own; TradeIT failed once in a full run. They now set them a minute back.
 - Verified with RegistrationLimitTest, RegistrationLimitIT, SignInLimitIT and the collector portal's tests, lint and build.
+- Reviews: the 429 and the outage page say nothing about an account. Fixed: proxies in 100.64.0.0/10 counted as public, which would have given all visitors one limit; the length of an address was checked before lower-casing it; refused registrations and taken e-mail addresses went to the application log; clearer texts, and the login page's messages are now tied to the email field for screen readers.

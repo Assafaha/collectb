@@ -57,9 +57,9 @@ public class AuthController {
 	@PostMapping("/api/v1/auth/register")
 	public ResponseEntity<?> register(@RequestBody RegisterRequest request, HttpServletRequest http) {
 		if (!registrations.allows(http.getRemoteAddr())) {
-			log.warn("Registration refused: too many from one address");
 			return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-					.body("Too many registrations from your network. Please try again in an hour.");
+					.body("Your account was not created. There were too many sign-up attempts from your internet "
+							+ "connection, which you may share with others. Please try again in up to an hour.");
 		}
 		PlatformUser user = registrationService.registerCollector(
 				new PlatformUserRegistrationRequest(request.email(), request.displayName(), request.password()));
@@ -102,7 +102,7 @@ public class AuthController {
 
 	@ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
 	public ResponseEntity<String> handleBadRequest(RuntimeException ex) {
-		log.warn("Request rejected: {}: {}", ex.getClass().getSimpleName(), ex.getMessage());
+		log.warn("Request rejected: {}", ex.getClass().getSimpleName()); // the message can hold an e-mail address
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
 	}
 }

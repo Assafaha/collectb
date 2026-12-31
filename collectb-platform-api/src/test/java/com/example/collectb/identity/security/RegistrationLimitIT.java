@@ -52,6 +52,8 @@ class RegistrationLimitIT {
 	void anAddressThatCouldNotSignInIsRefused() throws Exception {
 		assertThat(register("a\\u0007b@example.com", "127.0.0.1").getStatus()).isEqualTo(400);
 		assertThat(register("x".repeat(320) + "@example.com", "127.0.0.1").getStatus()).isEqualTo(400);
+		// one letter that lower case makes two of: 320 before, 321 after
+		assertThat(register("\u0130" + "x".repeat(307) + "@example.com", "127.0.0.1").getStatus()).isEqualTo(400);
 		String email = UUID.randomUUID() + "@example.com";
 		assertThat(register(email + "\\t", "127.0.0.1").getStatus()).isEqualTo(201);
 		assertThat(accounts(email)).isOne();
