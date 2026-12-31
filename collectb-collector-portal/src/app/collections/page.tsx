@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FilterBar, SearchBox } from "@/components/Filters";
 import { Pager } from "@/components/Pager";
@@ -53,6 +53,7 @@ function Brands() {
   const key = href(page);
   const [result, setResult] = useState<Result>();
   const [options, setOptions] = useState<PublicBrand[]>([]);
+  const box = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     // without the list the brand filter is simply not offered
@@ -72,7 +73,10 @@ function Brands() {
   }, [page, q, brand, onSale]);
 
   // a changed filter starts again at the first page
-  const apply = (change: Partial<Filters>) => router.replace(hrefOf({ ...filters, ...change }), { scroll: false });
+  function apply(change: Partial<Filters>) {
+    const typed = box.current?.value.trim() ?? q;
+    router.replace(hrefOf({ ...filters, q: typed, ...change }), { scroll: false });
+  }
   const filtered = !!q || !!brand || onSale;
   // the answer for another address is not shown while this one loads
   const current = result?.key === key ? result : undefined;
@@ -81,7 +85,12 @@ function Brands() {
   return (
     <>
       <FilterBar>
-        <SearchBox label="Search brands and collections" value={q} onSearch={(text) => apply({ q: text })} />
+        <SearchBox
+          inputRef={box}
+          label="Search brands and collections"
+          value={q}
+          onSearch={(text) => apply({ q: text })}
+        />
         {options.length > 1 && (
           <label>
             Brand
@@ -105,7 +114,7 @@ function Brands() {
       </FilterBar>
       {filtered && (
         <p>
-          <Link href="/collections" replace scroll={false}>
+          <Link href="/collections" replace scroll={false} onClick={() => box.current && (box.current.value = "")}>
             Clear filters
           </Link>
         </p>

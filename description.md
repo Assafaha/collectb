@@ -1554,3 +1554,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Found on the way: the collector portal's proxy does not add the visitor's address but passes on what the visitor sent, so it may be named only behind a load balancer that adds it. Written down in the design doc and the portal's README.
 - Verified with TrustedProxiesTest (a real connection to a small server) and TrustedProxiesIT (the whole API: the limit and the audit entry).
 - Reviews: no header trick gets past a correctly named proxy. Fixed: `server.tomcat.remoteip.*` would have turned on Spring Boot's own, looser support unnoticed; the pinned setting was an older name that Spring Boot 4.4 drops; `0.0.0.0/00` passed. Left for SEC-09: addresses with a port, and IPv6 networks in the second factor's limit.
+
+
+## 2026-12-31 - Two filter gaps in the collector portal
+- My collection's filters and sort are kept for the tab (sessionStorage), per account, so a reload or a visit to another page keeps them.
+- On the Collections pages, search text typed but not submitted now goes along when a dropdown or checkbox changes.
+- Verified: 199 portal tests, lint, build. No screen or text changed, so no ux review or guide edit.

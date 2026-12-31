@@ -87,10 +87,10 @@ describe("Collections", () => {
     expect(replace).toHaveBeenLastCalledWith("/collections?q=kan", { scroll: false });
 
     fireEvent.change(screen.getByLabelText("Brand"), { target: { value: "b2" } });
-    expect(replace).toHaveBeenLastCalledWith("/collections?brand=b2", { scroll: false });
+    expect(replace).toHaveBeenLastCalledWith("/collections?q=kan&brand=b2", { scroll: false });
 
     fireEvent.click(screen.getByLabelText("With packs on sale"));
-    expect(replace).toHaveBeenLastCalledWith("/collections?onSale=true", { scroll: false });
+    expect(replace).toHaveBeenLastCalledWith("/collections?q=kan&onSale=true", { scroll: false });
   });
 
   it("ends the search when the box is emptied, and says when a search finds no card", async () => {
@@ -105,6 +105,35 @@ describe("Collections", () => {
     expect(await screen.findByRole("heading", { name: "No cards match “zzz”" })).toBeInTheDocument();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
     expect(replace).toHaveBeenLastCalledWith("/collections/c1", { scroll: false });
+  });
+
+  it("takes typed search text along when another filter changes", async () => {
+    catalog();
+    render(<Collections />);
+    await screen.findByRole("link", { name: "Kanto" });
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: " joh " } });
+    fireEvent.change(screen.getByLabelText("Brand"), { target: { value: "b2" } });
+    expect(replace).toHaveBeenLastCalledWith("/collections?q=joh&brand=b2", { scroll: false });
+    cleanup();
+
+    catalog({ "/collections/c1": collection, "/collections/c1/rarities": [], "/collections/c1/templates?page=0&size=24": page([]) });
+    render(<Item />);
+    await screen.findByText("No cards released yet");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "owl" } });
+    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "NAME" } });
+    expect(replace).toHaveBeenLastCalledWith("/collections/c1?q=owl&sort=NAME", { scroll: false });
+  });
+
+  it("empties typed but unsubmitted text when the filters are cleared", async () => {
+    query.value = "brand=b2";
+    catalog();
+    render(<Collections />);
+    await screen.findByRole("link", { name: "Johto" });
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "joh" } });
+    fireEvent.click(screen.getByRole("link", { name: "Clear filters" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
   });
 
   it("shows one chosen brand", async () => {
