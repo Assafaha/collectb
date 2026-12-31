@@ -1298,6 +1298,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Proposed two contracts (cards, checkpoints) in `docs/design/contracts/ICollectb.sol` with `blockchain-contract-spec.md`: all-or-nothing batches of at most 100 (the port allows 500), replay-safe request ids, one reveal per token, no proxy.
 - Six decisions are listed for the owner; the design docs only link the draft until it is reviewed. The Solidity was not compiled and nothing is deployed.
 
+## 2026-12-20 - Owner accepted the B-06 decisions
+- No upgrade proxy; holder transfers blocked behind a one-way switch; a burn skips an already burned token; the reveal anchors the metadata file hash; batches of at most 100; 2-of-3 multisig admin key.
+- Recorded in the spec and design docs. Documentation only; the review of the whole spec before deployment is still open.
+
 ## 2026-12-21 - Card metadata generated per card (CAT-09)
 - Each card now gets an ERC-721 metadata file made by the platform, so the three template fields `metadataSchemaVersion`, `metadataUri` and `metadataHash` are gone from the database, API, portal, guide and seed. `collectb-adc` owns the new write-once table `card_metadata` (random public token, storage key, SHA-256 of the RFC 8785 canonical file) and generates the file in two steps: the intent row in the transaction that creates the card, the file after the commit. The file goes to a private area of the brand through new `storePrivate`/`readPrivate` on `MediaStoragePort` (local and S3 adapters).
 - A pack mint now waits, still pending, until every card of the pack has its file. `GET /api/v1/card-metadata/{token}` is public and returns the file only for an issued card whose pack is opened; every other case is the same 404, so a sealed pack's files cannot be found. Decisions taken with the owner on 2026-12-20; the rest followed the architect's recommendations (recorded in `mvp-architecture-validation.md`).
