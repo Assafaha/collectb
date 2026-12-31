@@ -1563,5 +1563,5 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 ## 2026-12-31 - Tokens out of the browser console, audit permission on platform roles only (SEC-08)
 - The admin portal's sign-in library no longer writes access and refresh tokens to the browser console (`showDebugInformation` was always on).
-- `AUDIT_EVENT:READ` can only be granted to a role of type PLATFORM, and no permission a brand role holds can be renamed to it. Compliance staff will need a PLATFORM role to read the log.
-- Verified with IdentityAuditIT and a portal test that signs in through the real library and watches the console.
+- `AUDIT_EVENT:READ` and every `PLATFORM_` permission can only be granted to a role of type PLATFORM, and none of them can be renamed or be the new name of another. The security review found the wider gap: `PLATFORM_IDENTITY:MANAGE` on a brand role would have let its holders make themselves platform administrators. Compliance staff will need a PLATFORM role to read the log.
+- Verified with IdentityAuditIT and a portal test that renews a token through the real library and watches the console.

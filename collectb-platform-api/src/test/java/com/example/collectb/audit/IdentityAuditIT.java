@@ -259,37 +259,38 @@ class IdentityAuditIT {
 						org.assertj.core.groups.Tuple.tuple(only.formatted("WRITE"), null));
 	}
 
-	/** SEC-08: with a brand role holding it, any other platform-wide role would open the log of all brands. */
+	/** SEC-08: on a brand role these would open the whole platform to its holders. */
 	@Test
-	void onlyAPlatformRoleCanGetThePermissionToReadTheLog() throws Exception {
-		String key = "AUDIT_EVENT:READ";
-		String read = jdbc.queryForObject("SELECT permission_id::text FROM permission WHERE permission_key = ?",
-				String.class, key);
+	void onlyAPlatformRoleCanGetAPermissionForThePlatform() throws Exception {
 		String brand = role("BRAND");
-		MockHttpServletResponse refused = send(put("/api/v1/roles/" + brand + "/permissions/" + read).with(admin()));
-		assertThat(refused.getStatus()).isEqualTo(400);
-		assertThat(refused.getContentAsString()).contains("PLATFORM", "BRAND");
-		assertThat(holders(read, brand)).isZero();
-
 		String platform = role("PLATFORM");
-		assertThat(send(put("/api/v1/roles/" + platform + "/permissions/" + read).with(admin())).getStatus())
-				.isEqualTo(204);
-		assertThat(holders(read, platform)).isOne();
-		send(delete("/api/v1/roles/" + platform + "/permissions/" + read).with(admin()));
-
-		// nor by giving another permission its name afterwards; the name has to be free for that
 		String other = JsonPath.read(permission("E08_OTHER:READ").getContentAsString(), "$.permissionId");
-		send(put("/api/v1/roles/" + brand + "/permissions/" + other).with(admin()));
-		jdbc.update("UPDATE permission SET permission_key = 'E08_AWAY:READ' WHERE permission_id = ?::uuid", read);
-		try {
-			String rename = "/api/v1/roles/permissions/" + other;
-			assertThat(send(json(put(rename), permissionBody(key)).with(admin())).getStatus()).isEqualTo(400);
-			assertThat(jdbc.queryForObject("SELECT permission_key FROM permission WHERE permission_id = ?::uuid",
-					String.class, other)).isEqualTo("E08_OTHER:READ");
+		for (String key : List.of("AUDIT_EVENT:READ", "PLATFORM_IDENTITY:MANAGE", "PLATFORM_BRAND:MANAGE")) {
+			String id = jdbc.queryForObject("SELECT permission_id::text FROM permission WHERE permission_key = ?",
+					String.class, key);
+			MockHttpServletResponse refused = send(put("/api/v1/roles/" + brand + "/permissions/" + id).with(admin()));
+			assertThat(refused.getStatus()).as(key).isEqualTo(400);
+			assertThat(refused.getContentAsString()).contains(key, "PLATFORM", "BRAND");
+			assertThat(holders(id, brand)).isZero();
+
+			String grant = "/api/v1/roles/" + platform + "/permissions/" + id;
+			try {
+				assertThat(send(put(grant).with(admin())).getStatus()).isEqualTo(204);
+				assertThat(holders(id, platform)).isOne();
+			}
+			finally {
+				jdbc.update("DELETE FROM role_permission WHERE role_id = ?::uuid", platform);
+			}
+			assertThat(rename(id, "E08_AWAY:READ")).as(key).isEqualTo(400);
 		}
-		finally {
-			jdbc.update("UPDATE permission SET permission_key = ? WHERE permission_id = ?::uuid", key, read);
-		}
+		// nor by giving a permission that a brand role holds such a name afterwards
+		assertThat(send(put("/api/v1/roles/" + brand + "/permissions/" + other).with(admin())).getStatus()).isEqualTo(204);
+		assertThat(rename(other, "PLATFORM_E08:MANAGE")).isEqualTo(400);
+		assertThat(rename(other, "E08_OTHER:WRITE")).isEqualTo(200);
+	}
+
+	private int rename(String permission, String key) throws Exception {
+		return send(json(put("/api/v1/roles/permissions/" + permission), permissionBody(key)).with(admin())).getStatus();
 	}
 
 	private int holders(String permission, String role) {
