@@ -1,8 +1,8 @@
 package com.example.collectb.identity.service;
 
 import java.util.List;
-import java.util.Set;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -44,7 +44,7 @@ public class RolePermissionAdminService {
 	private static final Set<String> STAFF = Set.of("PLATFORM", "SUPPORT", "COMPLIANCE", "SERVICE");
 	/** They act on all brands or collectors without a name that says so. A new one like them belongs here too. */
 	private static final Set<String> OVER_ALL_BRANDS = Set.of("PAYOUT:RUN", "PACK_SALE:REFUND", "PACK_MINT:OPERATE",
-			"PURCHASE_RESTRICTION:MANAGE");
+			"PURCHASE_RESTRICTION:MANAGE", "SUPPORT_USER:VIEW", "COMPLIANCE_AUDIT:VIEW", "SERVICE_API:INVOKE");
 	private static final java.util.regex.Pattern ROLE_IDENTIFIER = java.util.regex.Pattern.compile("[A-Z][A-Z0-9_]{1,29}");
 
 	/** The form every check is written in. The length is what an audit entry can hold. */

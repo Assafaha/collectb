@@ -903,6 +903,7 @@ IDENTITY_CREDENTIAL should store credential metadata, safe references, and hashe
 - Brand users may access only collections, templates, issuance workflows, and reports inside their assigned brand scope.
 - Issuing ADCs (D-06) needs the privileged brand-scoped role `BRAND_ISSUER`, granted per brand by a Brand Admin, with `ADC:ISSUE`, `ADC:READ` and `ADC:CANCEL`. `BRAND_ADMIN` holds `ADC:READ` and `ADC:CANCEL` only; Platform Admin, Brand Editor and Brand Viewer hold none. Nobody may grant the role to themselves, and no second approver is needed for now. Cards from a pack sale are created by the system and need no issuer.
 - Platform admins require privileged permissions for cross-brand configuration and platform-level administration.
+- A permission that acts on all brands or collectors cannot be given to a role of a brand or a collector. `PLATFORM_` permissions and `AUDIT_EVENT:READ` go to roles of type PLATFORM only (SEC-08); every key ending in `_ANY`, and those for refunds, payout runs, mint operations, purchase restrictions and the staff areas, to types PLATFORM, SUPPORT, COMPLIANCE and SERVICE (SEC-11). None of them can be renamed.
 - Support and compliance users require purpose-specific permissions and should receive limited, auditable access.
 - Service accounts must be explicitly scoped and must not be treated as collector or brand human users.
 

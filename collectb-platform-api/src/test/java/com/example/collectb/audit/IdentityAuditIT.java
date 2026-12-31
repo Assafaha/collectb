@@ -303,10 +303,10 @@ class IdentityAuditIT {
 	void aBrandOrCollectorRoleCannotGetAPermissionOverAllBrands() throws Exception {
 		List<String> keys = List.of("PAYOUT:RUN", "PACK_SALE:REFUND", "PACK_MINT:OPERATE", "PURCHASE_RESTRICTION:MANAGE",
 				"CHAT:MODERATE_ANY", "COLLECTOR_PROFILE:READ_ANY", "COLLECTOR_PROFILE:SUSPEND_ANY",
-				"COLLECTOR_PROFILE:CLOSE_ANY");
+				"COLLECTOR_PROFILE:CLOSE_ANY", "SUPPORT_USER:VIEW", "COMPLIANCE_AUDIT:VIEW", "SERVICE_API:INVOKE");
 		// a type somebody made up is refused as well
 		List<String> refusedRoles = List.of(role("BRAND"), role("COLLECTOR"), role("SHOP"));
-		String support = role("SUPPORT");
+		List<String> staffRoles = List.of(role("PLATFORM"), role("SUPPORT"), role("COMPLIANCE"), role("SERVICE"));
 		for (String key : keys) {
 			String id = jdbc.queryForObject("SELECT permission_id::text FROM permission WHERE permission_key = ?",
 					String.class, key);
@@ -316,8 +316,15 @@ class IdentityAuditIT {
 				assertThat(refused.getContentAsString()).contains(key, "COMPLIANCE, PLATFORM, SERVICE, SUPPORT");
 				assertThat(holders(id, role)).isZero();
 			}
-			assertThat(send(put("/api/v1/roles/" + support + "/permissions/" + id).with(admin())).getStatus()).as(key)
-					.isEqualTo(204);
+			for (String role : staffRoles) {
+				try {
+					assertThat(send(put("/api/v1/roles/" + role + "/permissions/" + id).with(admin())).getStatus()).as(key)
+							.isEqualTo(204);
+				}
+				finally {
+					jdbc.update("DELETE FROM role_permission WHERE role_id = ?::uuid", role);
+				}
+			}
 			assertThat(rename(id, "E08_AWAY:READ")).as(key).isEqualTo(400);
 		}
 		String other = JsonPath.read(permission("E11_OTHER:READ").getContentAsString(), "$.permissionId");
