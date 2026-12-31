@@ -1022,7 +1022,7 @@ The PLATFORM_ADMIN role provides platform-wide governance and operational admini
 | BLOCKCHAIN_TRANSACTION:READ | View blockchain submission and reconciliation status. |
 | CUSTODIAL_WALLET:READ_METADATA | View non-secret wallet metadata and operational status. |
 | PLATFORM_REPORT:READ | View platform-wide operational reports. |
-| AUDIT_EVENT:READ | View administrative audit events across platform scopes, subject to purpose and data-minimization controls. Built (E-05): needs a platform-scoped role, shows people as ids, and every read is recorded. |
+| AUDIT_EVENT:READ | View administrative audit events across platform scopes, subject to purpose and data-minimization controls. Built (E-05): needs a platform-scoped role and can only be granted to one (SEC-08), shows people as ids, and every read is recorded. |
 | PLATFORM_CONFIGURATION:READ | View platform-level configuration. |
 | PLATFORM_CONFIGURATION:UPDATE | Modify approved non-secret platform settings. |
 | FEATURE_FLAG:READ / FEATURE_FLAG:UPDATE | View or change approved capability rollout state. |

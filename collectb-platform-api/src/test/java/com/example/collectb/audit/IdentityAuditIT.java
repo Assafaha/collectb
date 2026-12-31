@@ -259,6 +259,51 @@ class IdentityAuditIT {
 						org.assertj.core.groups.Tuple.tuple(only.formatted("WRITE"), null));
 	}
 
+	/** SEC-08: with a brand role holding it, any other platform-wide role would open the log of all brands. */
+	@Test
+	void onlyAPlatformRoleCanGetThePermissionToReadTheLog() throws Exception {
+		String key = "AUDIT_EVENT:READ";
+		String read = jdbc.queryForObject("SELECT permission_id::text FROM permission WHERE permission_key = ?",
+				String.class, key);
+		String brand = role("BRAND");
+		MockHttpServletResponse refused = send(put("/api/v1/roles/" + brand + "/permissions/" + read).with(admin()));
+		assertThat(refused.getStatus()).isEqualTo(400);
+		assertThat(refused.getContentAsString()).contains("PLATFORM", "BRAND");
+		assertThat(holders(read, brand)).isZero();
+
+		String platform = role("PLATFORM");
+		assertThat(send(put("/api/v1/roles/" + platform + "/permissions/" + read).with(admin())).getStatus())
+				.isEqualTo(204);
+		assertThat(holders(read, platform)).isOne();
+		send(delete("/api/v1/roles/" + platform + "/permissions/" + read).with(admin()));
+
+		// nor by giving another permission its name afterwards; the name has to be free for that
+		String other = JsonPath.read(permission("E08_OTHER:READ").getContentAsString(), "$.permissionId");
+		send(put("/api/v1/roles/" + brand + "/permissions/" + other).with(admin()));
+		jdbc.update("UPDATE permission SET permission_key = 'E08_AWAY:READ' WHERE permission_id = ?::uuid", read);
+		try {
+			String rename = "/api/v1/roles/permissions/" + other;
+			assertThat(send(json(put(rename), permissionBody(key)).with(admin())).getStatus()).isEqualTo(400);
+			assertThat(jdbc.queryForObject("SELECT permission_key FROM permission WHERE permission_id = ?::uuid",
+					String.class, other)).isEqualTo("E08_OTHER:READ");
+		}
+		finally {
+			jdbc.update("UPDATE permission SET permission_key = ? WHERE permission_id = ?::uuid", key, read);
+		}
+	}
+
+	private int holders(String permission, String role) {
+		return jdbc.queryForObject("SELECT count(*) FROM role_permission WHERE permission_id = ?::uuid AND role_id = ?::uuid",
+				Integer.class, permission, role);
+	}
+
+	private String role(String type) throws Exception {
+		return JsonPath.read(send(json(post("/api/v1/roles"), """
+				{"roleName": "E08_%s", "roleType": "%s", "description": "x", "privileged": false}"""
+				.formatted(UUID.randomUUID().toString().substring(0, 8).toUpperCase(), type)).with(admin()))
+				.getContentAsString(), "$.roleId");
+	}
+
 	@Test
 	void aPermissionKeyTheLogCannotHoldIsRefused() throws Exception {
 		for (String key : List.of("two words:READ", "lower:read", "NOACTION", "A:" + "B".repeat(63))) {

@@ -1560,3 +1560,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - My collection's filters and sort are kept for the tab (sessionStorage), per account, so a reload or a visit to another page keeps them.
 - On the Collections pages, search text typed but not submitted now goes along when a dropdown or checkbox changes.
 - Verified: 199 portal tests, lint, build. No screen or text changed, so no ux review or guide edit.
+
+## 2026-12-31 - Tokens out of the browser console, audit permission on platform roles only (SEC-08)
+- The admin portal's sign-in library no longer writes access and refresh tokens to the browser console (`showDebugInformation` was always on).
+- `AUDIT_EVENT:READ` can only be granted to a role of type PLATFORM, and no permission a brand role holds can be renamed to it. Compliance staff will need a PLATFORM role to read the log.
+- Verified with IdentityAuditIT and a portal test that signs in through the real library and watches the console.

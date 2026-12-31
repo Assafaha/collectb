@@ -36,6 +36,12 @@ public class RolePermissionAdminService {
 
 	private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
 	private static final String IDENTITY_MANAGE_KEY = "PLATFORM_IDENTITY:MANAGE";
+	/**
+	 * Opens the log of all brands, so only a platform-wide role may hold it: the check asks for the permission and for
+	 * any platform-wide role, and the two could come from different roles.
+	 */
+	private static final String AUDIT_READ_KEY = "AUDIT_EVENT:READ";
+	private static final String PLATFORM_ROLE_TYPE = "PLATFORM";
 	private static final java.util.regex.Pattern ROLE_IDENTIFIER = java.util.regex.Pattern.compile("[A-Z][A-Z0-9_]{1,29}");
 
 	/** The form every check is written in. The length is what an audit entry can hold. */
@@ -131,6 +137,10 @@ public class RolePermissionAdminService {
 				});
 		if (!key.equals(permission.getPermissionKey())) {
 			// changes what every role with this permission may do
+			if (AUDIT_READ_KEY.equals(key)) {
+				rolePermissionRepository.findByPermissionId(permissionId)
+						.forEach(granted -> requirePlatformRole(requireRole(granted.getRoleId())));
+			}
 			record("PERMISSION", permissionId, AuditState.of("permission", permission.getPermissionKey()),
 					AuditState.of("permission", key));
 		}
@@ -187,6 +197,9 @@ public class RolePermissionAdminService {
 		if (rolePermissionRepository.existsByRoleIdAndPermissionId(roleId, permissionId)) {
 			return;
 		}
+		if (AUDIT_READ_KEY.equals(permission.getPermissionKey())) {
+			requirePlatformRole(role);
+		}
 		rolePermissionRepository.save(new RolePermission(roleId, permissionId));
 		record("ROLE", roleId, null, grantState(role, permission));
 		log.info("Granted permission {} to role {}", permissionId, roleId);
@@ -216,6 +229,13 @@ public class RolePermissionAdminService {
 	private void record(String objectType, UUID objectId, AuditState before, AuditState after) {
 		audit.record(AuditEvent.of(AuditAction.ROLE_PERMISSIONS_CHANGED, AuditOutcome.SUCCESS, AuditActors.current())
 				.on(objectType, objectId).changed(before, after));
+	}
+
+	private static void requirePlatformRole(Role role) {
+		if (!PLATFORM_ROLE_TYPE.equals(role.getRoleType())) {
+			throw new IllegalStateException(AUDIT_READ_KEY + " opens the audit log of all brands, so only a role of type "
+					+ PLATFORM_ROLE_TYPE + " can have it; " + role.getRoleName() + " is of type " + role.getRoleType());
+		}
 	}
 
 	private static String requirePermissionKey(String value) {
