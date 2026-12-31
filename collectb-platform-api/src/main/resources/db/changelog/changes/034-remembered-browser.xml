@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- Browsers an account signed in with (SEC-05; Identity context). Only says which count a wrong password goes to;
+	     it signs nobody in. token_hash is the SHA-256 of a random token that only the browser's cookie holds. -->
+	<changeSet id="034-01-remembered-browser" author="claude">
+		<sql>
+			CREATE TABLE remembered_browser (
+				browser_id UUID NOT NULL CONSTRAINT pk_remembered_browser PRIMARY KEY,
+				user_id UUID NOT NULL CONSTRAINT fk_remembered_browser_user
+					REFERENCES platform_user (user_id) ON DELETE CASCADE,
+				token_hash VARCHAR(64) NOT NULL CONSTRAINT uq_remembered_browser_token UNIQUE,
+				last_used_at TIMESTAMPTZ NOT NULL,
+				expires_at TIMESTAMPTZ NOT NULL
+			);
+			CREATE INDEX ix_remembered_browser_user ON remembered_browser (user_id, last_used_at DESC);
+			CREATE INDEX ix_remembered_browser_expiry ON remembered_browser (expires_at);
+		</sql>
+		<rollback>
+			<sql>DROP TABLE IF EXISTS remembered_browser;</sql>
+		</rollback>
+	</changeSet>
+
+</databaseChangeLog>

@@ -1560,3 +1560,11 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - My collection's filters and sort are kept for the tab (sessionStorage), per account, so a reload or a visit to another page keeps them.
 - On the Collections pages, search text typed but not submitted now goes along when a dropdown or checkbox changes.
 - Verified: 199 portal tests, lint, build. No screen or text changed, so no ux review or guide edit.
+
+
+## 2026-12-31 - A guesser cannot keep the owner out of their account (SEC-05)
+- After a sign-in on the login page the browser is remembered for that account (random token in a cookie for `/login` only, its hash in the new table `remembered_browser`). `SignInLimit` counts wrong passwords from such a browser apart from everybody else's, with the same limit.
+- Decided by the loop (the card's recommended option; the numbers are its own): 90 days after the last sign-in, 10 browsers per account, 5 accounts per browser. The cookie replaces neither the password nor the second factor. A right password now clears only the count it was typed under, so the owner signing in from a remembered browser gives a guesser no new tries.
+- From a new browser the owner still waits out the pause. Changing a password, once it exists, must forget the remembered browsers.
+- Verified with RememberedBrowsersIT through the real login page (stolen, made-up, expired and planted cookies).
+- Reviews: no way to more tries than one count per really remembered browser. Fixed: others at the same address could still shut the browser out, planted junk could hide the real token, and a stolen token lived on; each sign-in now replaces it.
