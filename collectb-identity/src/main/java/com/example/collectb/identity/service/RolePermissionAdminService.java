@@ -1,7 +1,9 @@
 package com.example.collectb.identity.service;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -37,7 +39,12 @@ public class RolePermissionAdminService {
 	private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
 	private static final String IDENTITY_MANAGE_KEY = "PLATFORM_IDENTITY:MANAGE";
 	private static final String AUDIT_READ_KEY = "AUDIT_EVENT:READ";
-	private static final String PLATFORM_ROLE_TYPE = "PLATFORM";
+	/** The types of role that may have a permission of the platform, and those that may have one over all brands. */
+	private static final Set<String> PLATFORM_ONLY = Set.of("PLATFORM");
+	private static final Set<String> STAFF = Set.of("PLATFORM", "SUPPORT", "COMPLIANCE", "SERVICE");
+	/** They act on all brands or collectors without a name that says so. A new one like them belongs here too. */
+	private static final Set<String> OVER_ALL_BRANDS = Set.of("PAYOUT:RUN", "PACK_SALE:REFUND", "PACK_MINT:OPERATE",
+			"PURCHASE_RESTRICTION:MANAGE", "SUPPORT_USER:VIEW", "COMPLIANCE_AUDIT:VIEW", "SERVICE_API:INVOKE");
 	private static final java.util.regex.Pattern ROLE_IDENTIFIER = java.util.regex.Pattern.compile("[A-Z][A-Z0-9_]{1,29}");
 
 	/** The form every check is written in. The length is what an audit entry can hold. */
@@ -133,10 +140,10 @@ public class RolePermissionAdminService {
 				});
 		if (!key.equals(permission.getPermissionKey())) {
 			// changes what every role with this permission may do
-			if (platformOnly(key) || platformOnly(permission.getPermissionKey())) {
+			if (typesFor(key).isPresent() || typesFor(permission.getPermissionKey()).isPresent()) {
 				// a role of a brand may already hold it, and the checks in the code depend on the exact key
 				throw new IllegalStateException("Cannot rename " + permission.getPermissionKey() + " to " + key
-						+ " (one of them is a platform-wide permission)");
+						+ " (one of them applies to all brands)");
 			}
 			record("PERMISSION", permissionId, AuditState.of("permission", permission.getPermissionKey()),
 					AuditState.of("permission", key));
@@ -194,10 +201,11 @@ public class RolePermissionAdminService {
 		if (rolePermissionRepository.existsByRoleIdAndPermissionId(roleId, permissionId)) {
 			return;
 		}
-		if (platformOnly(permission.getPermissionKey()) && !PLATFORM_ROLE_TYPE.equals(role.getRoleType())) {
+		typesFor(permission.getPermissionKey()).filter(types -> !types.contains(role.getRoleType())).ifPresent(types -> {
 			throw new IllegalStateException(permission.getPermissionKey() + " applies to all brands, so only a role of type "
-					+ PLATFORM_ROLE_TYPE + " can have it; " + role.getRoleName() + " is of type " + role.getRoleType());
-		}
+					+ String.join(", ", new TreeSet<>(types)) + " can have it; " + role.getRoleName() + " is of type "
+					+ role.getRoleType());
+		});
 		rolePermissionRepository.save(new RolePermission(roleId, permissionId));
 		record("ROLE", roleId, null, grantState(role, permission));
 		log.info("Granted permission {} to role {}", permissionId, roleId);
@@ -231,10 +239,14 @@ public class RolePermissionAdminService {
 
 	/**
 	 * Permissions that reach over all brands. Their checks do not ask which role the permission came from, so on a brand
-	 * role they would open the platform to its holders (SEC-08).
+	 * role they would open the platform to its holders (SEC-08, SEC-11). Gives the types of role that may have the
+	 * permission, or nothing when any role may.
 	 */
-	private static boolean platformOnly(String key) {
-		return key.startsWith("PLATFORM_") || AUDIT_READ_KEY.equals(key);
+	private static Optional<Set<String>> typesFor(String key) {
+		if (key.startsWith("PLATFORM_") || AUDIT_READ_KEY.equals(key)) {
+			return Optional.of(PLATFORM_ONLY);
+		}
+		return key.endsWith("_ANY") || OVER_ALL_BRANDS.contains(key) ? Optional.of(STAFF) : Optional.empty();
 	}
 
 	private static String requirePermissionKey(String value) {

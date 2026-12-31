@@ -1595,3 +1595,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The audit log page searches for the ids in its address, says whose entries it shows, and keeps the address in step when somebody goes on from an entry, so a reload or the Back button shows the same. Something typed never goes into the address.
 - Reviews: the guide had promised to show who tried to sign in, which the log cannot know; the address stayed behind after going on to another person; the page did not say whose entries it showed. Not done: reopening the same person's details on the way back.
 - Verified with the portal's tests and production build. Not looked at in a browser: the local stack was not running.
+
+## 2026-12-31 - Permissions over all brands stay off brand and collector roles (SEC-11)
+- Every permission ending in `_ANY`, and `PAYOUT:RUN`, `PACK_SALE:REFUND`, `PACK_MINT:OPERATE` and `PURCHASE_RESTRICTION:MANAGE`, can only be given to a role of type PLATFORM, SUPPORT, COMPLIANCE or SERVICE, and not be renamed. Their checks do not ask for the brand. The card said to refuse the types BRAND and COLLECTOR; a role's type is free text, so the allowed types are listed instead.
+- The collector portal keeps a started sign-in (with its PKCE verifier) in the tab's sessionStorage, no longer in localStorage. Silent renewal is not affected: the library's hidden frame only hands its address to the page, which reads the stored state itself (read in the library's source, not tried in a browser).
+- Reviews: three seeded staff permissions that nothing checks yet joined the list (`SUPPORT_USER:VIEW`, `COMPLIANCE_AUDIT:VIEW`, `SERVICE_API:INVOKE`). Accepted: whoever starts signing in from two tabs at once can see "Sign-in failed" once, because the server remembers only the last started request; trying again should work.
+- Verified with IdentityAuditIT, and the collector portal's tests, lint and build.
