@@ -7,14 +7,15 @@ that the loop branches from `release`, not `master`.
 
 **The loop never merges or pushes into `master`.** The owner validates `release` and merges it.
 
-**Current epic: E13 (packs and primary purchase).** Edit this line to point the loop elsewhere.
+**Current scope: the whole board, in board order, except PR-01 and PR-02** (owner, 2026-12-30; both are postponed until before
+launch). Edit this line to point the loop elsewhere.
 
 ## Each iteration
 
 1. Bring `release` up to date: if `master` has commits that `release` lacks, merge `master` into it through a PR.
    Finish anything already in flight: an open PR of this loop, a failing check, a merge conflict, a card left
    `in_progress` by this session.
-2. Otherwise take the next ready card of the current epic in status `todo`, in board order (`exec_order`). Never
+2. Otherwise take the next ready card of the current scope in status `todo`, in board order (`exec_order`). Never
    take a card from `backlog`, and never one that another session is working on. A dependency counts as met when its work is merged into
    `release`, even though its card is still `review`.
 3. Branch from the updated `origin/release`. Follow the CLAUDE.md workflow: plan, implement, test, code review,
