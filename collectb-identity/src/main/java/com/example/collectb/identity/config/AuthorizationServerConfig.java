@@ -49,6 +49,7 @@ import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.identity.security.LimitedAuthenticationProvider;
 import com.example.collectb.identity.security.PlatformUserDetailsService;
 import com.example.collectb.identity.security.PlatformUserPrincipal;
+import com.example.collectb.identity.security.RememberedBrowsers;
 import com.example.collectb.identity.security.SameOriginRedirectStrategy;
 import com.example.collectb.identity.security.SignInLimit;
 import com.nimbusds.jose.jwk.JWKSet;
@@ -155,7 +156,7 @@ public class AuthorizationServerConfig {
 	@Bean
 	@Order(2)
 	public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http,
-			JwtAuthenticationConverter jwtAuthenticationConverter, AuditWriter audit) throws Exception {
+			JwtAuthenticationConverter jwtAuthenticationConverter, AuditWriter audit, RememberedBrowsers browsers) throws Exception {
 		// refusals of signed-in users go to the audit log (E-04)
 		http.addFilterAfter(new AccessDeniedAuditFilter(audit),
 				org.springframework.security.web.access.ExceptionTranslationFilter.class);
@@ -208,7 +209,12 @@ public class AuthorizationServerConfig {
 		afterLogin.setDefaultTargetUrl("/");
 		// The saved request is replayed as a relative URL so it stays on the origin the browser used.
 		afterLogin.setRedirectStrategy(new SameOriginRedirectStrategy());
-		http.formLogin(form -> form.loginPage("/login").successHandler(afterLogin).permitAll());
+		http.formLogin(form -> form.loginPage("/login").successHandler((request, response, authentication) -> {
+			if (authentication.getPrincipal() instanceof PlatformUserPrincipal user) {
+				browsers.remember(request, response, user.getUserId()); // SEC-05
+			}
+			afterLogin.onAuthenticationSuccess(request, response, authentication);
+		}).permitAll());
 		// Allows a plain GET to end the session (used by the Angular Brand Portal SPA, which
 		// has no way to obtain/attach a CSRF token for a POST /logout - GET is a "safe" HTTP
 		// method so Spring Security's CsrfFilter does not require a token for it anyway).
@@ -257,11 +263,11 @@ public class AuthorizationServerConfig {
 	 */
 	@Bean
 	public AuthenticationProvider authenticationProvider(PlatformUserDetailsService userDetailsService,
-			PasswordEncoder passwordEncoder, SignInLimit limit,
+			PasswordEncoder passwordEncoder, SignInLimit limit, RememberedBrowsers browsers,
 			org.springframework.context.ApplicationEventPublisher events) {
 		DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
 		provider.setPasswordEncoder(passwordEncoder);
-		return new LimitedAuthenticationProvider(provider, limit, events);
+		return new LimitedAuthenticationProvider(provider, limit, browsers, events);
 	}
 
 	@Bean

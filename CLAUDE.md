@@ -17,7 +17,7 @@ Maven multi-module modular monolith (`pom.xml` is the reactor; Spring Boot 4.1, 
 
 | Module | Owns |
 |---|---|
-| `collectb-identity` | Users, credentials, roles, permissions, scoped role assignments, embedded Spring Authorization Server (OAuth2/OIDC, JWT) |
+| `collectb-identity` | Users, credentials, remembered browsers, roles, permissions, scoped role assignments, embedded Spring Authorization Server (OAuth2/OIDC, JWT) |
 | `collectb-brand` | Brands, brand licensing; (planned, E13) versioned brand commercial terms (hold duration, platform fee, payout schedule) exposed through a port |
 | `collectb-catalog` | Collections, collectible templates, media references, template lifecycle, `BrandCatalogPolicy` port |
 | `collectb-collector` | Collector profiles, account status, eligibility (`CollectorEligibilityPolicy` port), admin suspend/reinstate/close with a status history |
