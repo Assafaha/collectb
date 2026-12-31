@@ -1477,6 +1477,12 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - One change: audit rows do not go through the outbox. D-07 keeps personal data out of outbox events, and an audit row holds an IP address.
 - What was typed in a failed login for an unknown account is not stored: people type passwords into the wrong field.
 
+## 2026-12-30 - A pack is minted in random card order (PK-34h)
+- A pack's mint batch followed the draw. A real contract numbers tokens in batch order, so the token ids of a sealed pack would have shown which slot, and so which rarity odds, each card came from. The batch is now ordered by the cards' random ids. Nothing had leaked: only the sandbox chain is in use.
+- `pack_mint_item.position` is gone, since nothing sent to the chain may follow it. Changeset 017 was edited in place (pre-release rule), so a local database must be recreated: `scripts/dev.ps1 -ResetDb`.
+- The security review found one more place: warnings about missing card metadata files could list a sealed pack's cards in draw order. They now go by card id too.
+- Burns and transfers already went by card id. A new test in `PackOpenIT` sets the draw against the id order; it failed on the old code.
+
 ## 2026-12-30 - Bid and send-card tests wait for the focus
 - `BidForm.test.tsx` checked the focus as soon as the confirmation appeared, sometimes before the effect that moves it had run, and failed CI on an unrelated PR. It and `SendCard.test.tsx` now wait for it. Tests only.
 - Not reproduced locally (24 parallel runs passed before the fix, and 24 after); the CI log shows the text present and the focus not yet moved. All portal tests pass.
