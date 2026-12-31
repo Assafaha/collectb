@@ -13,6 +13,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.collectb.audit.model.AuditAction;
+import com.example.collectb.audit.model.AuditActor;
+import com.example.collectb.audit.model.AuditEvent;
+import com.example.collectb.audit.model.AuditOutcome;
+import com.example.collectb.audit.model.AuditState;
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.catalog.entity.Collection;
 import com.example.collectb.catalog.entity.CollectibleTemplate;
 import com.example.collectb.catalog.entity.Rarity;
@@ -43,11 +49,13 @@ public class CollectibleTemplateService {
 	private final BrandCatalogPolicy brandCatalogPolicy;
 	private final TemplateApprovalHook templateApprovalHook;
 	private final RarityRepository rarityRepository;
+	private final AuditWriter audit;
 
 	public CollectibleTemplateService(CollectibleTemplateRepository templateRepository,
 			CollectionRepository collectionRepository, MediaAssetService mediaAssetService,
 			BrandCatalogPolicy brandCatalogPolicy, TemplateApprovalHook templateApprovalHook,
-			RarityRepository rarityRepository) {
+			RarityRepository rarityRepository, AuditWriter audit) {
+		this.audit = audit;
 		this.templateRepository = templateRepository;
 		this.collectionRepository = collectionRepository;
 		this.mediaAssetService = mediaAssetService;
@@ -176,6 +184,7 @@ public class CollectibleTemplateService {
 		log.info("Reviewed template templateId={} decision={} reviewer={}", templateId, next, actorId);
 		CollectibleTemplate saved = templateRepository.save(template);
 		if (next == TemplateStatus.APPROVED) {
+			record(AuditAction.TEMPLATE_APPROVED, brandId, saved, TemplateStatus.READY_FOR_REVIEW, actorId);
 			// Edition size is immutable from here on (D-01); prepare serials in the same transaction.
 			templateApprovalHook.onTemplateApproved(saved.getTemplateId(), saved.getEditionSize());
 		}
@@ -190,8 +199,11 @@ public class CollectibleTemplateService {
 		requireStatus(collection, CollectionStatus.APPROVED, CollectionStatus.PUBLISHED);
 		CollectibleTemplate template = find(collectionId, templateId);
 		requireStatus(template, TemplateStatus.APPROVED);
-		template.transition(TemplateStatus.PUBLISHED, CatalogActor.userId(authentication), Instant.now(), null);
-		return templateRepository.save(template);
+		UUID actorId = CatalogActor.userId(authentication);
+		template.transition(TemplateStatus.PUBLISHED, actorId, Instant.now(), null);
+		CollectibleTemplate saved = templateRepository.save(template);
+		record(AuditAction.TEMPLATE_PUBLISHED, brandId, saved, TemplateStatus.APPROVED, actorId);
+		return saved;
 	}
 
 	@PreAuthorize("hasAuthority('TEMPLATE:RETIRE') and " + BRAND_ADMIN + " and " + STEP_UP)
@@ -200,8 +212,19 @@ public class CollectibleTemplateService {
 			Authentication authentication) {
 		CollectibleTemplate template = findNested(brandId, collectionId, templateId);
 		requireStatus(template, TemplateStatus.PUBLISHED);
-		template.transition(TemplateStatus.RETIRED, CatalogActor.userId(authentication), Instant.now(), null);
-		return templateRepository.save(template);
+		UUID actorId = CatalogActor.userId(authentication);
+		template.transition(TemplateStatus.RETIRED, actorId, Instant.now(), null);
+		CollectibleTemplate saved = templateRepository.save(template);
+		record(AuditAction.TEMPLATE_RETIRED, brandId, saved, TemplateStatus.PUBLISHED, actorId);
+		return saved;
+	}
+
+	private void record(AuditAction action, UUID brandId, CollectibleTemplate template, TemplateStatus before,
+			UUID actorId) {
+		audit.record(AuditEvent.of(action, AuditOutcome.SUCCESS, AuditActor.user(actorId))
+				.on("TEMPLATE", template.getTemplateId()).inBrand(brandId)
+				.changed(AuditState.of("status", before.name()),
+						AuditState.of("status", template.getPublishStatus().name())));
 	}
 
 	private CollectibleTemplate findNested(UUID brandId, UUID collectionId, UUID templateId) {

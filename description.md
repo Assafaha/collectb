@@ -1533,3 +1533,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Of the attempts refused in a pause only the first goes to the audit log, because its rows cannot be deleted.
 - Both reviews found a way around the limit: a capital I with a dot (U+0130) in the address matched the same account in the database but had its own counter. The account is now looked up by the same form that is counted. Also fixed: an outage looked like a wrong password, impossible names and empty passwords cost memory and audit rows, and registering from an address over its limit answered 401.
 - Left: somebody who keeps guessing can keep an account paused while they go on (SEC-05); registration still tells whether an address is taken (SEC-07). Verified with SignInLimitTest, SignInLimitIT, LimitedAuthenticationProviderTest and the full backend suite.
+
+## 2026-12-31 - Brand and template decisions in the audit log (E-10)
+- A brand's change of license status and a template's approval, publication and retirement are recorded with the brand, who decided, and the status before and after.
+- The entry is part of the change: neither exists without the other. Setting a brand to the status it already has records nothing.
+- Collectb-brand and collectb-catalog now depend on collectb-audit, like identity and collector. Decisions on collections and packs are not in D-11's list and are not recorded.
+- Verified with LifecycleAuditIT and the full backend suite.
