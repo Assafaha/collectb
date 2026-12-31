@@ -1547,3 +1547,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The details of a user in **Users** now show the user's id, which the search needs. New platform guide "Read the audit log". People stay ids, as D-11 decided.
 - Verified with the portal's tests and build, BrandPortalControllerIT, and in a browser against a stand-in API with made-up entries, not against the running stack.
 - Reviews: failed sign-ins name nobody under "Who", so the page says how to find them; only whole ids are searched, and an e-mail address is never sent; the public guide no longer says which refused sign-ins are left out. Older gaps are on SEC-08, a link from a user's details on E-12.
+
+## 2026-12-31 - The visitor's address behind our proxies (SEC-06)
+- New setting `collectb.web.trusted-proxies`: only the proxies named there are believed when they say where a request comes from. The limits on wrong passwords and second-factor codes per address and the audit log then use the visitor's address. Empty by default, because the hosting is not decided.
+- Unclear entries, host names and networks of everybody stop the start. Spring's own forwarded-header support is pinned off: in Kubernetes it would turn itself on and believe every private address.
+- Found on the way: the collector portal's proxy does not add the visitor's address but passes on what the visitor sent, so it may be named only behind a load balancer that adds it. Written down in the design doc and the portal's README.
+- Verified with TrustedProxiesTest (a real connection to a small server) and TrustedProxiesIT (the whole API: the limit and the audit entry).
+- Reviews: no header trick gets past a correctly named proxy. Fixed: `server.tomcat.remoteip.*` would have turned on Spring Boot's own, looser support unnoticed; the pinned setting was an older name that Spring Boot 4.4 drops; `0.0.0.0/00` passed. Left for SEC-09: addresses with a port, and IPv6 networks in the second factor's limit.
