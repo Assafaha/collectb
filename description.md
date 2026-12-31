@@ -1519,3 +1519,17 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - My collection: search (name or serial), brand, collection, status, how I got it, duplicates only, sort within each brand, beside the rarity chips. Filtered in the browser, which already holds every card; the Vault now returns `collectionId`, `collectionName` and `rarityLevel`.
 - "Rarest first" follows the brand's own rarity order, not the fixed name list the card frames use.
 - Verified: 61 targeted integration tests, 194 portal tests, lint, build; code and ux reviews; screens checked against a stand-in API, not the real one. Left: keep My collection's filters across a reload, apply typed search text when a dropdown changes, one ungrouped list when sorted.
+
+## 2026-12-31 - Error answers no longer repeat what was sent as HTML (SEC-04)
+- A test over all GET endpoints showed the problem was real: brand, catalog, pack, user and admin addresses repeated markup from the link in an error page a browser reads as HTML or SVG.
+- Two central fixes instead of one per controller: every text answer is plain text, and a value of the wrong type is answered with the parameter's name only. The separate handlers in the audit and public catalog controllers are gone.
+- Spring's own general error page stays HTML for a browser; it escapes what it shows.
+- Verified with ErrorAnswersIT, which failed before the fix and covers new GET endpoints by itself.
+
+## 2026-12-31 - Limit on wrong passwords (SEC-03)
+- After 5 wrong passwords in a row an account takes no password for 1 minute, then 2, 4, 8 and at most 15. The login page and the login API share the limit; the login page says so in its error text.
+- The answer is the same for a wrong password and an unknown, closed or paused account. The login API answered a closed account differently before; fixed.
+- A limit per address (300 in 15 minutes) applies to public addresses only: behind the portal proxies everybody has the proxy's address. Forwarded headers must be configured before launch.
+- Of the attempts refused in a pause only the first goes to the audit log, because its rows cannot be deleted.
+- Both reviews found a way around the limit: a capital I with a dot (U+0130) in the address matched the same account in the database but had its own counter. The account is now looked up by the same form that is counted. Also fixed: an outage looked like a wrong password, impossible names and empty passwords cost memory and audit rows, and registering from an address over its limit answered 401.
+- Left: somebody who keeps guessing can keep an account paused while they go on (SEC-05); registration still tells whether an address is taken (SEC-07). Verified with SignInLimitTest, SignInLimitIT, LimitedAuthenticationProviderTest and the full backend suite.

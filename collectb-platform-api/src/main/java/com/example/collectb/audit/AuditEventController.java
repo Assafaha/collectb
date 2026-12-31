@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -16,7 +15,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.example.collectb.audit.model.AuditAction;
 import com.example.collectb.audit.model.AuditEntry;
@@ -141,20 +139,6 @@ public class AuditEventController {
 
 	@ExceptionHandler(IllegalArgumentException.class)
 	public ResponseEntity<String> handleInvalid(IllegalArgumentException ex) {
-		return badRequest(ex.getMessage());
-	}
-
-	/**
-	 * A value of the wrong type. Without this the handler above would get the cause, whose message repeats what was
-	 * typed: a link with markup in it would then run in the browser of whoever follows it.
-	 */
-	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
-	public ResponseEntity<String> handleMismatch(MethodArgumentTypeMismatchException ex) {
-		return badRequest(ex.getName() + " is not valid");
-	}
-
-	/** Always plain text, also for a browser that asks for HTML. */
-	private static ResponseEntity<String> badRequest(String message) {
-		return ResponseEntity.badRequest().contentType(MediaType.TEXT_PLAIN).body(message);
+		return ResponseEntity.badRequest().body(ex.getMessage());
 	}
 }

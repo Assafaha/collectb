@@ -65,7 +65,7 @@ public class PlatformUserDetailsService implements UserDetailsService {
 	@Override
 	@Transactional(readOnly = true)
 	public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-		PlatformUser user = platformUserRepository.findByEmail(email)
+		PlatformUser user = platformUserRepository.findByEmail(SignInLimit.name(email))
 				.orElseThrow(() -> {
 					// not what was typed: it may be a password in the wrong field
 					log.warn("loadUserByUsername: no platform_user found");

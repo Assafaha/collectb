@@ -92,8 +92,11 @@ public class SignInAuditListener {
 			return;
 		}
 		try {
-			UUID account = users.findByEmail(attempt.getName()).map(PlatformUser::getUserId).orElse(null);
+			UUID account = users.findByEmail(SignInLimit.name(attempt.getName())).map(PlatformUser::getUserId).orElse(null);
 			AuditEvent failed = AuditEvent.of(AuditAction.LOGIN_FAILED, AuditOutcome.FAILURE, AuditActor.unknown());
+			if (event.getException() instanceof SignInLimitedException) { // the password was not looked at
+				failed = failed.changed(null, AuditState.of("reason", "LIMITED"));
+			}
 			audit.recordAlone(account == null ? failed : failed.on("USER", account));
 		}
 		catch (RuntimeException ex) {

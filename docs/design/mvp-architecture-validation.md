@@ -559,7 +559,17 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 - **When the log cannot be written:** no sign-in, no token, no change and no privileged read. A refusal stays a refusal, and the loss is logged.
 - **Permission keys** must now be `RESOURCE:ACTION` in upper case, at most 64 characters, so that every one fits an entry. Creating a role, and creating, renaming and deleting a permission, is recorded as `ROLE_PERMISSIONS_CHANGED` too.
 - **Not covered:** `PASSWORD_CHANGED` has no writer because passwords cannot be changed yet. `TOKEN_REVOKED` is ready but not used: the revocation endpoint is closed to public clients, and both portals are public. A request for something of another brand that is answered with "not found" is not a refusal and is not recorded.
-- **Before public launch:** nothing limits how often somebody may try to sign in, and each failed attempt adds a row that cannot be deleted (SEC-03).
+- **Attempts refused by the sign-in limit (SEC-03):** only the first of each pause is recorded, with `reason: LIMITED`, because rows cannot be deleted.
+
+**Sign-in limit (SEC-03, built; the details were chosen without asking the owner).** `LimitedAuthenticationProvider` puts `SignInLimit` around the one password check, so the login page and the login API share it.
+
+- **Per account:** after 5 wrong passwords in a row no password is checked for 1 minute, then 2, 4, 8 and at most 15 after each further 5. Tries during a pause do not extend it, a right password or a day without tries clears it. The account is what was typed, known or not, so the answer is the same for a wrong password, an unknown, closed or paused account. A refusal by the limit comes back faster, which shows the pause but not whether the account exists.
+- **Per address:** 300 wrong passwords in 15 minutes, for public addresses only. A proxy with a private address stands for everybody behind it, where this limit would let one attacker shut out all. A portal server that reaches the API from a public address has the same problem, so before launch the portals' own addresses must be trusted for forwarded headers (SEC-06). Until then nothing stops one guess on each of very many accounts.
+- **Known limits:** counts are in memory per instance and are lost on a restart. Somebody who keeps guessing can keep an account paused while they go on; people already signed in are not affected (SEC-05). An attempt counts until its password is checked, so after four wrong ones a double click with the right one can show the error once.
+- **One spelling:** the account is looked up by the same lower-case form the limit counts by, because the database folds some letters differently. A name no account can have, or an empty password, is refused without counting or recording it.
+- **Only for signing in:** registration still says when an e-mail address is taken (SEC-07).
+
+**Error answers (SEC-04, built).** Every text the API answers with is sent as `text/plain` (`PlainTextAnswers`) unless JSON was asked for, never as HTML, and a parameter of the wrong type is answered with its name only (`InvalidValueResolver`, before any controller's own handler). Before this, a crafted link could put markup into an error page of our origin. `ErrorAnswersIT` tries every GET endpoint, so a new one is covered without a test of its own.
 
 **Reading the log (E-05, built; the loop chose the details).** `GET /api/v1/audit-events` lists entries newest first, filtered by actor, object, action and time; `GET /api/v1/audit-events/{id}` shows one.
 
