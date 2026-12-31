@@ -104,7 +104,8 @@ class TrustedProxies implements WebServerFactoryCustomizer<ConfigurableTomcatWeb
 
 		private static boolean isPlain(String address) {
 			try {
-				return address != null && !address.startsWith("[") && InetAddress.ofLiteral(address) != null;
+				// no address at all: the visitor is gone already, which says nothing about the proxy
+				return address == null || !address.startsWith("[") && InetAddress.ofLiteral(address) != null;
 			}
 			catch (IllegalArgumentException ex) {
 				return false;

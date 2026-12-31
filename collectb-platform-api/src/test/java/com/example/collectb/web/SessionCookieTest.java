@@ -26,8 +26,8 @@ import jakarta.servlet.http.HttpServletResponse;
 class SessionCookieTest {
 
 	@ParameterizedTest
-	@CsvSource({ "prod, true", "production, true", "development, false" }) // development runs on plain http
-	void theSessionCookieIsSecureInProduction(String profile, boolean secure) throws Exception {
+	@CsvSource({ "production, true", "staging, true", "development, false" }) // development runs on plain http
+	void theSessionCookieIsSecureExceptInDevelopment(String profile, boolean secure) throws Exception {
 		try (ConfigurableApplicationContext context = new SpringApplicationBuilder(Small.class).profiles(profile)
 				.run("--server.port=0"); HttpClient client = HttpClient.newHttpClient()) {
 			URI uri = URI.create("http://127.0.0.1:" + context.getEnvironment().getProperty("local.server.port") + "/");
