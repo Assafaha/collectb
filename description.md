@@ -1540,3 +1540,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Collectb-brand and collectb-catalog now depend on collectb-audit, like identity and collector. Decisions on collections and packs are not in D-11's list and are not recorded.
 - Both reviews found that two overlapping decisions could overwrite each other and leave the log disagreeing with the stored status. Every change to a template and the brand status change now lock the row before checking its status, so the second one waits and sees what the first one left.
 - Verified with LifecycleAuditIT (its overlap tests fail without the lock) and the full backend suite.
+
+## 2026-12-31 - The visitor's address behind our proxies (SEC-06)
+- New setting `collectb.web.trusted-proxies`: only the proxies named there are believed when they say where a request comes from. The limits on wrong passwords and second-factor codes per address and the audit log then use the visitor's address. Empty by default, because the hosting is not decided.
+- Unclear entries, host names and networks of everybody stop the start. Spring's own forwarded-header support is pinned off: in Kubernetes it would turn itself on and believe every private address.
+- Found on the way: the collector portal's proxy does not add the visitor's address but passes on what the visitor sent, so it may be named only behind a load balancer that adds it. Written down in the design doc and the portal's README.
+- Verified with TrustedProxiesTest (a real connection to a small server) and TrustedProxiesIT (the whole API: the limit and the audit entry).

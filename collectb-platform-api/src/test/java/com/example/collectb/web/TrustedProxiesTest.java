@@ -1,0 +1,84 @@
+package com.example.collectb.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse.BodyHandlers;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.WebServer;
+import org.springframework.mock.env.MockEnvironment;
+
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+/** Over a real connection, which comes from 127.0.0.1: the header is handled by the server, not by Spring. */
+class TrustedProxiesTest {
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {
+			// nobody is trusted, or somebody else is
+			"''                    | 198.51.100.7                         | 127.0.0.1",
+			"10.0.0.0/8            | 198.51.100.7                         | 127.0.0.1",
+			// the proxy is trusted: the visitor's address, never what the visitor wrote in front of it
+			"127.0.0.1             | 198.51.100.7                         | 198.51.100.7",
+			"127.0.0.1             | 203.0.113.1, 127.0.0.1, 198.51.100.7 | 198.51.100.7",
+			"127.0.0.0/8           | 2001:db8::7                          | 2001:db8::7",
+			// a second proxy counts only if it is named too
+			"127.0.0.1, 10.1.2.3   | 203.0.113.1, 198.51.100.7, 10.1.2.3  | 198.51.100.7",
+			"127.0.0.1             | 198.51.100.7, 10.1.2.3               | 10.1.2.3",
+			// the proxy sent no header
+			"127.0.0.1             | ''                                   | 127.0.0.1" })
+	void onlyATrustedProxyIsBelieved(String trusted, String header, String seen) throws Exception {
+		assertThat(seenBy(trusted, header)).isEqualTo(seen + " http");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "proxy.internal", "0.0.0.0/0", "::/0", "10.0.0.0/33", "10.0.0", "10.0.0.1,", "10\\..*", "*",
+			"999.1.1.1" })
+	void whatIsNotClearlyAnAddressStopsTheStart(String trusted) {
+		assertThatThrownBy(() -> new TrustedProxies(trusted, new MockEnvironment()))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining(TrustedProxies.PROPERTY);
+	}
+
+	@Test
+	void springsOwnSupportMustStayOff() {
+		for (String strategy : new String[] { "native", "framework" }) {
+			MockEnvironment environment = new MockEnvironment().withProperty("server.forward-headers-strategy", strategy);
+			assertThatThrownBy(() -> new TrustedProxies("", environment)).isInstanceOf(IllegalStateException.class);
+		}
+	}
+
+	private static String seenBy(String trusted, String header) throws Exception {
+		TomcatServletWebServerFactory factory = new TomcatServletWebServerFactory(0);
+		new TrustedProxies(trusted, new MockEnvironment()).customize(factory);
+		WebServer server = factory.getWebServer(context -> context.addServlet("seen", new Seen()).addMapping("/"));
+		server.start();
+		try (HttpClient client = HttpClient.newHttpClient()) {
+			HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getPort() + "/"))
+					.header("X-Forwarded-Proto", "https");
+			if (!header.isEmpty()) {
+				request.header("X-Forwarded-For", header);
+			}
+			return client.send(request.build(), BodyHandlers.ofString()).body();
+		}
+		finally {
+			server.stop();
+		}
+	}
+
+	private static class Seen extends HttpServlet {
+		@Override
+		protected void doGet(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
+			response.getWriter().print(request.getRemoteAddr() + " " + request.getScheme());
+		}
+	}
+}

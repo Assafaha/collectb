@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 /**
  * Limits how often one user can submit codes to {@code /mfa}, and how often one address can (M-07), on top of the
  * per-user factor lock. Counts are per application instance and in memory. Behind the portal proxies every user has
- * the proxy's address until forwarded headers from a trusted proxy are configured, so the address limit is only a high
+ * the proxy's address until {@code collectb.web.trusted-proxies} names them (SEC-06), so the address limit is only a high
  * backstop, and a user who is over their own limit does not use it up.
  */
 @Component

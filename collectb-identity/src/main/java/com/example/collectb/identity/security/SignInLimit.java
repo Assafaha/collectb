@@ -27,8 +27,8 @@ import org.springframework.stereotype.Component;
  * back. Counts are per application instance and in memory, like those of the second factor.
  *
  * <p>There is a limit per address too, but not for private addresses: a proxy there stands for everybody behind it, and
- * one attacker would shut out all. A proxy with a public address must be a trusted one for forwarded headers (SEC-06),
- * or the same happens.
+ * one attacker would shut out all. A proxy with a public address must be named in {@code collectb.web.trusted-proxies}
+ * (SEC-06), or the same happens.
  */
 @Component
 public class SignInLimit {
