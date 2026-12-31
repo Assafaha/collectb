@@ -1604,5 +1604,6 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 
 ## 2026-12-31 - Public addresses must be https in production (SEC-12)
 - The OAuth protected-resource metadata, and the pointer to it in a 401, name the configured issuer address, no longer the scheme and host of the request.
-- `PublicAddressGuard` refuses to start prod/production unless `collectb.oauth2.issuer-uri` and `collectb.card-metadata.public-api-url` are https with a public host name: no IP address, no name for local use, and not unset. Nothing checked this before. The loop took the card's recommended option.
+- `PublicAddressGuard` refuses to start outside the development and test profiles unless `collectb.oauth2.issuer-uri` and `collectb.card-metadata.public-api-url` are https with a public host name: no IP address, no name for local use, and not unset. Nothing checked this before. The loop took the card's recommended option.
+- Reviews: `/userinfo` has a chain of its own and was missed at first; the guard checked only the exact names prod and production. Both fixed. Left for SEC-13, older and needed before the first deployment: both portals are registered with redirect addresses of the visitor's own computer in every profile, where Spring accepts any port, so a program there could obtain a 15-minute access token of somebody signed in.
 - Verified with PublicAddressGuardTest and ProtectedResourceMetadataIT.

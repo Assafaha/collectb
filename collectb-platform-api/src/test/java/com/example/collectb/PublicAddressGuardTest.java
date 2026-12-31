@@ -10,7 +10,7 @@ class PublicAddressGuardTest {
 
 	private static void check(String profile, String property, String address) {
 		MockEnvironment environment = new MockEnvironment();
-		environment.setActiveProfiles(profile);
+		environment.setActiveProfiles(profile.split(","));
 		PublicAddressGuard.ADDRESSES.forEach(name -> environment.setProperty(name, "https://api.collectb.com"));
 		environment.setProperty(property, address);
 		PublicAddressGuard guard = new PublicAddressGuard();
@@ -21,10 +21,10 @@ class PublicAddressGuardTest {
 	@Test
 	void productionNeedsPublicHttpsAddresses() {
 		for (String property : PublicAddressGuard.ADDRESSES) {
-			for (String profile : new String[] { "prod", "production" }) {
+			for (String profile : new String[] { "prod", "production", "Prod", "staging", "development,prod" }) {
 				for (String refused : new String[] { "", "http://api.collectb.com", "http://localhost:8080",
 						"https://localhost", "https://LOCALHOST.", "https://api.localhost", "https://127.0.0.1:8080",
-						"https://10.0.0.5", "https://[::1]", "https://api", "https://api.internal",
+						"https://10.0.0.5", "https://[::1]", "https://api", "https://api.internal", "https://api.default.svc",
 						"https://user@api.collectb.com", "https://api.collectb.com?a=b", "https://api.collectb.com#a",
 						"api.collectb.com", "https://", "not an address" }) {
 					assertThatThrownBy(() -> check(profile, property, refused)).as(refused)

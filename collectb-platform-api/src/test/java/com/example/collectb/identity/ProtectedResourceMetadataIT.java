@@ -7,6 +7,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,11 +51,20 @@ class ProtectedResourceMetadataIT {
 	void a401PointsToItAtTheConfiguredAddress() throws Exception {
 		HttpResponse<String> badToken = get("/api/v1/users/me", "Authorization", "Bearer not-a-token");
 		HttpResponse<String> noToken = get("/api/v1/users/me", "X-Requested-With", "XMLHttpRequest");
-		for (HttpResponse<String> refused : java.util.List.of(badToken, noToken)) {
+		// answered by the authorization server's own chain
+		HttpResponse<String> userInfo = get("/userinfo", "Authorization", "Bearer not-a-token");
+		for (HttpResponse<String> refused : List.of(badToken, noToken, userInfo)) {
 			assertThat(refused.statusCode()).isEqualTo(401);
 			assertThat(refused.headers().allValues("WWW-Authenticate")).singleElement().asString()
 					.contains("resource_metadata=\"https://api.collectb.example" + METADATA + "\"")
 					.doesNotContain("127.0.0.1");
 		}
+	}
+
+	@Test
+	void aBrowserIsStillSentToTheLoginPage() throws Exception {
+		HttpResponse<String> page = get("/api/v1/users/me", "Accept", "text/html");
+		assertThat(page.statusCode()).isEqualTo(302);
+		assertThat(page.headers().firstValue("Location")).get().asString().endsWith("/login");
 	}
 }
