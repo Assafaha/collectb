@@ -108,7 +108,7 @@ class TradeIT extends MarketScenario {
 		Sale sale = agreed(2400);
 		confirm(bob, sale).andExpect(status().isOk());
 		UUID first = tradeId(sale);
-		jdbc.update("UPDATE trade_order SET expires_at = now() WHERE trade_id = ?", first);
+		jdbc.update("UPDATE trade_order SET expires_at = now() - interval '1 minute' WHERE trade_id = ?", first);
 		pay(bob, first).andExpect(status().isConflict());
 		trades.recover();
 		assertThat(stateOf(first)).isEqualTo("EXPIRED");
@@ -123,7 +123,7 @@ class TradeIT extends MarketScenario {
 
 		// the bid's own time ran out while the buyer was at the till
 		confirm(bob, sale).andExpect(status().isOk());
-		jdbc.update("UPDATE bid SET expires_at = now() WHERE bid_id = ?", sale.bid());
+		jdbc.update("UPDATE bid SET expires_at = now() - interval '1 minute' WHERE bid_id = ?", sale.bid());
 		as(bob, post(ME + "/trades/" + tradeId(sale) + "/cancel")).andExpect(status().isOk());
 		mine(bob).andExpect(jsonPath("$.items[0].status").value("EXPIRED"));
 		inbox(alice).andExpect(jsonPath("$.answers[0].status").value("CLOSED"));

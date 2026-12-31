@@ -154,7 +154,7 @@ class BidIT extends MarketScenario {
 		inbox(alice).andExpect(jsonPath("$.bids").isEmpty());
 
 		answer(alice, bid, card, 2400, 2328).andExpect(status().isOk());
-		jdbc.update("UPDATE bid SET expires_at = now() WHERE bid_id = ?", bid);
+		jdbc.update("UPDATE bid SET expires_at = now() - interval '1 minute' WHERE bid_id = ?", bid);
 		mine(bob).andExpect(jsonPath("$.items[0].status").value("EXPIRED"))
 				.andExpect(jsonPath("$.items[0].answers").isEmpty());
 		assertThat(bids.expireDue(10)).isEqualTo(1);
