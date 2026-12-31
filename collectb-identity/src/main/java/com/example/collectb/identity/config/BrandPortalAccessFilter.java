@@ -11,6 +11,7 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.identity.security.PlatformUserDetailsService;
 import com.example.collectb.identity.security.PlatformUserPrincipal;
 
@@ -31,8 +32,10 @@ class BrandPortalAccessFilter extends OncePerRequestFilter {
 
 	private final PlatformUserDetailsService users;
 	private final RequestCache requestCache;
+	private final AuditWriter audit;
 
-	BrandPortalAccessFilter(PlatformUserDetailsService users, RequestCache requestCache) {
+	BrandPortalAccessFilter(PlatformUserDetailsService users, RequestCache requestCache, AuditWriter audit) {
+		this.audit = audit;
 		this.users = users;
 		this.requestCache = requestCache;
 	}
@@ -49,6 +52,7 @@ class BrandPortalAccessFilter extends OncePerRequestFilter {
 			chain.doFilter(request, response);
 			return;
 		}
+		AccessDeniedAuditFilter.record(audit, "CLIENT", BrandPortalAccess.CLIENT_ID, null);
 		String prompt = request.getParameter("prompt");
 		if (prompt != null && Arrays.asList(prompt.split("\\s+")).contains("none")) {
 			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "This account may not use the brand portal");

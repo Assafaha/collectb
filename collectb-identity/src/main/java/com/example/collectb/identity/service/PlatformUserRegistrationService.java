@@ -6,6 +6,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.collectb.audit.model.AuditAction;
+import com.example.collectb.audit.model.AuditActor;
+import com.example.collectb.audit.model.AuditEvent;
+import com.example.collectb.audit.model.AuditOutcome;
+import com.example.collectb.audit.model.AuditState;
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.identity.entity.IdentityCredential;
 import com.example.collectb.identity.entity.PlatformUser;
 import com.example.collectb.identity.entity.Role;
@@ -29,11 +35,13 @@ public class PlatformUserRegistrationService {
 	private final RoleAssignmentRepository roleAssignmentRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final CollectorRegistrationPort collectorRegistrationPort;
+	private final AuditWriter audit;
 
 	public PlatformUserRegistrationService(PlatformUserRepository platformUserRepository,
 			IdentityCredentialRepository identityCredentialRepository, RoleRepository roleRepository,
 			RoleAssignmentRepository roleAssignmentRepository, PasswordEncoder passwordEncoder,
-			CollectorRegistrationPort collectorRegistrationPort) {
+			CollectorRegistrationPort collectorRegistrationPort, AuditWriter audit) {
+		this.audit = audit;
 		this.platformUserRepository = platformUserRepository;
 		this.identityCredentialRepository = identityCredentialRepository;
 		this.roleRepository = roleRepository;
@@ -73,6 +81,10 @@ public class PlatformUserRegistrationService {
 
 		// Runs last, inside this transaction: a failure rolls back the user, credential and role assignment.
 		collectorRegistrationPort.onCollectorRegistered(savedUser.getUserId(), savedUser.getDisplayName());
+		audit.record(AuditEvent
+				.of(AuditAction.USER_CREATED, AuditOutcome.SUCCESS, AuditActor.user(savedUser.getUserId()))
+				.on("USER", savedUser.getUserId()).changed(null, AuditState.of("actorType", ActorType.COLLECTOR.name())
+						.and("status", savedUser.getAccountStatus().name()).and("role", collectorRole.getRoleName())));
 
 		return savedUser;
 	}

@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.collectb.audit.PrivilegedReads;
 import com.example.collectb.brand.entity.Brand;
 import com.example.collectb.brand.service.BrandNotFoundException;
 import com.example.collectb.brand.service.BrandService;
@@ -59,8 +60,11 @@ public class UsersController {
 
 	private final BrandService brandService;
 	private final RoleAssignmentAdminService roleAssignmentAdminService;
+	private final PrivilegedReads privilegedReads;
 
-	public UsersController(BrandService brandService, RoleAssignmentAdminService roleAssignmentAdminService) {
+	public UsersController(BrandService brandService, RoleAssignmentAdminService roleAssignmentAdminService,
+			PrivilegedReads privilegedReads) {
+		this.privilegedReads = privilegedReads;
 		this.brandService = brandService;
 		this.roleAssignmentAdminService = roleAssignmentAdminService;
 	}
@@ -68,6 +72,7 @@ public class UsersController {
 	@GetMapping
 	public List<PlatformUserRowResponse> listUsers(Authentication authentication) {
 		if (isPlatformAdmin(authentication)) {
+			privilegedReads.allUsers(authentication);
 			return roleAssignmentAdminService.listAllPlatformUsersOverview().stream()
 					.map(this::toRowResponse)
 					.toList();
@@ -206,6 +211,7 @@ public class UsersController {
 	 *  restricted to the caller's managed Brands, including the derived permission set. */
 	@GetMapping("/{userId}")
 	public UserDetailResponse getUserDetail(@PathVariable UUID userId, Authentication authentication) {
+		privilegedReads.user(userId, authentication);
 		PlatformUserSummary summary = roleAssignmentAdminService.getUserSummary(userId, authentication);
 		List<RoleAssignmentDetailResponse> roleAssignments = roleAssignmentAdminService
 				.listAssignmentsForUser(userId, authentication).stream()

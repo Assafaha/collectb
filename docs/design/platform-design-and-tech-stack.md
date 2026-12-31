@@ -92,7 +92,7 @@ These principles recur throughout the source and are collected here so they can 
 | Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
 | Brand applications (D-08) | Deferred (2026-12-30). A Platform Admin creates each brand after an agreement made outside the platform; "For brands" on the public site is an information and contact page. Suspending, reinstating and revoking a brand stay in scope. |
 | Continuity (D-10) | Exports first (2026-12-30): collector and brand exports, a read-only verification mode, public verification and a runbook are built; escrow, successor operator and step-in rights stay contractual (§7). None of it is built yet. |
-| Audit events (D-11) | An append-only audit table in its own module, written with the change it records and not through the outbox, because it holds an IP address (2026-12-30). Never passwords, tokens, names or e-mail addresses. The table and its writer are built (2026-12-31, E-03); recording events (E-04) and reading them (E-05) are not. |
+| Audit events (D-11) | An append-only audit table in its own module, written with the change it records and not through the outbox, because it holds an IP address (2026-12-30). Never passwords, tokens, names or e-mail addresses. Built (2026-12-31): the table, its writer and the identity events (E-03, E-04). Not built: reading the log (E-05) and recording brand and template decisions (E-10). |
 | Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
 | Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
@@ -825,7 +825,7 @@ This milestone should produce a reusable identity layer that every other module 
 - Implement role-based and permission-based authorization for collector, brand, platform, support, compliance, and service-account actions.
 - Support brand-scoped authorization so brand users can only access resources belonging to their assigned brand.
 - Map authenticated identities to domain objects such as Collector, Brand Membership, Platform Admin, Support Agent, Compliance User, and Service Account.
-- Emit audit events for login, failed login, token issuance, role changes, permission changes, privileged access, and access denial. The event names, the fields and what is never stored are decided in D-11 ([mvp-architecture-validation.md](mvp-architecture-validation.md)); the log is built, recording these events is not.
+- Emit audit events for login, failed login, token issuance, role changes, permission changes, privileged access, and access denial. The event names, the fields and what is never stored are decided in D-11 ([mvp-architecture-validation.md](mvp-architecture-validation.md)); built (E-04), except that nobody can read the log yet.
 
 ### 5.2 Identity Tables and Role Model
 

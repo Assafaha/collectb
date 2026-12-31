@@ -524,11 +524,11 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 - `BRAND_EDITOR` prepares content and may submit for review but must never approve its own work, issue/mint/assign ADCs, administer users, or perform lifecycle actions; destructive operations are blocked once content is approved, published, referenced by an ADC, or needed for provenance.
 - `PLATFORM_ADMIN` is not a superuser: no catalog authoring, ADC issuance, custody operations, blockchain submission, or asset-lifecycle actions. The source adds separation-of-duties roles — `PLATFORM_SECURITY_ADMIN`, `PLATFORM_COMPLIANCE_ADMIN`, `PLATFORM_OPERATIONS_ADMIN`, `PLATFORM_ASSET_OPERATOR` (freeze/recovery/burn under case-based dual approval), and a time-limited break-glass `PLATFORM_SUPER_ADMIN` — none of which exist yet. The permission catalog is version-controlled and deployed with the application, not created at runtime.
 - Neither specified role includes ADC issuance and the source gives no `BRAND_ADMIN` specification; who may issue was decided in D-06 (a brand-scoped `BRAND_ISSUER`).
-- Identity milestone acceptance includes "unauthorized cross-brand access is denied **and written to the audit trail**" and traceable sensitive identity events (actor, actor type, source, timestamp, object, correlation ID). The audit log exists (E-03) but nothing writes to it yet (E-04), so those events (login, failed login, token issuance, role/permission changes, privileged access, access denial) are not persisted. What they will hold is decided in D-11 below.
+- Identity milestone acceptance includes "unauthorized cross-brand access is denied **and written to the audit trail**" and traceable sensitive identity events (actor, actor type, source, timestamp, object, correlation ID). They are recorded since E-04 (D-11 below); before it, those events (login, failed login, token issuance, role/permission changes, privileged access, access denial) were not persisted. What they will hold is decided in D-11 below.
 
 ### Decision D-11 (2026-12-30): identity audit events
 
-**Chosen by the loop: the card's recommended option (A), with one change marked below. The owner can overrule it.** The table and its writer are built (E-03); nothing writes to it yet (E-04) and nobody can read it yet (E-05).
+**Chosen by the loop: the card's recommended option (A), with one change marked below. The owner can overrule it.** The table and its writer (E-03) and the identity events (E-04) are built. Nobody can read the log yet (E-05), and the lifecycle decisions in the last row are not recorded yet (E-10).
 
 | Question | Decision |
 |---|---|
@@ -541,18 +541,25 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 |---|---|
 | `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `LOGOUT` | Somebody signs in, fails to, or signs out |
 | `TOKEN_ISSUED`, `TOKEN_REVOKED` | With the client and the scopes, never the token |
-| `MFA_ENROLLED`, `MFA_DISABLED`, `MFA_SUCCEEDED`, `MFA_FAILED`, `RECOVERY_CODE_USED` | The second factor is set up, removed or used |
-| `USER_CREATED`, `USER_STATUS_CHANGED`, `PASSWORD_CHANGED` | An account changes |
+| `MFA_ENROLLED`, `MFA_DISABLED`, `MFA_SUCCEEDED`, `MFA_FAILED`, `RECOVERY_CODE_USED`, `RECOVERY_CODES_REPLACED` | The second factor is set up, removed or used |
+| `USER_CREATED`, `USER_STATUS_CHANGED`, `USER_RENAMED`, `PASSWORD_CHANGED` | An account changes; for a collector suspended, reinstated or closed by platform staff the object is the collector |
 | `ROLE_ASSIGNED`, `ROLE_REVOKED`, `ROLE_PERMISSIONS_CHANGED` | With the role and the brand it applies to |
 | `PRIVILEGED_READ` | Platform staff open somebody's personal data |
 | `ACCESS_DENIED` | A signed-in user is refused, including for another brand |
 | `BRAND_STATUS_CHANGED`, `TEMPLATE_APPROVED`, `TEMPLATE_PUBLISHED`, `TEMPLATE_RETIRED` | Lifecycle decisions |
 
-**Fields:** event id, time, actor id and type (user, service, system, or unknown for a failed login without an account), source IP and user agent, action, object type and id, brand, outcome, correlation id, and the state before and after as ids and states only.
+**Fields:** event id, time, actor id and type (user, service, system, or unknown for a failed login, where only the account that was tried is known), source IP and user agent, action, object type and id, brand, outcome, correlation id, and the state before and after as ids and states only.
 
 **Never stored:** passwords, tokens, codes, secrets, and names or e-mail addresses. A failed login for an unknown account is stored without what was typed, because people type passwords into the wrong field.
 
 **The log (E-03, built).** `collectb-audit` owns `audit_event` (changelog 033) and `AuditWriter`, which has two methods and no others: `record` joins the transaction of the change and fails without one; `recordAlone` commits on its own, for failures and refusals. The writer adds the id, time, source and correlation id itself. Ids and states must look like one (at most 64 letters, digits and `._:-`), which keeps out e-mail addresses, free text and long tokens; it cannot recognise a password or a short code, so callers never pass one. Entries have no foreign keys, so they outlive what they are about. Triggers refuse update, delete and truncate, but not to somebody who owns the table, which today is the application's own login (PK-26). The IP address is the one that connected: behind a proxy, the deployment has to say which forwarded headers to trust.
+
+**Identity events (E-04, built).** One listener on Spring Security's own events records sign-ins, failed sign-ins, sign-outs (also through `/connect/logout`) and tokens for the login page and the login API alike; a request with a bearer token is not a sign-in. Changes to accounts, roles, permissions and the second factor are recorded in their own transaction. A filter records every 403 answered to a signed-in user after the CSRF check, whoever decided it, with the endpoint and the brand in the address, and passes the refusal on unchanged; an account turned away at the sign-in of the brand portal is recorded with that client. `PRIVILEGED_READ` covers platform staff opening the list of users, the users of a brand, another user, or a collector; the entry is written first.
+
+- **When the log cannot be written:** no sign-in, no token, no change and no privileged read. A refusal stays a refusal, and the loss is logged.
+- **Permission keys** must now be `RESOURCE:ACTION` in upper case, at most 64 characters, so that every one fits an entry. Creating a role, and creating, renaming and deleting a permission, is recorded as `ROLE_PERMISSIONS_CHANGED` too.
+- **Not covered:** `PASSWORD_CHANGED` has no writer because passwords cannot be changed yet. `TOKEN_REVOKED` is ready but not used: the revocation endpoint is closed to public clients, and both portals are public. A request for something of another brand that is answered with "not found" is not a refusal and is not recorded.
+- **Before public launch:** nothing limits how often somebody may try to sign in, and each failed attempt adds a row that cannot be deleted (SEC-03).
 
 ## Platform continuity requirements
 
@@ -616,7 +623,7 @@ The target is one Maven module per business boundary, assembled into the deploya
 | Collector | `collectb-collector` module implemented (P2): profile entity, self read (`GET /api/v1/collectors/me`), admin read (`GET /api/v1/admin/collectors/{id}`, `COLLECTOR_PROFILE:READ_ANY`), and the `CollectorEligibilityPolicy` port. Profile is created at registration via `CollectorRegistrationPort` (adapter in platform-api). | Future ADC issuance consumes `CollectorEligibilityPolicy`; KYC/onboarding flows and status-change endpoints are not built. |
 | ADC and Ownership | `collectb-adc` module exists: the `adc`, `edition_serial` and `edition_counter` tables (A-02) and the `Adc` entity with its status guard (A-03). Serial allocation, issuance orchestration, ownership, passport and registry are not built. | Add a focused ADC/ownership module; keep the related aggregates internally cohesive while exposing separate ownership operations/contracts. |
 | Custody and Blockchain | No integration module/service found. | Define adapter boundaries now; initially stub/simulate external operations for development. Deploy separately only when security, reliability, or operational ownership warrants it. |
-| Audit, History, Notification | `collectb-audit` holds the audit log and its writer (E-03). No History or Notification module. | Keep event contracts and persistence ownership distinct. Start with reliable in-process/outbox delivery; separate workers/services when needed. |
+| Audit, History, Notification | `collectb-audit` holds the audit log and its writer (E-03); Identity, Collector and the Platform API write to it (E-04). No History or Notification module. | Keep event contracts and persistence ownership distinct. Start with reliable in-process/outbox delivery; separate workers/services when needed. |
 | Community | Rooms, messages, reports, blocks and the collector screens, and the moderation API (CM-01 to CM-06), off in production. Moderation screens not built. | `collectb-community` module with no sibling dependencies; its ports are answered by adapters in Platform API (CM-00, [community-chat.md](community-chat.md)). |
 | Platform API | `collectb-platform-api` is the Spring Boot application and composes Identity, Brand, and Catalog. | Remains the composition/deployment root for business modules; owns application configuration and shared Liquibase changelog. |
 | Admin Portal | `collectb-admin-portal` Angular application | Separate frontend deployment; calls Platform API, not domain databases. |
@@ -896,7 +903,7 @@ The source's MVP functional capabilities mapped to the backlog, so progress agai
 | Custody Service assigns the asset to a collector account using Fireblocks | P4 | Not started. |
 | Collector views the collectible in the portal or mobile app | P6 | Not started (no collector portal or mobile app). |
 | Collector verifies authenticity, ownership, and provenance | P6 | Not started. |
-| Audit, history, and notification around confirmed outcomes | P7 | The audit log exists (E-03); nothing writes to it yet. History and notification not started. |
+| Audit, history, and notification around confirmed outcomes | P7 | The audit log records identity events (E-03, E-04). History and notification not started. |
 | Continuity and portability commitments | P8 (proposed) | Not scheduled. |
 
 ## Current implementation gaps

@@ -17,20 +17,21 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.example.collectb.brandportal.web.BrandUserResponse;
-import com.example.collectb.brandportal.web.GrantBrandUserRequest;
+import com.example.collectb.audit.PrivilegedReads;
 import com.example.collectb.brand.entity.Brand;
 import com.example.collectb.brand.model.BrandLicenseStatus;
-import com.example.collectb.brand.service.BrandNotFoundException;
 import com.example.collectb.brand.service.BrandCommercialTermsService;
+import com.example.collectb.brand.service.BrandNotFoundException;
 import com.example.collectb.brand.service.BrandService;
 import com.example.collectb.brand.service.CommercialTerms;
 import com.example.collectb.brand.service.CommercialTermsConflictException;
-import com.example.collectb.brand.web.BrandResponse;
 import com.example.collectb.brand.web.AddCommercialTermsRequest;
+import com.example.collectb.brand.web.BrandResponse;
 import com.example.collectb.brand.web.CommercialTermsResponse;
 import com.example.collectb.brand.web.CreateBrandRequest;
 import com.example.collectb.brand.web.UpdateLicenseStatusRequest;
+import com.example.collectb.brandportal.web.BrandUserResponse;
+import com.example.collectb.brandportal.web.GrantBrandUserRequest;
 import com.example.collectb.identity.service.RoleAssignmentAdminService;
 
 /**
@@ -60,9 +61,11 @@ public class AdminBrandApiController {
 	private final RoleAssignmentAdminService roleAssignmentAdminService;
 
 	private final BrandCommercialTermsService commercialTerms;
+	private final PrivilegedReads privilegedReads;
 
 	public AdminBrandApiController(BrandService brandService, RoleAssignmentAdminService roleAssignmentAdminService,
-			BrandCommercialTermsService commercialTerms) {
+			BrandCommercialTermsService commercialTerms, PrivilegedReads privilegedReads) {
+		this.privilegedReads = privilegedReads;
 		this.brandService = brandService;
 		this.commercialTerms = commercialTerms;
 		this.roleAssignmentAdminService = roleAssignmentAdminService;
@@ -123,7 +126,8 @@ public class AdminBrandApiController {
 	}
 
 	@GetMapping("/{brandId}/users")
-	public List<BrandUserResponse> listBrandUsers(@PathVariable UUID brandId) {
+	public List<BrandUserResponse> listBrandUsers(@PathVariable UUID brandId, Authentication authentication) {
+		privilegedReads.usersOfBrand(brandId, authentication);
 		return roleAssignmentAdminService.listAssignmentViewsForScope("BRAND", brandId).stream()
 				.map(BrandUserResponse::from)
 				.toList();
