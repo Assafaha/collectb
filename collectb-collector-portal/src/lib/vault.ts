@@ -159,3 +159,36 @@ export function sortVault(items: VaultItem[], sort: VaultSort): VaultItem[] {
   }[sort];
   return [...items].sort(compare);
 }
+
+export interface VaultView {
+  filters: VaultFilters;
+  sort: VaultSort;
+}
+
+const SORT_NAMES: VaultSort[] = ["newest", "oldest", "rarity", "name", "serial"];
+const viewKey = (userId: string) => `collectb.vault-view:${userId}`;
+
+/** The view this tab last had for the account; anything missing or unreadable is the default. */
+export function readVaultView(userId: string | undefined): VaultView {
+  const view: VaultView = { filters: { ...NO_FILTERS }, sort: "newest" };
+  if (!userId) return view;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(viewKey(userId)) ?? "null") as Partial<VaultView> | null;
+    for (const key of Object.keys(NO_FILTERS) as (keyof VaultFilters)[]) {
+      const value = saved?.filters?.[key];
+      if (typeof value === typeof NO_FILTERS[key]) Object.assign(view.filters, { [key]: value });
+    }
+    if (saved?.sort && SORT_NAMES.includes(saved.sort)) view.sort = saved.sort;
+  } catch {
+    // no storage, or not ours: start afresh
+  }
+  return view;
+}
+
+export function writeVaultView(userId: string, view: VaultView): void {
+  try {
+    sessionStorage.setItem(viewKey(userId), JSON.stringify(view));
+  } catch {
+    // storage is full or blocked: the view just lasts as long as the page
+  }
+}

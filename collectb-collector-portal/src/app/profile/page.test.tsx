@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, getMyVault, getProductFacts, type VaultItem } from "@/lib/api";
 import Home from "./page";
 
-const session = { accessToken: "test-token", me: { displayName: "Omri" } };
+const session = { accessToken: "test-token", me: { userId: "u1", displayName: "Omri" } };
 const router = { replace: vi.fn(), back: vi.fn() };
 let query = "";
 
@@ -52,6 +52,7 @@ const gyarados = item({
 describe("My collection", () => {
   beforeEach(() => {
     query = "";
+    sessionStorage.clear();
     router.replace.mockReset();
     router.back.mockReset();
     vi.mocked(getMyVault).mockReset().mockResolvedValue([pikachu, gyarados]);
@@ -307,6 +308,49 @@ describe("My collection", () => {
     await screen.findAllByText("3 items");
 
     expect(screen.queryByLabelText("Duplicates only")).not.toBeInTheDocument();
+  });
+
+  it("keeps the filters and sort for this account when the page is loaded again", async () => {
+    vi.mocked(getMyVault).mockResolvedValue(mixed);
+    const first = render(<Home />);
+    await screen.findByText("3 items");
+    choose("Search", "pika");
+    choose("Sort within each brand", "serial");
+    first.unmount();
+
+    render(<Home />);
+    await screen.findByText("2 of 3 items");
+    expect(screen.getByLabelText("Search")).toHaveValue("pika");
+    expect(cards()).toEqual(["m3", "m1"]);
+    cleanup();
+
+    session.me.userId = "u2";
+    render(<Home />);
+    expect(await screen.findByText("3 items")).toBeInTheDocument();
+    session.me.userId = "u1";
+  });
+
+  it("remembers that the filters were cleared, keeping the sort", async () => {
+    vi.mocked(getMyVault).mockResolvedValue(mixed);
+    const first = render(<Home />);
+    await screen.findByText("3 items");
+    choose("Sort within each brand", "serial");
+    choose("Search", "pika");
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    first.unmount();
+
+    render(<Home />);
+    expect(await screen.findByText("3 items")).toBeInTheDocument();
+    expect(screen.getByLabelText("Sort within each brand")).toHaveValue("serial");
+  });
+
+  it("ignores a saved view it cannot read", async () => {
+    sessionStorage.setItem("collectb.vault-view:u1", '{"filters":{"q":7},"sort":"price"}');
+    vi.mocked(getMyVault).mockResolvedValue(mixed);
+    render(<Home />);
+
+    expect(await screen.findByText("3 items")).toBeInTheDocument();
+    expect(screen.getByLabelText("Sort within each brand")).toHaveValue("newest");
   });
 
   it("sorts inside each brand without moving the brands", async () => {

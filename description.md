@@ -1519,3 +1519,8 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - My collection: search (name or serial), brand, collection, status, how I got it, duplicates only, sort within each brand, beside the rarity chips. Filtered in the browser, which already holds every card; the Vault now returns `collectionId`, `collectionName` and `rarityLevel`.
 - "Rarest first" follows the brand's own rarity order, not the fixed name list the card frames use.
 - Verified: 61 targeted integration tests, 194 portal tests, lint, build; code and ux reviews; screens checked against a stand-in API, not the real one. Left: keep My collection's filters across a reload, apply typed search text when a dropdown changes, one ungrouped list when sorted.
+
+## 2026-12-31 - Two filter gaps in the collector portal
+- My collection's filters and sort are kept for the tab (sessionStorage), per account, so a reload or a visit to another page keeps them.
+- On the Collections pages, search text typed but not submitted now goes along when a dropdown or checkbox changes.
+- Verified: 199 portal tests, lint, build. No screen or text changed, so no ux review or guide edit.

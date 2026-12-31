@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { CollectibleGrid } from "@/components/CollectibleCard";
@@ -46,6 +46,7 @@ function Items() {
   const sort = (Object.hasOwn(SORTS, asked) ? asked : "SET") as TemplateSort;
   const [result, setResult] = useState<Result>();
   const [rarities, setRarities] = useState<{ collectionId: string; names: string[] }>();
+  const box = useRef<HTMLInputElement>(null);
 
   const hrefOf = (filters: { q: string; rarity: string; sort: TemplateSort }, number = 1) => {
     const query = new URLSearchParams();
@@ -58,8 +59,10 @@ function Items() {
   const href = (number: number) => hrefOf({ q, rarity, sort }, number);
   const key = JSON.stringify([collectionId, page, q, rarity, sort]);
   // a changed filter starts again at the first page
-  const apply = (change: Partial<{ q: string; rarity: string; sort: TemplateSort }>) =>
-    router.replace(hrefOf({ q, rarity, sort, ...change }), { scroll: false });
+  function apply(change: Partial<{ q: string; rarity: string; sort: TemplateSort }>) {
+    const typed = box.current?.value.trim() ?? q;
+    router.replace(hrefOf({ q: typed, rarity, sort, ...change }), { scroll: false });
+  }
 
   useEffect(() => {
     // without the list the rarity filter is simply not offered
@@ -96,7 +99,7 @@ function Items() {
       {collection?.description && <p className="muted">{collection.description}</p>}
       {!current?.missing && (
         <FilterBar>
-          <SearchBox label="Search cards" value={q} onSearch={(text) => apply({ q: text })} />
+          <SearchBox inputRef={box} label="Search cards" value={q} onSearch={(text) => apply({ q: text })} />
           {options.length > 0 && (
             <label>
               Rarity
@@ -124,7 +127,12 @@ function Items() {
       )}
       {filtered && !current?.missing && (
         <p>
-          <Link href={hrefOf({ q: "", rarity: "", sort })} replace scroll={false}>
+          <Link
+            href={hrefOf({ q: "", rarity: "", sort })}
+            replace
+            scroll={false}
+            onClick={() => box.current && (box.current.value = "")}
+          >
             Clear filters
           </Link>
         </p>
