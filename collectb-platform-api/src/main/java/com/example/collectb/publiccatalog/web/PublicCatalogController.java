@@ -1,5 +1,6 @@
 package com.example.collectb.publiccatalog.web;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -25,6 +26,7 @@ import com.example.collectb.catalog.service.MediaStorageNotConfiguredException;
 import com.example.collectb.catalog.service.PublishedCatalogService;
 import com.example.collectb.catalog.service.PublishedCollection;
 import com.example.collectb.catalog.service.PublishedTemplate;
+import com.example.collectb.catalog.service.PublishedTemplateSort;
 
 /**
  * The public catalog (R-13), readable signed out: active brands, their released collections, published templates and
@@ -38,6 +40,7 @@ import com.example.collectb.catalog.service.PublishedTemplate;
 public class PublicCatalogController {
 
 	static final int MAX_PAGE_SIZE = 100;
+	static final int MAX_SEARCH_LENGTH = 100;
 
 	private final ActiveBrandDirectory brands;
 	private final PublishedCatalogService catalog;
@@ -47,11 +50,15 @@ public class PublicCatalogController {
 		this.catalog = catalog;
 	}
 
+	/** With {@code q}: the brands whose own name, or one of whose released collections' names, contains it. */
 	@GetMapping("/brands")
-	public PublicPageResponse<PublicBrandResponse> brands(@RequestParam(defaultValue = "0") int page,
-			@RequestParam(defaultValue = "20") int size) {
+	public PublicPageResponse<PublicBrandResponse> brands(@RequestParam(defaultValue = "") String q,
+			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
 		requirePage(page, size);
-		return PublicPageResponse.from(brands.page(page, size), PublicCatalogController::toResponse);
+		String search = search(q);
+		return PublicPageResponse.from(search.isEmpty() ? brands.page(page, size)
+				: brands.search(search, catalog.brandsWithCollectionNamed(search), page, size),
+				PublicCatalogController::toResponse);
 	}
 
 	@GetMapping("/brands/{brandId}")
@@ -61,10 +68,12 @@ public class PublicCatalogController {
 
 	@GetMapping("/brands/{brandId}/collections")
 	public PublicPageResponse<PublicCollectionResponse> collections(@PathVariable UUID brandId,
-			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+			@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
 		requirePage(page, size);
+		String search = search(q);
 		visibleBrand(brandId);
-		return PublicPageResponse.from(catalog.collections(brandId, page, size), PublicCollectionResponse::from);
+		return PublicPageResponse.from(catalog.collections(brandId, search, page, size), PublicCollectionResponse::from);
 	}
 
 	@GetMapping("/collections/{collectionId}")
@@ -74,10 +83,21 @@ public class PublicCatalogController {
 
 	@GetMapping("/collections/{collectionId}/templates")
 	public PublicPageResponse<PublicTemplateResponse> templates(@PathVariable UUID collectionId,
-			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+			@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "") String rarity,
+			@RequestParam(defaultValue = "SET") PublishedTemplateSort sort, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
 		requirePage(page, size);
+		String search = search(q);
+		String level = search(rarity);
 		PublishedCollection collection = visibleCollection(collectionId);
-		return PublicPageResponse.from(catalog.templates(collection, page, size), PublicTemplateResponse::from);
+		return PublicPageResponse.from(catalog.templates(collection, search, level, sort, page, size),
+				PublicTemplateResponse::from);
+	}
+
+	/** The rarities the published templates of a collection use, highest first. */
+	@GetMapping("/collections/{collectionId}/rarities")
+	public List<String> rarities(@PathVariable UUID collectionId) {
+		return catalog.rarities(visibleCollection(collectionId));
 	}
 
 	@GetMapping("/templates/{templateId}")
@@ -115,6 +135,16 @@ public class PublicCatalogController {
 		}
 	}
 
+	/** Text typed by a visitor: trimmed, and short enough to be a name. */
+	private static String search(String text) {
+		String trimmed = text.strip();
+		// PostgreSQL refuses a null character, which would otherwise surface as a server error
+		if (trimmed.length() > MAX_SEARCH_LENGTH || trimmed.indexOf(0) >= 0) {
+			throw new BadSearchException();
+		}
+		return trimmed;
+	}
+
 	private static PublicBrandResponse toResponse(ActiveBrand brand) {
 		return new PublicBrandResponse(brand.brandId(), brand.brandCode(), brand.name(), brand.description());
 	}
@@ -123,6 +153,9 @@ public class PublicCatalogController {
 	}
 
 	private static final class BadPageException extends RuntimeException {
+	}
+
+	private static final class BadSearchException extends RuntimeException {
 	}
 
 	// a stored reference that is not a valid object key is, to the public, artwork that is not there
@@ -142,6 +175,11 @@ public class PublicCatalogController {
 		return ResponseEntity.badRequest().body("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
 	}
 
+	@ExceptionHandler(BadSearchException.class)
+	ResponseEntity<String> handleBadSearch() {
+		return ResponseEntity.badRequest().body("A search may be at most " + MAX_SEARCH_LENGTH + " characters");
+	}
+
 	@ExceptionHandler(MediaDownloadNotSupportedException.class)
 	ResponseEntity<String> handleNoViewing() {
 		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).body("Media cannot be viewed from this storage");
@@ -154,7 +192,7 @@ public class PublicCatalogController {
 	}
 
 	/** A page of public results, with the same shape as the Vault's. */
-	public record PublicPageResponse<T>(java.util.List<T> items, int page, int size, long totalItems, int totalPages) {
+	public record PublicPageResponse<T>(List<T> items, int page, int size, long totalItems, int totalPages) {
 
 		static <S, T> PublicPageResponse<T> from(Page<S> found, Function<S, T> mapper) {
 			return new PublicPageResponse<>(found.stream().map(mapper).toList(), found.getNumber(), found.getSize(),

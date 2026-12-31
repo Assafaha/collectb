@@ -937,6 +937,7 @@ Behavior of the already-built user-administration screens and APIs, kept here so
 
 - Anonymous reads live under `/api/v1/catalog/**` and are composed in Platform API: Catalog (`PublishedCatalogService`) returns only published, released content; Brand (`ActiveBrandDirectory`) returns only active brands. Do not add non-public reads under this prefix: every GET there is open.
 - Artwork is reachable only through a visible template; no route accepts a media asset id or object key.
+- Search and filters are applied after the visibility rules, never instead of them: `q` on brands (own or released collection name) and on a brand's collections; `q`, `rarity` and `sort` on a collection's templates; `GET .../collections/{id}/rarities` names only rarities of published templates. Text is at most 100 characters.
 - Before public launch: signed CloudFront URLs (delivery URLs are currently permanent there), a rate limit at the edge, and a decision on whether uploaded file names may appear in delivery URLs.
 
 ## Implemented behavior notes (public packs, PK-53)

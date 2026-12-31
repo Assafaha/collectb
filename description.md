@@ -1511,3 +1511,11 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - People are ids; the IP address and browser are shown for one entry at a time. Every read is recorded with what was looked for.
 - Pages follow the last entry seen, because reading adds entries itself.
 - Both reviews found that an invalid filter value was repeated in the error answer, which a browser shows as HTML (reflected script). Fixed here with a fixed plain-text answer and a test; older controllers with the same pattern are SEC-04. Verified with the full backend suite and AuditEventControllerIT.
+
+- Left: recording brand and template decisions (E-10), reading the log (E-05), a limit on sign-in attempts before public launch.
+
+## 2026-12-31 - More filters on Collections and My collection
+- Collections: search by brand or collection name, brand, "With packs on sale". A collection's cards: search, rarity, sort. These are in the address; search, rarity and sort are answered by the public API (new `q`, `rarity`, `sort` and `.../rarities`), over released content only.
+- My collection: search (name or serial), brand, collection, status, how I got it, duplicates only, sort within each brand, beside the rarity chips. Filtered in the browser, which already holds every card; the Vault now returns `collectionId`, `collectionName` and `rarityLevel`.
+- "Rarest first" follows the brand's own rarity order, not the fixed name list the card frames use.
+- Verified: 61 targeted integration tests, 194 portal tests, lint, build; code and ux reviews; screens checked against a stand-in API, not the real one. Left: keep My collection's filters across a reload, apply typed search text when a dropdown changes, one ungrouped list when sorted.

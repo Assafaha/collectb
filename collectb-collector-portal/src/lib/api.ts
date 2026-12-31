@@ -120,7 +120,11 @@ export interface VaultItem {
   brandId: string;
   brandName: string | null;
   templateName: string | null;
+  collectionId: string | null;
+  collectionName: string | null;
   rarity: string | null;
+  /** The rarity's place in its brand's list; higher is rarer. */
+  rarityLevel: number | null;
   editionSize: number | null;
   serial: number;
   issuanceStatus: string;

@@ -18,11 +18,17 @@ public interface CollectionRepository extends JpaRepository<Collection, UUID> {
 
 	List<Collection> findByBrandIdOrderByCreatedAtDesc(UUID brandId);
 
-	/** The brand's collections in the given status whose release has started. */
+	/** The brand's collections in the given status whose release has started and whose name contains {@code name}. */
 	@Query("select c from Collection c where c.brandId = :brandId and c.releaseStatus = :status "
-			+ "and (c.releaseStartAt is null or c.releaseStartAt <= :now)")
+			+ "and (c.releaseStartAt is null or c.releaseStartAt <= :now) and locate(lower(:name), lower(c.name)) > 0")
 	Page<Collection> findReleased(@Param("brandId") UUID brandId, @Param("status") CollectionStatus status,
-			@Param("now") Instant now, Pageable pageable);
+			@Param("now") Instant now, @Param("name") String name, Pageable pageable);
+
+	/** The brands that have such a collection. */
+	@Query("select distinct c.brandId from Collection c where c.releaseStatus = :status "
+			+ "and (c.releaseStartAt is null or c.releaseStartAt <= :now) and locate(lower(:name), lower(c.name)) > 0")
+	List<UUID> findBrandIdsWithReleased(@Param("status") CollectionStatus status, @Param("now") Instant now,
+			@Param("name") String name);
 
 	Optional<Collection> findByCollectionIdAndBrandId(UUID collectionId, UUID brandId);
 

@@ -13,6 +13,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.JpaSort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,13 +47,19 @@ public class PublishedCatalogService {
 		this.mediaStorage = mediaStorage;
 	}
 
-	/** Newest first. */
+	/** Newest first; only those whose name contains {@code name}, which may be empty. */
 	@Transactional(readOnly = true)
-	public Page<PublishedCollection> collections(UUID brandId, int page, int size) {
+	public Page<PublishedCollection> collections(UUID brandId, String name, int page, int size) {
 		return collections
-				.findReleased(brandId, CollectionStatus.PUBLISHED, Instant.now(),
+				.findReleased(brandId, CollectionStatus.PUBLISHED, Instant.now(), name,
 						PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("collectionId"))))
 				.map(PublishedCatalogService::toView);
+	}
+
+	/** The brands with a released collection whose name contains {@code name}. */
+	@Transactional(readOnly = true)
+	public List<UUID> brandsWithCollectionNamed(String name) {
+		return collections.findBrandIdsWithReleased(CollectionStatus.PUBLISHED, Instant.now(), name);
 	}
 
 	@Transactional(readOnly = true)
@@ -61,11 +68,15 @@ public class PublishedCatalogService {
 				.map(PublishedCatalogService::toView);
 	}
 
-	/** The published templates of a collection obtained from {@link #collection}, by template code. */
+	/**
+	 * The published templates of a collection obtained from {@link #collection}. An empty name or rarity does not
+	 * narrow the list.
+	 */
 	@Transactional(readOnly = true)
-	public Page<PublishedTemplate> templates(PublishedCollection collection, int page, int size) {
-		Page<CollectibleTemplate> found = templates.findByCollectionIdAndPublishStatus(collection.collectionId(),
-				TemplateStatus.PUBLISHED, PageRequest.of(page, size, Sort.by("templateCode", "templateId")));
+	public Page<PublishedTemplate> templates(PublishedCollection collection, String name, String rarity,
+			PublishedTemplateSort sort, int page, int size) {
+		Page<CollectibleTemplate> found = templates.search(collection.collectionId(), TemplateStatus.PUBLISHED, name,
+				rarity, PageRequest.of(page, size, order(sort)));
 		Map<UUID, String> contentTypes = mediaAssets
 				.findAllById(found.stream().map(CollectibleTemplate::getMediaAssetId).filter(Objects::nonNull).toList())
 				.stream()
@@ -73,6 +84,24 @@ public class PublishedCatalogService {
 				.collect(Collectors.toMap(MediaAsset::getMediaAssetId, MediaAsset::getContentType));
 		return found.map(template -> toView(template, collection.brandId(),
 				template.getMediaAssetId() == null ? null : contentTypes.get(template.getMediaAssetId())));
+	}
+
+	/** The rarities a visitor can filter a collection obtained from {@link #collection} by, highest first. */
+	@Transactional(readOnly = true)
+	public List<String> rarities(PublishedCollection collection) {
+		return templates.findRarityNames(collection.collectionId(), TemplateStatus.PUBLISHED);
+	}
+
+	/** Every order ends on the set order, so pages never overlap. */
+	private static Sort order(PublishedTemplateSort sort) {
+		JpaSort first = switch (sort) {
+			case SET -> null;
+			case NAME -> JpaSort.unsafe("lower(t.displayName)");
+			case RARITY -> JpaSort.unsafe(Sort.Direction.DESC, "coalesce(r.sortOrder, 0)");
+			case EDITION -> JpaSort.unsafe("t.editionSize");
+		};
+		Sort set = Sort.by("templateCode", "templateId");
+		return first == null ? set : first.and(set);
 	}
 
 	/** Empty unless the template is published and its collection released: one without the other stays hidden. */

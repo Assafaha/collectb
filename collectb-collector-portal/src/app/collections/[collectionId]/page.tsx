@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { CollectibleGrid } from "@/components/CollectibleCard";
+import { FilterBar, SearchBox } from "@/components/Filters";
 import { Pager } from "@/components/Pager";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
-import { getCollection, NotPublicError } from "@/lib/catalog";
+import { getCollection, getRarities, NotPublicError, type TemplateSort } from "@/lib/catalog";
 import { cardHref } from "@/lib/market";
 import { formatPrice, getPacks, packsHref, pageNumber, type PublicPack } from "@/lib/packs";
 import styles from "../page.module.css";
@@ -27,42 +28,120 @@ export default function Collection() {
 
 type Result = { key: string; data?: Awaited<ReturnType<typeof getCollection>>; missing?: boolean };
 
+const SORTS: Record<TemplateSort, string> = {
+  SET: "Set order",
+  NAME: "Name",
+  RARITY: "Rarest first",
+  EDITION: "Smallest edition first",
+};
+
 function Items() {
   const { collectionId } = useParams<{ collectionId: string }>();
-  const page = pageNumber(useSearchParams().get("page"));
-  const key = `${collectionId}:${page}`;
+  const params = useSearchParams();
+  const router = useRouter();
+  const page = pageNumber(params.get("page"));
+  const q = params.get("q")?.trim().slice(0, 100) ?? "";
+  const rarity = params.get("rarity")?.trim().slice(0, 100) ?? "";
+  const asked = params.get("sort") ?? "";
+  const sort = (Object.hasOwn(SORTS, asked) ? asked : "SET") as TemplateSort;
   const [result, setResult] = useState<Result>();
-  const href = (number: number) => `/collections/${collectionId}${number > 1 ? `?page=${number}` : ""}`;
+  const [rarities, setRarities] = useState<{ collectionId: string; names: string[] }>();
+
+  const hrefOf = (filters: { q: string; rarity: string; sort: TemplateSort }, number = 1) => {
+    const query = new URLSearchParams();
+    if (filters.q) query.set("q", filters.q);
+    if (filters.rarity) query.set("rarity", filters.rarity);
+    if (filters.sort !== "SET") query.set("sort", filters.sort);
+    if (number > 1) query.set("page", String(number));
+    return `/collections/${collectionId}${query.size ? `?${query}` : ""}`;
+  };
+  const href = (number: number) => hrefOf({ q, rarity, sort }, number);
+  const key = JSON.stringify([collectionId, page, q, rarity, sort]);
+  // a changed filter starts again at the first page
+  const apply = (change: Partial<{ q: string; rarity: string; sort: TemplateSort }>) =>
+    router.replace(hrefOf({ q, rarity, sort, ...change }), { scroll: false });
+
+  useEffect(() => {
+    // without the list the rarity filter is simply not offered
+    getRarities(collectionId).then(
+      (names) => setRarities({ collectionId, names }),
+      () => {},
+    );
+  }, [collectionId]);
 
   useEffect(() => {
     let stale = false;
-    const key = `${collectionId}:${page}`;
-    getCollection(collectionId, page).then(
+    const key = JSON.stringify([collectionId, page, q, rarity, sort]);
+    getCollection(collectionId, page, { q, rarity, sort }).then(
       (data) => stale || setResult({ key, data }),
       (error) => stale || setResult({ key, missing: error instanceof NotPublicError }),
     );
     return () => {
       stale = true;
     };
-  }, [collectionId, page]);
+  }, [collectionId, page, q, rarity, sort]);
 
   const current = result?.key === key ? result : undefined;
   const data = current?.data;
+  // the name stays while a changed filter loads
+  const collection = result?.data?.collection.collectionId === collectionId ? result.data.collection : undefined;
+  const names = rarities?.collectionId === collectionId ? rarities.names : [];
+  const options = rarity && !names.includes(rarity) ? [rarity, ...names] : names;
+  const filtered = !!q || !!rarity;
 
   return (
     <>
-      <Breadcrumbs trail={[{ label: "Collections", href: "/collections" }]} current={data?.collection.name ?? "Collection"} />
-      <h1>{data?.collection.name ?? "Collection"}</h1>
+      <Breadcrumbs trail={[{ label: "Collections", href: "/collections" }]} current={collection?.name ?? "Collection"} />
+      <h1>{collection?.name ?? "Collection"}</h1>
+      {collection?.description && <p className="muted">{collection.description}</p>}
+      {!current?.missing && (
+        <FilterBar>
+          <SearchBox label="Search cards" value={q} onSearch={(text) => apply({ q: text })} />
+          {options.length > 0 && (
+            <label>
+              Rarity
+              <select value={rarity} onChange={(event) => apply({ rarity: event.target.value })}>
+                <option value="">All rarities</option>
+                {options.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            Sort
+            <select value={sort} onChange={(event) => apply({ sort: event.target.value as TemplateSort })}>
+              {Object.entries(SORTS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </FilterBar>
+      )}
+      {filtered && !current?.missing && (
+        <p>
+          <Link href={hrefOf({ q: "", rarity: "", sort })} replace scroll={false}>
+            Clear filters
+          </Link>
+        </p>
+      )}
       {!current && <Loading />}
       {current?.missing && <EmptyState title="That collection was not found." />}
       {current && !current.missing && !data && <ErrorState message="Could not load the collection." retryHref={href(page)} />}
       {data && (
         <>
-          {data.collection.description && <p className="muted">{data.collection.description}</p>}
-          <p className="muted">
-            {data.templates.totalItems} {data.templates.totalItems === 1 ? "item" : "items"}
+          <p className="muted" role="status">
+            {data.templates.totalItems} {filtered && "matching "}
+            {data.templates.totalItems === 1 ? "item" : "items"}
             {data.templates.totalPages > 1 && ` · page ${data.templates.page} of ${data.templates.totalPages}`}
           </p>
+          {data.templates.totalItems === 0 && (
+            <EmptyState title={filtered ? (q ? `No cards match “${q}”` : "No cards match") : "No cards released yet"} />
+          )}
           <CollectibleGrid>
             {data.templates.items.map((item) => (
               <figure key={item.templateId} className={`card ${styles.item}`}>
