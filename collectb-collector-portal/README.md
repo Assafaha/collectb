@@ -44,3 +44,7 @@ both kinds of role choose once and the choice is remembered.
 Environment (all optional in development): `NEXT_PUBLIC_ISSUER` (default `http://localhost:8080`),
 `NEXT_PUBLIC_BRAND_PORTAL_URL` (default `http://127.0.0.1:3000`), `PLATFORM_API_URL` (rewrite
 target, default `http://localhost:8080`).
+
+**Behind a proxy.** This app's rewrites do not add the visitor's address: they pass on the `X-Forwarded-For` they get. Name this
+server in the API's `collectb.web.trusted-proxies` only when it can be reached solely through a load balancer that adds the
+address, or a visitor can pretend to come from anywhere.
