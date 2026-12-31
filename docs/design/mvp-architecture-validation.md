@@ -586,7 +586,7 @@ Risks to handle in the build tasks: holds tying up scarce serials (expiry sweepe
 - **Personal data:** people are ids, never names. The IP address and browser are left out of the list and shown for one entry at a time.
 - **The read is recorded** as `PRIVILEGED_READ` on `AUDIT_EVENT`, with what was looked for, before anything is shown.
 - **Paging** follows the last entry seen (`nextCursor`, at most 100 a page), because entries are added while somebody reads.
-- **The page (E-11, built)** at `/audit-log` in the admin portal only shows what the API gives: the server filters and pages, and the browser text is shown as text. `GET /api/v1/me` says in `platformWide` whether a role of the user counts for the whole platform, so that the page is offered to exactly those the API lets in; the API decides.
+- **The page (E-11, built)** at `/audit-log` in the admin portal only shows what the API gives: the server filters and pages, and the browser text is shown as text. `GET /api/v1/me` says in `platformWide` whether a role of the user counts for the whole platform, so that the page is offered to exactly those the API lets in; the API decides. The user details link to it (E-12): the page takes ids from its address, and only ids, never a name or an e-mail address.
 
 ## Platform continuity requirements
 

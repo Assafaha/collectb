@@ -1590,6 +1590,12 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Apart from this card: `BrandCommercialTermsIT` failed once in a full run, because two times fell into the same step of the computer's clock. It now takes the earlier time a second back.
 - Verified with TrustedProxiesTest, TrustedProxiesIT, SessionCookieTest, MfaAttemptThrottleTest and BrandCommercialTermsIT.
 
+## 2026-12-31 - From a user's details to the audit log (E-12)
+- Users > Details has two links for people who may read the log: everything the person did, and everything about the account with failed sign-ins. Two, because a failed sign-in names nobody under Who.
+- The audit log page searches for the ids in its address, says whose entries it shows, and keeps the address in step when somebody goes on from an entry, so a reload or the Back button shows the same. Something typed never goes into the address.
+- Reviews: the guide had promised to show who tried to sign in, which the log cannot know; the address stayed behind after going on to another person; the page did not say whose entries it showed. Not done: reopening the same person's details on the way back.
+- Verified with the portal's tests and production build. Not looked at in a browser: the local stack was not running.
+
 ## 2026-12-31 - Permissions over all brands stay off brand and collector roles (SEC-11)
 - Every permission ending in `_ANY`, and `PAYOUT:RUN`, `PACK_SALE:REFUND`, `PACK_MINT:OPERATE` and `PURCHASE_RESTRICTION:MANAGE`, can only be given to a role of type PLATFORM, SUPPORT, COMPLIANCE or SERVICE, and not be renamed. Their checks do not ask for the brand. The card said to refuse the types BRAND and COLLECTOR; a role's type is free text, so the allowed types are listed instead.
 - The collector portal keeps a started sign-in (with its PKCE verifier) in the tab's sessionStorage, no longer in localStorage. Silent renewal is not affected: the library's hidden frame only hands its address to the page, which reads the stored state itself (read in the library's source, not tried in a browser).
