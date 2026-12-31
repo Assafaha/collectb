@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,8 @@ class RememberedBrowsersIT {
 	private MockMvc mvc;
 	@Autowired
 	private JdbcTemplate jdbc;
+	@Autowired
+	private SignInLimit limit;
 
 	@Test
 	void whileOthersGuessTheOwnerSignsInFromTheirBrowserOnly() throws Exception {
@@ -119,19 +122,61 @@ class RememberedBrowsersIT {
 	void aBrowserIsRememberedOnceAndOnlySoManyPerAccountAndPerBrowser() throws Exception {
 		String email = register();
 		String first = signIn(email, null);
-		assertThat(signIn(email, first)).isEqualTo(first);
+		String next = signIn(email, first);
+		assertThat(next).isNotEqualTo(first);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM remembered_browser WHERE user_id = ?", Integer.class,
+				id(email))).isOne();
 		for (int i = 0; i < RememberedBrowsers.PER_ACCOUNT; i++) {
 			signIn(email, null);
 		}
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM remembered_browser WHERE user_id = ?", Integer.class,
 				id(email))).isEqualTo(RememberedBrowsers.PER_ACCOUNT);
-		assertThat(signIn(email, first)).doesNotStartWith(first); // the oldest was forgotten
+		guess(email, null, SignInLimit.TRIES);
+		assertThat(signedIn(page(email, RIGHT, next))).isFalse(); // the oldest was forgotten
 
 		String shared = null;
 		for (int i = 0; i <= RememberedBrowsers.PER_BROWSER; i++) {
 			shared = signIn(register(), shared);
 		}
 		assertThat(shared.split("\\.")).hasSize(RememberedBrowsers.PER_BROWSER);
+	}
+
+	@Test
+	void aStolenCookieEndsWhenTheOwnerSignsInAgainAndEachSignInKeepsTheBrowserLonger() throws Exception {
+		String email = register();
+		String stolen = signIn(email, null);
+		jdbc.update("UPDATE remembered_browser SET expires_at = now() + INTERVAL '1 day' WHERE user_id = ?", id(email));
+		String mine = signIn(email, stolen);
+		assertThat(jdbc.queryForObject("SELECT expires_at > now() + INTERVAL '89 days' FROM remembered_browser "
+				+ "WHERE user_id = ?", Boolean.class, id(email))).isTrue();
+		guess(email, stolen, SignInLimit.TRIES);
+		assertThat(signedIn(page(email, RIGHT, stolen))).isFalse();
+		assertThat(signedIn(page(email, RIGHT, mine))).isTrue();
+	}
+
+	@Test
+	void junkPlantedBeforeTheRealCookieDoesNotHideIt() throws Exception {
+		String email = register();
+		String mine = signIn(email, null);
+		String junk = "BCDEFGHIJ".chars().mapToObj(c -> Character.toString(c).repeat(43)).collect(Collectors.joining("."));
+		guess(email, null, SignInLimit.TRIES);
+		MockHttpServletResponse answer = mvc.perform(post("/login").with(csrf()).param("username", email)
+				.param("password", RIGHT).cookie(new Cookie(RememberedBrowsers.COOKIE, junk),
+						new Cookie(RememberedBrowsers.COOKIE, mine))).andReturn().getResponse();
+		assertThat(signedIn(answer)).isTrue();
+		assertThat(answer.getCookie(RememberedBrowsers.COOKIE).getValue()).hasSize(43); // the junk is gone
+	}
+
+	@Test
+	void othersAtTheSameAddressCannotShutTheBrowserOut() throws Exception {
+		String email = register();
+		String mine = signIn(email, null);
+		String network = "203.0.113.77";
+		for (int i = 0; i < SignInLimit.PER_ADDRESS; i++) {
+			limit.attempt("anybody" + i, network);
+		}
+		assertThat(signedIn(page(email, RIGHT, null, network))).isFalse();
+		assertThat(signedIn(page(email, RIGHT, mine, network))).isTrue();
 	}
 
 	private void guess(String email, String cookie, int times) throws Exception {
@@ -152,8 +197,15 @@ class RememberedBrowsersIT {
 	}
 
 	private MockHttpServletResponse page(String email, String password, String cookie) throws Exception {
+		return page(email, password, cookie, "127.0.0.1");
+	}
+
+	private MockHttpServletResponse page(String email, String password, String cookie, String address) throws Exception {
 		MockHttpServletRequestBuilder request = post("/login").with(csrf()).param("username", email)
-				.param("password", password);
+				.param("password", password).with(sent -> {
+					sent.setRemoteAddr(address);
+					return sent;
+				});
 		if (cookie != null) {
 			request.cookie(new Cookie(RememberedBrowsers.COOKIE, cookie));
 		}

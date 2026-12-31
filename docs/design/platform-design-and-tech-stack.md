@@ -836,6 +836,7 @@ The Identity Service should store authenticated users, credentials, roles, permi
 |---|---|---|
 | PLATFORM_USER | Stores the authenticated platform identity for human and non-human actors. | user_id, email, display_name, actor_type, account_status, email_verified_at, created_at, updated_at, last_login_at, created_by, disabled_reason, version |
 | IDENTITY_CREDENTIAL | Stores authentication method metadata and secrets separately from the user identity. | credential_id, user_id, provider, credential_type, credential_ref, status, created_at, last_used_at |
+| REMEMBERED_BROWSER | Browsers an account signed in with, so that wrong passwords typed there are counted apart (SEC-05). Signs nobody in. | browser_id, user_id, token_hash, last_used_at, expires_at |
 | ROLE | Defines reusable roles such as COLLECTOR, BRAND_VIEWER, BRAND_EDITOR, BRAND_ADMIN, BRAND_ISSUER, PLATFORM_ADMIN, SUPPORT_AGENT, COMPLIANCE_OFFICER, and SERVICE_ACCOUNT. | role_id, role_name, description, role_type, is_privileged |
 | PERMISSION | Defines fine-grained actions that can be granted through roles. | permission_id, permission_key, resource_type, action, description |
 | ROLE_PERMISSION | Maps roles to permissions. | role_permission_id, role_id, permission_id |

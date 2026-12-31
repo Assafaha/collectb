@@ -53,7 +53,8 @@ public class LimitedAuthenticationProvider implements AuthenticationProvider {
 		String address = request == null ? null : request.getRemoteAddr();
 		UUID browser = browsers.find(request, name);
 		String counted = browser == null ? name : SignInLimit.apart(name, browser);
-		Decision decision = limit.attempt(counted, address);
+		Decision decision = browser == null ? limit.attempt(counted, address)
+				: limit.attemptRemembered(counted, address);
 		if (decision != Decision.CHECK) {
 			SignInLimitedException refused = new SignInLimitedException();
 			if (decision == Decision.FIRST_REFUSED) {

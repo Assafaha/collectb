@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
  * back. Counts are per application instance and in memory, like those of the second factor.
  *
  * <p>A browser the account signed in with before is counted apart (SEC-05), so that others who guess cannot keep its owner
- * out. A right password clears only the count it was typed under: the owner signing in gives a guesser no new tries.
+ * out. A right password clears only the count it was typed under: the owner signing in there gives a guesser no new tries.
  *
  * <p>There is a limit per address too, but not for private addresses: a proxy there stands for everybody behind it, and
  * one attacker would shut out all. A proxy with a public address must be named in {@code collectb.web.trusted-proxies}
@@ -81,17 +81,25 @@ public class SignInLimit {
 
 	/** Counts an attempt as a wrong password until {@link #succeeded} or {@link #takeBack} says otherwise. */
 	public Decision attempt(String typedName, String address) {
-		return attemptBy(key(typedName), publicNetwork(address)); // hashing stays outside the lock
+		return attemptBy(key(typedName), publicNetwork(address), false); // hashing stays outside the lock
 	}
 
-	private synchronized Decision attemptBy(String key, String network) {
+	/**
+	 * The same for a remembered browser, counted under {@link #apart}. Others at its address cannot shut it out: its own
+	 * count limits it, and it can only guess at an account that signed in there.
+	 */
+	Decision attemptRemembered(String apart, String address) {
+		return attemptBy(key(apart), publicNetwork(address), true);
+	}
+
+	private synchronized Decision attemptBy(String key, String network, boolean remembered) {
 		Instant now = clock.instant();
 		Address from = addressOf(network, now);
 		Account known = accounts.get(key);
 		if (known != null && known.justRegistered) {
 			known.justRegistered = false; // once, whatever others at this address did
 		}
-		else if (from != null && from.failures >= PER_ADDRESS) {
+		else if (!remembered && from != null && from.failures >= PER_ADDRESS) {
 			return refused(from.refusalSeen, () -> from.refusalSeen = true);
 		}
 		Account account = accounts.computeIfAbsent(key, k -> new Account());
