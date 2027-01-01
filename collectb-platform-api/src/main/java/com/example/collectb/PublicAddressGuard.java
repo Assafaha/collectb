@@ -14,14 +14,19 @@ import org.springframework.stereotype.Component;
 
 /**
  * Refuses to start outside the development and test profiles unless the addresses the platform gives out are https
- * addresses with a public host name (SEC-12). Both default to this computer: the issuer is written into every token, and
- * the address of the public API into the metadata of a card whose artwork has no CDN address.
+ * addresses with a public host name (SEC-12): the issuer, which is written into every token, the address of the public
+ * API, which goes into the metadata of a card whose artwork has no CDN address, and the origins of the two portals, to
+ * which a sign-in returns (SEC-13).
  */
 @Component
 class PublicAddressGuard implements BeanFactoryPostProcessor, EnvironmentAware {
 
 	static final List<String> ADDRESSES = List.of("collectb.oauth2.issuer-uri",
 			"collectb.card-metadata.public-api-url");
+
+	/** Each holds one or more origins, separated by commas. */
+	static final List<String> ORIGINS = List.of("collectb.oauth2.clients.admin-origins",
+			"collectb.oauth2.clients.collector-origins");
 
 	private Environment environment;
 
@@ -41,6 +46,13 @@ class PublicAddressGuard implements BeanFactoryPostProcessor, EnvironmentAware {
 						+ " without user, query or fragment, except in the development and test profiles");
 			}
 		}
+		for (String property : ORIGINS) {
+			if (!Arrays.stream(environment.getProperty(property, "").split(",", -1)).map(String::trim)
+					.allMatch(PublicAddressGuard::isPublicOrigin)) {
+				throw new IllegalStateException(property + " must be set to https origins with a public host name and no"
+						+ " path, separated by commas, except in the development and test profiles");
+			}
+		}
 	}
 
 	/** Whether one of the names is an active profile (or the default profile when none is active), ignoring case. */
@@ -49,6 +61,10 @@ class PublicAddressGuard implements BeanFactoryPostProcessor, EnvironmentAware {
 				: environment.getDefaultProfiles();
 		return Arrays.stream(active).anyMatch(
 				profile -> Arrays.stream(names).anyMatch(name -> name.equalsIgnoreCase(profile.trim())));
+	}
+
+	private static boolean isPublicOrigin(String address) {
+		return isPublic(address) && List.of("", "/").contains(URI.create(address).getRawPath());
 	}
 
 	private static boolean isPublic(String address) {

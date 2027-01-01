@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2026-12-31.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2027-01-01.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -896,6 +896,7 @@ IDENTITY_CREDENTIAL should store credential metadata, safe references, and hashe
 - Second factor (D-09): an authenticator app is the built factor and passkeys follow. SMS is not offered and email codes are not a factor. A step-up is good for 10 minutes. It covers template and pack review and publishing, refunds, issuing and cancelling ADCs, custody changes, account, role and permission administration and brand status changes; each operation is switched on by its own task, so this is the rule and not a statement that all are built. A development-only bypass exists and startup fails if it is on in production.
 - Wrong passwords are limited (SEC-03): after 5 in a row an account takes no password for 1 minute, growing to at most 15, on the login page and the login API alike. The answer never says whether the account exists or is paused. A browser the account signed in with in the last 90 days has a count of its own (SEC-05), recognised by a cookie that signs nobody in; only the hash of its random token is stored (`remembered_browser`, platform_user 1 to 0..10). Registrations are limited to 30 an hour per public address (SEC-10).
 - The session cookie of the login page is only sent over HTTPS and cannot be read by scripts; only local development allows plain http (SEC-09). Where a load balancer ends HTTPS, it must also send `Strict-Transport-Security`. Outside development the API does not start unless its own public addresses are https with a public host name (SEC-12).
+- A sign-in returns only to the origins of the two portals named in the settings (`collectb.oauth2.clients.admin-origins` and `collector-origins`). Only development names addresses of the computer itself. Outside development the API does not start without public https origins, or when a portal is stored with other addresses than the settings name (SEC-13). The collector portal's build stops unless it is given its public https addresses.
 
 ### 5.4 Authorization Rules
 
