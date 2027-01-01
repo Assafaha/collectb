@@ -136,7 +136,7 @@ paid for. Packs can be browsed at the collector portal's `/packs`; there is no b
 |---|---|
 | Platform API | http://localhost:8080 |
 | Admin portal (`npm start` in `collectb-admin-portal/`) | http://127.0.0.1:3000 |
-| PostgreSQL (`docker compose up -d`) | `localhost:5432`, database `collectdb`, user `collectdb` |
+| PostgreSQL (`docker compose up -d`) | `localhost:5432`, database `collectdb`, user `collectdb` (owns the tables). The API itself runs as `collectb_app`, created by changeset 000-01 (PK-26) |
 
 ## Resetting local data
 

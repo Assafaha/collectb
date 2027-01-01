@@ -32,6 +32,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import com.example.collectb.OwnerJdbc;
 import com.example.collectb.catalog.service.MediaStorageException;
 import com.example.collectb.catalog.service.MediaStoragePort;
 import com.example.collectb.PostgresTestcontainerConfiguration;
@@ -239,7 +240,7 @@ class CardMetadataIT {
 				"A".repeat(43), adcId)).hasMessageContaining("written once");
 		assertThatThrownBy(() -> jdbc.update("DELETE FROM card_metadata WHERE adc_id = ?", adcId))
 				.hasMessageContaining("written once");
-		assertThatThrownBy(() -> jdbc.execute("TRUNCATE card_metadata")).hasMessageContaining("written once");
+		assertThatThrownBy(() -> OwnerJdbc.of(jdbc).execute("TRUNCATE card_metadata")).hasMessageContaining("written once");
 		String key = rows().get(0)[1];
 		metadata.generatePending(100);
 		assertThat(rows().get(0)[1]).as("a second run writes nothing new").isEqualTo(key);
@@ -315,12 +316,12 @@ class CardMetadataIT {
 	void aPackCardWithoutAMetadataRowHoldsTheMintBack() {
 		scenario.reset();
 		UUID card = jdbc.queryForObject("SELECT adc_id FROM pack_adc WHERE pack_id = ? LIMIT 1", UUID.class, order.packId());
-		jdbc.execute("ALTER TABLE card_metadata DISABLE TRIGGER USER");
+		OwnerJdbc.of(jdbc).execute("ALTER TABLE card_metadata DISABLE TRIGGER USER");
 		try {
 			jdbc.update("DELETE FROM card_metadata WHERE adc_id = ?", card);
 		}
 		finally {
-			jdbc.execute("ALTER TABLE card_metadata ENABLE TRIGGER USER");
+			OwnerJdbc.of(jdbc).execute("ALTER TABLE card_metadata ENABLE TRIGGER USER");
 		}
 		mints.request(order.packId());
 		mintToTheEnd();

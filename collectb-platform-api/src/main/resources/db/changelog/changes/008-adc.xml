@@ -157,8 +157,8 @@
 	</changeSet>
 
 	<!-- The draw record and the items are written once (PK-23). This stops ordinary UPDATE, DELETE and TRUNCATE. It
-	     does not stop whoever owns the tables and can switch triggers off, which today includes the application's own
-	     database user; the keyed seal on pack_draw is what detects that. -->
+	     does not stop whoever owns the tables and can switch triggers off: Liquibase's login, not the application's (PK-26). The
+	     keyed seal on pack_draw is what detects that. -->
 	<changeSet id="008-03-pack-record-immutable" author="claude">
 		<sql splitStatements="false">
 			CREATE FUNCTION refuse_pack_record_change() RETURNS trigger LANGUAGE plpgsql AS $$
