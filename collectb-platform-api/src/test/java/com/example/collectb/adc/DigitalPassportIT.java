@@ -33,6 +33,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import com.example.collectb.OwnerJdbc;
 import com.example.collectb.PostgresTestcontainerConfiguration;
 import com.example.collectb.adc.entity.Adc;
 import com.example.collectb.adc.repository.AdcRepository;
@@ -179,7 +180,7 @@ class DigitalPassportIT {
 				"UPDATE digital_passport SET authenticity_status = 'REVOKED'" + passport,
 				"UPDATE digital_passport SET current_version = 3" + passport,
 				"DELETE FROM digital_passport" + passport, "TRUNCATE digital_passport CASCADE")) {
-			assertThatThrownBy(() -> jdbc.execute(statement)).as(statement).hasMessageContaining("is not allowed");
+			assertThatThrownBy(() -> OwnerJdbc.of(jdbc).execute(statement)).as(statement).hasMessageContaining("is not allowed");
 		}
 		// a next version that does not exist, and a snapshot under a hash that is not its own
 		assertThatThrownBy(() -> jdbc.execute("UPDATE digital_passport SET current_version = 2" + passport))

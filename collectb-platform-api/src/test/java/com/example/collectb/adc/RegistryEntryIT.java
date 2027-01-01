@@ -20,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.example.collectb.OwnerJdbc;
 import com.example.collectb.PostgresTestcontainerConfiguration;
 import com.example.collectb.adc.entity.Adc;
 import com.example.collectb.adc.entity.RegistryEntry;
@@ -130,7 +131,7 @@ class RegistryEntryIT {
 		for (String removal : new String[] { "DELETE FROM registry_entry WHERE adc_id = '" + adcId + "'", "TRUNCATE registry_entry",
 				"CREATE TEMPORARY TABLE adc (adc_id UUID) ON COMMIT DROP; DELETE FROM public.registry_entry WHERE adc_id = '"
 						+ adcId + "'" }) {
-			assertThatThrownBy(() -> jdbc.execute(removal)).as(removal).hasMessageContaining("is not allowed");
+			assertThatThrownBy(() -> OwnerJdbc.of(jdbc).execute(removal)).as(removal).hasMessageContaining("is not allowed");
 		}
 
 		jdbc.update("DELETE FROM adc WHERE adc_id = ?", adcId);

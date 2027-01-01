@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- Two database logins (PK-26). The one Liquibase uses owns the tables. The application runs as collectb_app, which
+	     reads and writes rows only, so it cannot switch off the triggers that keep records written once.
+	     Logins belong to the database server, not to this database: outside development the operator creates it. -->
+	<changeSet id="000-01-development-login" author="claude" context="dev-seed">
+		<sql splitStatements="false">
+			DO $$ BEGIN
+				IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'collectb_app') THEN
+					CREATE ROLE collectb_app LOGIN PASSWORD 'abc123'; -- local development only
+				END IF;
+			END $$;
+		</sql>
+	</changeSet>
+
+	<!-- First of all changesets: the default privileges cover every table that the same login creates later. In a database made before
+	     this change, the plain GRANTs cover the tables that are already there. -->
+	<changeSet id="000-02-application-rights" author="claude">
+		<sql splitStatements="false">
+			DO $$ BEGIN
+				IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'collectb_app') THEN
+					RAISE EXCEPTION 'The database login collectb_app is missing. Create it with a password of its own before the first start: CREATE ROLE collectb_app LOGIN PASSWORD ...';
+				END IF;
+			END $$;
+			GRANT USAGE ON SCHEMA public TO collectb_app;
+			GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO collectb_app;
+			GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO collectb_app;
+			ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO collectb_app;
+			ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO collectb_app;
+			REVOKE ALL ON databasechangelog, databasechangeloglock FROM collectb_app;
+		</sql>
+	</changeSet>
+
+</databaseChangeLog>

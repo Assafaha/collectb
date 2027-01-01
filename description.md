@@ -1634,3 +1634,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The address guard and both sandbox guards look at the named profiles only.
 - Reviews: `spring-boot:run` ignored `SPRING_PROFILES_ACTIVE` at first and ran as development, and SessionCookieTest ran its production case as development too. Both fixed. A known profile in capitals, such as `Production`, now stops the start: several checks compare the name exactly.
 - Verified with NamedProfileGuardTest (starts the real application without a profile), the other guards' tests, and a start with `spring-boot:run`.
+
+## 2027-01-01 - The application no longer owns its tables (PK-26)
+- The API connects as `collectb_app`, which reads and writes rows only. `collectdb` owns the tables and is used by Liquibase alone. Before, whoever took over the API could switch off the write-once triggers. The owner agreed to the second login and sets the production password.
+- Changeset 000-01 creates the login in development; elsewhere it must exist before the first start, and 000-02 says so. 000-02 also covers tables that are already there, so local databases need no reset. `DatabaseLoginGuard` refuses to start as an owner of the tables, schema or database, or as a superuser. The development passwords are defaults in the development profile only.
+- Left open: an API that updates the schema itself still holds the owner's password in its settings. A deployment can run Liquibase as a separate step instead. The application's login may delete a card outside a pack, and its passport and registry entry with it; PK-27 takes that right away.
+- The tests run with the same two logins (`OwnerJdbc` for what only the owner may do). Verified with the full backend suite and DatabaseLoginIT.

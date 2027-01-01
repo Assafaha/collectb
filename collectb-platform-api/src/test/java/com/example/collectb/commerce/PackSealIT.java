@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.example.collectb.OwnerJdbc;
 import com.example.collectb.PostgresTestcontainerConfiguration;
 import com.example.collectb.adc.service.EditionAllocationService;
 import com.example.collectb.adc.service.PackDraw;
@@ -224,7 +225,7 @@ class PackSealIT {
 				"UPDATE pack_draw_input SET input = 'x'", "DELETE FROM pack_draw", "DELETE FROM pack_slot_item",
 				"DELETE FROM pack_draw_input", "TRUNCATE pack_draw", "TRUNCATE pack_slot_item CASCADE",
 				"TRUNCATE pack_draw_input CASCADE")) {
-			assertThatThrownBy(() -> jdbc.execute(sql)).as(sql).hasMessageContaining("written once");
+			assertThatThrownBy(() -> OwnerJdbc.of(jdbc).execute(sql)).as(sql).hasMessageContaining("written once");
 		}
 		assertThatThrownBy(() -> jdbc.update("DELETE FROM pack WHERE pack_id = ?", packId))
 				.hasMessageContaining("fk_pack_");

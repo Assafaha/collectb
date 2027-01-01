@@ -7,7 +7,7 @@
 
 	<!-- Audit log (collectb-audit, E-03, decision D-11). Written once. No foreign keys: an entry outlives what it is
 	     about. The triggers stop ordinary UPDATE, DELETE and TRUNCATE. They do not stop whoever owns the table and can
-	     switch triggers off, which today includes the application's own database user (PK-26). -->
+	     switch triggers off: Liquibase's login, not the application's (PK-26). -->
 	<changeSet id="033-01-audit-event" author="claude">
 		<sql><![CDATA[
 			CREATE TABLE audit_event (

@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import com.example.collectb.OwnerJdbc;
 import com.example.collectb.PostgresTestcontainerConfiguration;
 import com.example.collectb.audit.model.AuditAction;
 import com.example.collectb.audit.model.AuditActor;
@@ -133,7 +134,7 @@ class AuditWriterIT {
 				.isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("written once");
 		assertThatThrownBy(() -> jdbc.update("DELETE FROM audit_event WHERE audit_event_id = ?", id))
 				.isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("written once");
-		assertThatThrownBy(() -> jdbc.execute("TRUNCATE audit_event"))
+		assertThatThrownBy(() -> OwnerJdbc.of(jdbc).execute("TRUNCATE audit_event"))
 				.isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("written once");
 		assertThat(entries()).isEqualTo(1);
 	}
