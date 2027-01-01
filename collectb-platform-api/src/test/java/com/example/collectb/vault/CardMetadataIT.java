@@ -239,6 +239,9 @@ class CardMetadataIT {
 				"A".repeat(43), adcId)).hasMessageContaining("written once");
 		assertThatThrownBy(() -> jdbc.update("DELETE FROM card_metadata WHERE adc_id = ?", adcId))
 				.hasMessageContaining("written once");
+		// one call is one transaction, so the temporary table is there when the row is deleted
+		assertThatThrownBy(() -> jdbc.execute("CREATE TEMPORARY TABLE adc (adc_id UUID) ON COMMIT DROP; "
+				+ "DELETE FROM public.card_metadata WHERE adc_id = '" + adcId + "'")).hasMessageContaining("written once");
 		assertThatThrownBy(() -> jdbc.execute("TRUNCATE card_metadata")).hasMessageContaining("written once");
 		String key = rows().get(0)[1];
 		metadata.generatePending(100);

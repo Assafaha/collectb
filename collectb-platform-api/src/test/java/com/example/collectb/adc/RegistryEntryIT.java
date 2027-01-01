@@ -109,6 +109,23 @@ class RegistryEntryIT {
 	}
 
 	@Test
+	void onlyTheStatusOfAnEntryCanChange() {
+		jdbc.update("INSERT INTO registry_entry (adc_id, authenticity_hash, proof_salt) VALUES (?, ?, ?)", adcId, HASH,
+				new byte[32]);
+		for (String change : new String[] { "authenticity_hash = repeat('a', 64)", "proof_salt = decode(repeat('01', 32), 'hex')",
+				"proof_salt = NULL", "adc_id = gen_random_uuid()", "registry_entry_id = gen_random_uuid()",
+				"registered_at = now() - interval '1 day'",
+				"registration_status = 'REVOKED', authenticity_hash = repeat('a', 64)" }) {
+			assertThatThrownBy(() -> jdbc.update("UPDATE registry_entry SET " + change + " WHERE adc_id = ?", adcId))
+					.as(change).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("is not allowed");
+		}
+
+		jdbc.update("UPDATE registry_entry SET registration_status = 'REVOKED' WHERE adc_id = ?", adcId);
+
+		assertThat(registry.findByAdcId(adcId).orElseThrow().getRegistrationStatus()).isEqualTo(RegistrationStatus.REVOKED);
+	}
+
+	@Test
 	void everyRegistrationStatusIsAcceptedByTheDatabase() {
 		for (RegistrationStatus status : RegistrationStatus.values()) {
 			jdbc.update("DELETE FROM registry_entry WHERE adc_id = ?", adcId);

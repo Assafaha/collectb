@@ -386,7 +386,9 @@
 	</changeSet>
 
 	<!-- Registry entry (A-11): the official registration record, exactly one per ADC. authenticity_hash is a lowercase
-	     hex SHA-256 (hash input and canonical form are decision D-04, computed by the issuance flow). -->
+	     hex SHA-256 (hash input and canonical form are decision D-04, computed by the issuance flow). It is written once, with its salt
+	     (017): only the registration status changes (SEC-14). Deleting a row is not refused; the mint compares the hash with
+	     the one in the card's passport. -->
 	<changeSet id="008-07-registry-entry" author="claude">
 		<createTable tableName="registry_entry">
 			<column name="registry_entry_id" type="UUID" defaultValueComputed="gen_random_uuid()">
@@ -413,6 +415,19 @@
 			ALTER TABLE registry_entry ADD CONSTRAINT ck_registry_entry_status
 				CHECK (registration_status IN ('REGISTERED', 'DISPUTED', 'REVOKED', 'SUPERSEDED'));
 			ALTER TABLE registry_entry ADD CONSTRAINT ck_registry_entry_hash CHECK (length(authenticity_hash) = 64 AND authenticity_hash !~ '[^0-9a-f]');
+		</sql>
+		<sql splitStatements="false">
+			CREATE FUNCTION refuse_registry_entry_change() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN
+				OLD.registration_status := NEW.registration_status; -- all that may differ, also for columns added later
+				IF OLD IS DISTINCT FROM NEW THEN
+					RAISE EXCEPTION '% on % is not allowed: only the registration status of an entry changes', TG_OP, TG_TABLE_NAME
+						USING ERRCODE = 'integrity_constraint_violation';
+				END IF;
+				RETURN NEW;
+			END $$;
+			CREATE TRIGGER trg_registry_entry_write_once BEFORE UPDATE ON registry_entry
+				FOR EACH ROW EXECUTE FUNCTION refuse_registry_entry_change();
 		</sql>
 	</changeSet>
 
@@ -500,7 +515,7 @@
 						AND OLD.public_token = NEW.public_token AND OLD.document_version = NEW.document_version THEN
 					RETURN NEW; -- the one allowed change: the file is written
 				END IF;
-				IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM adc WHERE adc_id = OLD.adc_id) THEN
+				IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM public.adc WHERE adc_id = OLD.adc_id) THEN
 					RETURN OLD; -- the cascade of deleting the card (its row is already gone), not a delete of this row
 				END IF;
 				RAISE EXCEPTION '% on % is not allowed: a card metadata file is written once', TG_OP, TG_TABLE_NAME

@@ -418,8 +418,11 @@ class PackOpenIT {
 	void aCardWhoseIssuanceHashWasChangedIsNotMinted() {
 		mints.request(order.packId());
 		mints.prepare(order.packId(), 1);
-		jdbc.update("UPDATE registry_entry SET authenticity_hash = ? WHERE adc_id = "
-				+ "(SELECT adc_id FROM pack_adc WHERE pack_id = ? AND position = 1)", "f".repeat(64), order.packId());
+		// the database refuses an update, so the entry is replaced
+		java.util.UUID card = jdbc.queryForObject("SELECT adc_id FROM pack_adc WHERE pack_id = ? AND position = 1",
+				java.util.UUID.class, order.packId());
+		jdbc.update("DELETE FROM registry_entry WHERE adc_id = ?", card);
+		jdbc.update("INSERT INTO registry_entry (adc_id, authenticity_hash) VALUES (?, ?)", card, "f".repeat(64));
 
 		org.assertj.core.api.Assertions.assertThatThrownBy(() -> mints.cards(order.packId(), 1))
 				.isInstanceOf(IllegalStateException.class);
