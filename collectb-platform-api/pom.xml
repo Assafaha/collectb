@@ -22,6 +22,11 @@
 		database across all bounded contexts for the MVP).
 	</description>
 
+	<properties>
+		<!-- The profile of spring-boot:run; the API has no default (SEC-15). Another one: -Dspring-boot.run.profiles=... -->
+		<spring-boot.run.profiles>development</spring-boot.run.profiles>
+	</properties>
+
 	<dependencies>
 		<dependency>
 			<groupId>com.example</groupId>

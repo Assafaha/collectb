@@ -55,10 +55,9 @@ class PublicAddressGuard implements BeanFactoryPostProcessor, EnvironmentAware {
 		}
 	}
 
-	/** Whether nothing else is active; the default profiles count when none is. */
+	/** Whether nothing else is active. */
 	private boolean onlyDevelopmentOrTest() {
-		String[] active = environment.getActiveProfiles().length > 0 ? environment.getActiveProfiles()
-				: environment.getDefaultProfiles();
+		String[] active = environment.getActiveProfiles();
 		return active.length > 0 && Arrays.stream(active)
 				.allMatch(profile -> List.of("development", "test").contains(profile.trim().toLowerCase(Locale.ROOT)));
 	}
