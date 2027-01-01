@@ -1628,3 +1628,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The guards on registry entries, card metadata files and passports name `public.adc` and look nothing up in the session's own search path. A temporary table called `adc` let somebody delete a metadata file's row before. Edited in place: recreate local databases.
 - Reviews: deleting an entry was left possible at first, because the mint compares hashes. That does not cover the salt, which is kept nowhere else and is needed to show later what the hash on the chain stands for. The mint now also recomputes the hash of an entry it finds, so one that is not the card's own is not minted.
 - Verified with RegistryEntryIT, CardMetadataIT, PackOpenIT and PackRefundIT.
+## 2027-01-01 - The API does not start as development by accident (SEC-15)
+- There is no default profile any more. Without one the API stops at once and names the setting; before, it ran as development, with seed users, pretend payments and the MFA bypass.
+- Development is named where it is meant: Maven's `spring-boot:run` (so `scripts/dev.ps1` and the e2e workflow work as before; only when `SPRING_PROFILES_ACTIVE` is not set) and the test settings. Starting `CollectbApplication` from an IDE needs the profile in its run configuration. The loop took the card's recommended option.
+- The address guard and both sandbox guards look at the named profiles only.
+- Reviews: `spring-boot:run` ignored `SPRING_PROFILES_ACTIVE` at first and ran as development, and SessionCookieTest ran its production case as development too. Both fixed. A known profile in capitals, such as `Production`, now stops the start: several checks compare the name exactly.
+- Verified with NamedProfileGuardTest (starts the real application without a profile), the other guards' tests, and a start with `spring-boot:run`.
