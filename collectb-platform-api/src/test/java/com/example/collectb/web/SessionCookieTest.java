@@ -28,8 +28,9 @@ class SessionCookieTest {
 	@ParameterizedTest
 	@CsvSource({ "production, true", "staging, true", "development, false" }) // development runs on plain http
 	void theSessionCookieIsSecureExceptInDevelopment(String profile, boolean secure) throws Exception {
-		try (ConfigurableApplicationContext context = new SpringApplicationBuilder(Small.class).profiles(profile)
-				.run("--server.port=0"); HttpClient client = HttpClient.newHttpClient()) {
+		try (ConfigurableApplicationContext context = new SpringApplicationBuilder(Small.class)
+				.run("--server.port=0",
+				"--spring.profiles.active=" + profile); HttpClient client = HttpClient.newHttpClient()) {
 			URI uri = URI.create("http://127.0.0.1:" + context.getEnvironment().getProperty("local.server.port") + "/");
 			String cookie = client.send(HttpRequest.newBuilder(uri).build(), BodyHandlers.discarding()).headers()
 					.firstValue("Set-Cookie").orElseThrow();

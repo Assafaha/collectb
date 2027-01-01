@@ -22,12 +22,25 @@ class NamedProfileGuardTest {
 
 	@Test
 	void anyNamedProfileIsAccepted() {
-		for (String profile : new String[] { "development", "production", "staging" }) {
-			MockEnvironment environment = new MockEnvironment();
-			environment.setActiveProfiles(profile);
-			NamedProfileGuard guard = new NamedProfileGuard();
-			guard.setEnvironment(environment);
-			assertThatCode(() -> guard.postProcessBeanFactory(null)).doesNotThrowAnyException();
+		for (String profile : new String[] { "development", "production", "staging", "Staging" }) {
+			assertThatCode(() -> check(profile)).doesNotThrowAnyException();
 		}
+	}
+
+	/** Checks that compare the name exactly would take "Production" for something else. */
+	@Test
+	void aKnownProfileIsWrittenInLowerCase() {
+		for (String profile : new String[] { "Production", "PROD", "Development", "Test", "production " }) {
+			assertThatThrownBy(() -> check("development", profile)).as(profile).isInstanceOf(IllegalStateException.class)
+					.hasMessageContaining("must be written as");
+		}
+	}
+
+	private static void check(String... profiles) {
+		MockEnvironment environment = new MockEnvironment();
+		environment.setActiveProfiles(profiles);
+		NamedProfileGuard guard = new NamedProfileGuard();
+		guard.setEnvironment(environment);
+		guard.postProcessBeanFactory(null);
 	}
 }
