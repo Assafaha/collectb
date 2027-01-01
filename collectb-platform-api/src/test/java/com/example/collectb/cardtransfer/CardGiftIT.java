@@ -170,7 +170,6 @@ class CardGiftIT {
 		jdbc.update("DELETE FROM pack_mint_item WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM pack_mint WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id IN " + adcs);
-		jdbc.update("DELETE FROM registry_entry WHERE adc_id IN " + adcs);
 		templates.forEach(t -> jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", t));
 		jdbc.update("DELETE FROM adc WHERE brand_id = ?", brandId);
 		PackRecordForger.run(jdbc,

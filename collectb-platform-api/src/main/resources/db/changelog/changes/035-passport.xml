@@ -54,7 +54,8 @@
 				FOREIGN KEY (passport_id, current_version)
 				REFERENCES digital_passport_version (passport_id, version_number) DEFERRABLE INITIALLY DEFERRED;
 
-			CREATE FUNCTION refuse_passport_version_change() RETURNS trigger LANGUAGE plpgsql AS $$
+			CREATE FUNCTION refuse_passport_version_change() RETURNS trigger LANGUAGE plpgsql
+				SET search_path = pg_catalog, pg_temp AS $$
 			BEGIN
 				IF TG_OP = 'DELETE' AND NOT EXISTS
 						(SELECT 1 FROM public.digital_passport WHERE passport_id = OLD.passport_id) THEN
@@ -68,7 +69,8 @@
 			CREATE TRIGGER trg_passport_version_no_truncate BEFORE TRUNCATE ON digital_passport_version
 				FOR EACH STATEMENT EXECUTE FUNCTION refuse_passport_version_change();
 
-			CREATE FUNCTION guard_passport_change() RETURNS trigger LANGUAGE plpgsql AS $$
+			CREATE FUNCTION guard_passport_change() RETURNS trigger LANGUAGE plpgsql
+				SET search_path = pg_catalog, pg_temp AS $$
 			BEGIN
 				IF TG_OP = 'INSERT' AND NEW.current_version = 1 THEN
 					RETURN NEW;
@@ -90,7 +92,8 @@
 
 			-- at commit: a new version is the current one or before it, is about the same card, and the passport's state is
 			-- what the current version says. A stray version could never be removed and would block the next change.
-			CREATE FUNCTION check_new_passport_version() RETURNS trigger LANGUAGE plpgsql AS $$
+			CREATE FUNCTION check_new_passport_version() RETURNS trigger LANGUAGE plpgsql
+				SET search_path = pg_catalog, pg_temp AS $$
 			DECLARE
 				said JSONB := CAST(NEW.snapshot AS jsonb);
 			BEGIN

@@ -188,4 +188,20 @@
 		</plugins>
 	</build>
 
+	<profiles>
+		<!-- spring-boot:run is for development, because the API has no default profile (SEC-15). Only without the variable: the
+		     plugin passes the profile as an argument, which would win over it. Or use -Dspring-boot.run.profiles=... -->
+		<profile>
+			<id>run-as-development</id>
+			<activation>
+				<property>
+					<name>!env.SPRING_PROFILES_ACTIVE</name>
+				</property>
+			</activation>
+			<properties>
+				<spring-boot.run.profiles>development</spring-boot.run.profiles>
+			</properties>
+		</profile>
+	</profiles>
+
 </project>

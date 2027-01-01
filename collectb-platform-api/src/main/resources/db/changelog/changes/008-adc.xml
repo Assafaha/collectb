@@ -386,7 +386,9 @@
 	</changeSet>
 
 	<!-- Registry entry (A-11): the official registration record, exactly one per ADC. authenticity_hash is a lowercase
-	     hex SHA-256 (hash input and canonical form are decision D-04, computed by the issuance flow). -->
+	     hex SHA-256 (hash input and canonical form are decision D-04, computed by the issuance flow). It is written once, with its salt
+	     (017): only the registration status changes (SEC-14), and the row goes only with its card: nothing else holds the salt, and
+	     without it nobody can show later what the hash on the chain stands for. -->
 	<changeSet id="008-07-registry-entry" author="claude">
 		<createTable tableName="registry_entry">
 			<column name="registry_entry_id" type="UUID" defaultValueComputed="gen_random_uuid()">
@@ -406,13 +408,34 @@
 			</column>
 		</createTable>
 		<addForeignKeyConstraint baseTableName="registry_entry" baseColumnNames="adc_id" constraintName="fk_registry_entry_adc"
-			referencedTableName="adc" referencedColumnNames="adc_id" onDelete="RESTRICT"/>
+			referencedTableName="adc" referencedColumnNames="adc_id" onDelete="CASCADE"/>
 		<!-- The 1:1 rule between an ADC and its registry entry. -->
 		<addUniqueConstraint tableName="registry_entry" columnNames="adc_id" constraintName="uq_registry_entry_adc"/>
 		<sql>
 			ALTER TABLE registry_entry ADD CONSTRAINT ck_registry_entry_status
 				CHECK (registration_status IN ('REGISTERED', 'DISPUTED', 'REVOKED', 'SUPERSEDED'));
 			ALTER TABLE registry_entry ADD CONSTRAINT ck_registry_entry_hash CHECK (length(authenticity_hash) = 64 AND authenticity_hash !~ '[^0-9a-f]');
+		</sql>
+		<sql splitStatements="false">
+			CREATE FUNCTION refuse_registry_entry_change() RETURNS trigger LANGUAGE plpgsql
+				SET search_path = pg_catalog, pg_temp AS $$
+			BEGIN
+				IF TG_OP = 'UPDATE' THEN
+					OLD.registration_status := NEW.registration_status; -- all that may differ, also for columns added later
+					IF OLD IS NOT DISTINCT FROM NEW THEN
+						RETURN NEW;
+					END IF;
+				END IF;
+				IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM public.adc WHERE adc_id = OLD.adc_id) THEN
+					RETURN OLD; -- the cascade of deleting the card
+				END IF;
+				RAISE EXCEPTION '% on % is not allowed: only the registration status of an entry changes', TG_OP, TG_TABLE_NAME
+					USING ERRCODE = 'integrity_constraint_violation';
+			END $$;
+			CREATE TRIGGER trg_registry_entry_write_once BEFORE UPDATE OR DELETE ON registry_entry
+				FOR EACH ROW EXECUTE FUNCTION refuse_registry_entry_change();
+			CREATE TRIGGER trg_registry_entry_no_truncate BEFORE TRUNCATE ON registry_entry
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_registry_entry_change();
 		</sql>
 	</changeSet>
 
@@ -494,13 +517,14 @@
 					AND generated_at IS NOT NULL))
 			);
 			CREATE INDEX ix_card_metadata_pending ON card_metadata (created_at) WHERE generated_at IS NULL;
-			CREATE FUNCTION refuse_card_metadata_change() RETURNS trigger LANGUAGE plpgsql AS $$
+			CREATE FUNCTION refuse_card_metadata_change() RETURNS trigger LANGUAGE plpgsql
+				SET search_path = pg_catalog, pg_temp AS $$
 			BEGIN
 				IF TG_OP = 'UPDATE' AND OLD.storage_key IS NULL AND OLD.adc_id = NEW.adc_id AND OLD.brand_id = NEW.brand_id
 						AND OLD.public_token = NEW.public_token AND OLD.document_version = NEW.document_version THEN
 					RETURN NEW; -- the one allowed change: the file is written
 				END IF;
-				IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM adc WHERE adc_id = OLD.adc_id) THEN
+				IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM public.adc WHERE adc_id = OLD.adc_id) THEN
 					RETURN OLD; -- the cascade of deleting the card (its row is already gone), not a delete of this row
 				END IF;
 				RAISE EXCEPTION '% on % is not allowed: a card metadata file is written once', TG_OP, TG_TABLE_NAME

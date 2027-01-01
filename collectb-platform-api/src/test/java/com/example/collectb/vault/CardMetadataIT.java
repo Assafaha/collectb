@@ -137,7 +137,6 @@ class CardMetadataIT {
 				+ "(SELECT 1 FROM blockchain_token t WHERE t.request_key = blockchain_mint_request.request_key)");
 		jdbc.update("DELETE FROM pack_mint_item WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM pack_mint WHERE pack_id IN " + packs);
-		jdbc.update("DELETE FROM registry_entry WHERE adc_id IN " + adcs);
 		PackRecordForger.run(jdbc, "DELETE FROM pack_adc WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id IN " + adcs);
 		templates.forEach(t -> jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", t));
@@ -240,6 +239,9 @@ class CardMetadataIT {
 				"A".repeat(43), adcId)).hasMessageContaining("written once");
 		assertThatThrownBy(() -> jdbc.update("DELETE FROM card_metadata WHERE adc_id = ?", adcId))
 				.hasMessageContaining("written once");
+		// one call is one transaction, so the temporary table is there when the row is deleted
+		assertThatThrownBy(() -> jdbc.execute("CREATE TEMPORARY TABLE adc (adc_id UUID) ON COMMIT DROP; "
+				+ "DELETE FROM public.card_metadata WHERE adc_id = '" + adcId + "'")).hasMessageContaining("written once");
 		assertThatThrownBy(() -> OwnerJdbc.of(jdbc).execute("TRUNCATE card_metadata")).hasMessageContaining("written once");
 		String key = rows().get(0)[1];
 		metadata.generatePending(100);
