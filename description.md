@@ -1615,3 +1615,10 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The schema is new: recreate local databases. A mint in flight in an old one has no passport and would stop.
 - Reviews: no leak found, nothing above low in the code. Added: the database also refuses a new version that does not fit its passport, a temporary table cannot fool the guards, and a card is not minted when its registry entry no longer matches its passport. Dropped the unused column for who made a version. SEC-14 does the same for two older tables.
 - Verified with DigitalPassportIT, PackOpenIT and PackRefundIT.
+
+## 2027-01-01 - The portals' public addresses come from settings (SEC-13)
+- A sign-in returns only to the origins in `collectb.oauth2.clients.admin-origins` and `collector-origins`. Before, both portals were registered with addresses of the visitor's own computer in every profile. The development profile now names those; nothing else does. An unused third address of the admin portal (port 8080) is no longer registered.
+- `PublicAddressGuard` checks both settings outside development and test. A portal already stored with other addresses than the settings name stops the start, before the web server takes a request; the message gives the values to store. It is not corrected by itself.
+- The collector portal's build stops unless `NEXT_PUBLIC_ISSUER` and `NEXT_PUBLIC_BRAND_PORTAL_URL` are public https addresses and `PLATFORM_API_URL` is set. `npm run build:check` builds with made-up addresses, for CI and for checking a change. The loop took the card's recommended option.
+- Reviews: origins a browser would write differently (`:443`, a final dot) are refused, and the guard is skipped only when every active profile is development or test; `development,staging` skipped it before. Left for SEC-15: without any profile the API runs as development.
+- Verified with Oauth2ClientSeederTest, PublicAddressGuardTest, the sign-in flow tests, and the collector portal's tests, lint and both builds (without addresses it stops).

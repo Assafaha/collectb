@@ -128,7 +128,7 @@ paid for. Packs can be browsed at the collector portal's `/packs`; there is no b
 |---|---|
 | Brand | `POKEMON` ("Pokemon"), id `11111111-1111-1111-1111-111111111111`, license `ACTIVE` |
 | Roles | `COLLECTOR`, `BRAND_VIEWER`, `BRAND_EDITOR`, `BRAND_ADMIN`, `PLATFORM_ADMIN`, `SUPPORT_AGENT`, `COMPLIANCE_OFFICER`, `SERVICE_ACCOUNT` |
-| OAuth2 client | `collectb-web` (redirect URIs for the admin portal at `http://127.0.0.1:3000/callback`; see `Oauth2ClientSeeder`) |
+| OAuth2 client | `collectb-web` (redirect URIs for the admin portal at `http://127.0.0.1:3000/callback`; from `collectb.oauth2.clients.admin-origins`; see `Oauth2ClientSeeder`) |
 
 ## Local endpoints
 
