@@ -37,7 +37,7 @@ class PublicAddressGuard implements BeanFactoryPostProcessor, EnvironmentAware {
 
 	@Override
 	public void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory) throws BeansException {
-		if (!has("prod", "production") && has("development", "test")) {
+		if (onlyDevelopmentOrTest()) {
 			return;
 		}
 		for (String property : ADDRESSES) {
@@ -50,21 +50,23 @@ class PublicAddressGuard implements BeanFactoryPostProcessor, EnvironmentAware {
 			if (!Arrays.stream(environment.getProperty(property, "").split(",", -1)).map(String::trim)
 					.allMatch(PublicAddressGuard::isPublicOrigin)) {
 				throw new IllegalStateException(property + " must be set to https origins with a public host name and no"
-						+ " path, separated by commas, except in the development and test profiles");
+						+ " path or :443, separated by commas, except in the development and test profiles");
 			}
 		}
 	}
 
-	/** Whether one of the names is an active profile (or the default profile when none is active), ignoring case. */
-	private boolean has(String... names) {
+	/** Whether nothing else is active; the default profiles count when none is. */
+	private boolean onlyDevelopmentOrTest() {
 		String[] active = environment.getActiveProfiles().length > 0 ? environment.getActiveProfiles()
 				: environment.getDefaultProfiles();
-		return Arrays.stream(active).anyMatch(
-				profile -> Arrays.stream(names).anyMatch(name -> name.equalsIgnoreCase(profile.trim())));
+		return active.length > 0 && Arrays.stream(active)
+				.allMatch(profile -> List.of("development", "test").contains(profile.trim().toLowerCase(Locale.ROOT)));
 	}
 
+	/** As a browser writes it, because the redirect address is compared exactly: no default port and no final dot. */
 	private static boolean isPublicOrigin(String address) {
-		return isPublic(address) && List.of("", "/").contains(URI.create(address).getRawPath());
+		return isPublic(address) && List.of("", "/").contains(URI.create(address).getRawPath())
+				&& !URI.create(address).getRawAuthority().matches(".*(:443|[:.])|.*\\.:.*");
 	}
 
 	private static boolean isPublic(String address) {

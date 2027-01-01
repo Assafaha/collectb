@@ -27,7 +27,8 @@ class PublicAddressGuardTest {
 	@Test
 	void productionNeedsPublicHttpsAddresses() {
 		for (String property : ALL) {
-			for (String profile : new String[] { "prod", "production", "Prod", "staging", "development,prod" }) {
+			for (String profile : new String[] { "prod", "production", "Prod", "staging", "development,prod",
+					"development,staging", "test,staging" }) {
 				for (String refused : new String[] { "", "http://api.collectb.com", "http://localhost:8080",
 						"https://localhost", "https://LOCALHOST.", "https://api.localhost", "https://127.0.0.1:8080",
 						"https://10.0.0.5", "https://[::1]", "https://api", "https://api.internal", "https://api.default.svc",
@@ -41,7 +42,9 @@ class PublicAddressGuardTest {
 					assertThatCode(() -> check(profile, property, allowed)).as(allowed).doesNotThrowAnyException();
 				}
 			}
-			assertThatCode(() -> check("development", property, "http://localhost:8080")).doesNotThrowAnyException();
+			for (String profile : new String[] { "development", "test", "development,test" }) {
+				assertThatCode(() -> check(profile, property, "http://localhost:8080")).doesNotThrowAnyException();
+			}
 		}
 	}
 
@@ -54,7 +57,8 @@ class PublicAddressGuardTest {
 			assertThatCode(() -> check("prod", property, "https://collectb.com/, https://www.collectb.com"))
 					.doesNotThrowAnyException();
 			for (String refused : new String[] { "https://collectb.com/app", "https://collectb.com,",
-					",https://collectb.com", "https://collectb.com,http://127.0.0.1:3000" }) {
+					",https://collectb.com", "https://collectb.com,http://127.0.0.1:3000", "https://collectb.com:443",
+					"https://collectb.com:", "https://collectb.com.", "https://collectb.com.:8443" }) {
 				assertThatThrownBy(() -> check("prod", property, refused)).as(refused)
 						.isInstanceOf(IllegalStateException.class).hasMessageContaining(property);
 			}

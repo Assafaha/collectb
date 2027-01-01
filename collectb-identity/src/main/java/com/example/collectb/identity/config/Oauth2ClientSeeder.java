@@ -81,6 +81,9 @@ public class Oauth2ClientSeeder {
 
 	/** Each portal builds its redirect address from the origin the browser shows, and the match is exact. */
 	private static RegisteredClient client(String clientId, List<String> configuredOrigins) {
+		if (configuredOrigins.isEmpty()) {
+			throw new IllegalStateException("collectb.oauth2.clients names no origin for " + clientId);
+		}
 		Set<String> origins = configuredOrigins.stream()
 				.map(origin -> origin.trim().toLowerCase(Locale.ROOT).replaceFirst("/$", ""))
 				.collect(Collectors.toCollection(LinkedHashSet::new));

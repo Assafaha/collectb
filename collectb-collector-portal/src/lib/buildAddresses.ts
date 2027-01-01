@@ -14,11 +14,14 @@ export function checkBuildAddresses(env: Record<string, string | undefined>): vo
   }
 }
 
+const LOCAL = /\.(localhost|local|localdomain|internal|svc|lan|home|corp|arpa|test|invalid)\.?$/;
+
 function isPublicHttps(address: string | undefined): boolean {
   if (!address || !URL.canParse(address)) {
     return false;
   }
   const { protocol, hostname } = new URL(address);
-  // a name with a dot whose last part starts with a letter: neither "localhost" nor an IP address
-  return protocol === "https:" && /\.[a-z][a-z0-9-]*\.?$/.test(hostname) && !/\.localhost\.?$/.test(hostname);
+  // a name with a dot whose last part starts with a letter, and none for local use: as the API's PublicAddressGuard, except
+  // that the made-up addresses of .env.check pass
+  return protocol === "https:" && /\.[a-z][a-z0-9-]*\.?$/.test(hostname) && !LOCAL.test(hostname);
 }

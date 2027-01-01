@@ -80,7 +80,8 @@ class Oauth2ClientSeederTest {
 
 	@Test
 	void aClientIsNotRegisteredWithoutAnOrigin() {
-		assertThatThrownBy(() -> start(List.of(), COLLECTOR)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> start(List.of(), COLLECTOR)).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("collectb-web");
 		assertThat(stored).isEmpty();
 	}
 }
