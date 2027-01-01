@@ -180,7 +180,8 @@ public class PackMintService {
 	@Transactional(readOnly = true)
 	public List<MintCard> cards(UUID packId, int attempt) {
 		List<?> rows = em.createNativeQuery("""
-				SELECT i.adc_id, r.authenticity_hash, CAST(v.snapshot_hash AS text) FROM pack_mint_item i
+				SELECT i.adc_id, r.authenticity_hash, CAST(v.snapshot_hash AS text),
+					CAST(v.snapshot AS jsonb) ->> 'issuanceHash' FROM pack_mint_item i
 				LEFT JOIN registry_entry r ON r.adc_id = i.adc_id
 				LEFT JOIN digital_passport p ON p.adc_id = i.adc_id
 				LEFT JOIN digital_passport_version v ON v.passport_id = p.passport_id AND v.version_number = 1
@@ -189,8 +190,8 @@ public class PackMintService {
 		List<MintCard> cards = new ArrayList<>();
 		for (Object row : rows) {
 			Object[] r = (Object[]) row;
-			if (r[1] == null || r[2] == null) {
-				throw new IllegalStateException("ADC " + r[0] + " has no registry entry or passport to mint with");
+			if (r[1] == null || !r[1].equals(r[3])) {
+				throw new IllegalStateException("ADC " + r[0] + " has no registry entry with a passport that matches it");
 			}
 			cards.add(new MintCard((UUID) r[0], (String) r[1], (String) r[2]));
 		}

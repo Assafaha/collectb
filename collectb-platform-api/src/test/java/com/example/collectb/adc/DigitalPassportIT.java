@@ -193,6 +193,54 @@ class DigitalPassportIT {
 		assertThat(passports.versions(adcId)).hasSize(1);
 	}
 
+	private String insertVersion(int number, String authenticity) {
+		return """
+				INSERT INTO digital_passport_version (passport_version_id, passport_id, version_number, schema_version,
+					snapshot, snapshot_hash, change_reason, created_at)
+				SELECT gen_random_uuid(), passport_id, %1$d, 1, s, encode(sha256(convert_to(s, 'UTF8')), 'hex'), 'RECOVERY', now()
+				FROM digital_passport, LATERAL (SELECT CAST(jsonb_build_object('passportId', passport_id, 'adcId', adc_id,
+					'versionNumber', %1$d, 'schemaVersion', 1, 'changeReason', 'RECOVERY', 'authenticityStatus', '%2$s',
+					'status', 'ACTIVE') AS text) AS s) made WHERE adc_id = '%3$s'
+				""".formatted(number, authenticity, adcId);
+	}
+
+	/** A version that does not fit could never be removed, and would block the next change, such as a refund. */
+	@Test
+	void theDatabaseRefusesAVersionThatDoesNotFit() {
+		create(ISSUANCE);
+		String point = "UPDATE digital_passport SET current_version = 2, authenticity_status = 'RECOVERED' WHERE adc_id = '"
+				+ adcId + "'";
+
+		assertThatThrownBy(() -> jdbc.execute(insertVersion(2, "VERIFIED"))).as("nothing points at it")
+				.hasStackTraceContaining("is not allowed");
+		assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+			jdbc.execute(insertVersion(2, "VERIFIED"));
+			jdbc.execute(point);
+		})).as("it says something else than the passport").hasStackTraceContaining("is not allowed");
+		assertThatThrownBy(() -> jdbc.execute(insertVersion(2, "VERIFIED")
+				.replace("'versionNumber', 2", "'versionNumber', 3"))).hasMessageContaining("ck_passport_version_snapshot");
+		assertThatThrownBy(() -> jdbc.execute("""
+				INSERT INTO digital_passport (passport_id, adc_id, current_version, authenticity_status, passport_status,
+					created_at, updated_at) VALUES (gen_random_uuid(), gen_random_uuid(), 2, 'VERIFIED', 'ACTIVE', now(), now())
+				""")).hasMessageContaining("is not allowed");
+		assertThat(passports.versions(adcId)).hasSize(1);
+
+		tx.executeWithoutResult(status -> {
+			jdbc.execute(insertVersion(2, "RECOVERED"));
+			jdbc.execute(point);
+		});
+		assertThat(passports.versions(adcId)).hasSize(2);
+	}
+
+	@Test
+	void aTemporaryTableCannotStandInForTheCards() {
+		create(ISSUANCE);
+		assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+			jdbc.execute("CREATE TEMPORARY TABLE adc (adc_id UUID) ON COMMIT DROP");
+			jdbc.execute("DELETE FROM public.digital_passport WHERE adc_id = '" + adcId + "'");
+		})).hasMessageContaining("is not allowed");
+	}
+
 	@Test
 	void aPassportGoesOnlyWithItsCard() {
 		create(ISSUANCE);

@@ -399,7 +399,7 @@ class PackOpenIT {
 		mints.prepare(order.packId(), 1);
 
 		var rows = jdbc.queryForList("""
-				SELECT v.snapshot, a.template_id::text AS template, a.brand_id::text AS brand, a.serial::text AS serial,
+				SELECT v.snapshot, a.template_id::text AS template, a.brand_id::text AS brand,
 					encode(r.proof_salt, 'hex') AS salt, m.public_token AS token, a.initial_collector_id::text AS collector
 				FROM pack_adc c JOIN adc a ON a.adc_id = c.adc_id JOIN registry_entry r ON r.adc_id = a.adc_id
 				JOIN card_metadata m ON m.adc_id = a.adc_id JOIN digital_passport p ON p.adc_id = a.adc_id
@@ -412,6 +412,17 @@ class PackOpenIT {
 					(String) row.get("token"), (String) row.get("collector"))
 					.doesNotContainIgnoringCase("serial");
 		}
+	}
+
+	@Test
+	void aCardWhoseIssuanceHashWasChangedIsNotMinted() {
+		mints.request(order.packId());
+		mints.prepare(order.packId(), 1);
+		jdbc.update("UPDATE registry_entry SET authenticity_hash = ? WHERE adc_id = "
+				+ "(SELECT adc_id FROM pack_adc WHERE pack_id = ? AND position = 1)", "f".repeat(64), order.packId());
+
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> mints.cards(order.packId(), 1))
+				.isInstanceOf(IllegalStateException.class);
 	}
 
 	@Test

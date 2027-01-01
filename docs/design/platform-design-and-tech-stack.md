@@ -155,7 +155,7 @@ The most important design decision is to separate the product concept from the t
 - Blockchain Token: the ERC-721 on-chain proof object representing the issued ADC. It provides public proof of token identity, contract origin, owner wallet, mint transaction, and selected hash anchors, but it does not contain the full TCG data, media files, collector profile, or evolving Digital Passport content.
 - Blockchain Event: a normalized off-chain record of an observed on-chain event such as mint confirmation, transfer, freeze, recovery, burn, or checkpoint anchoring. It supports reconciliation, ordering, failure recovery, audit analysis, and timeline enrichment.
 - Digital Passport: the current collector-facing profile of the ADC. It exposes the latest authenticity state, current version pointer, latest snapshot URI, latest passport hash, operational status, and curated business view of the collectible.
-- Digital Passport Version: an immutable snapshot of the Digital Passport at a specific point in time. Each version records its version number, snapshot URI, snapshot hash, change reason, creation actor, timestamp, and optional checkpoint linkage.
+- Digital Passport Version: an immutable snapshot of the Digital Passport at a specific point in time. Each version records its version number, snapshot, snapshot hash, change reason and timestamp. Its checkpoint is linked in a table of its own (B-09).
 - Registry Entry: the official platform registration record for an ADC. It verifies that the asset belongs to an approved brand, collection, template, edition, serial number, and authenticity context, and provides the platform-side registry identity used for verification.
 - Registry Checkpoint: a batch, root-hash, or checkpoint record that anchors one or more registry and passport updates. It allows the platform to prove later off-chain changes without writing every Digital Passport update directly to the blockchain.
 - Marketplace Listing: a commercial listing that exposes an eligible ADC for sale or trade. It defines seller, asking price, currency, listing state, expiration policy, reservation state, and eligibility validation without becoming the ownership source of truth.
@@ -216,8 +216,8 @@ The recommended model is to keep the current Digital Passport as the collector-f
 |---|---|---|
 | Smart Contract / On-chain token | Contract address, token ID, current owner wallet, mint transaction, immutable issuance hash, initial passport snapshot hash, metadata URI (a generic placeholder until revealed) and, after reveal, the metadata file hash. Passport checkpoints sit in a separate registry contract. | Full TCG metadata, artwork, collector identity, marketplace logic, full Digital Passport content, private custody mapping, or operational recovery workflow details. |
 | BlockchainToken table | Internal reference to the on-chain token, chain, contract address, token ID, owner wallet mirror, mint transaction hash, token status, and reconciliation metadata. | Collector profile details, full passport payload, card artwork, or brand catalog payloads. |
-| DigitalPassport table | Current passport pointer, latest version number, latest snapshot URI, latest snapshot hash, authenticity status, and passport operational status. | Historical snapshot payloads or direct blockchain state that should be reconciled by the Blockchain Service. |
-| DigitalPassportVersion table | Immutable version records, snapshot URI, snapshot hash, change reason, creation actor, creation time, and optional checkpoint reference. | Mutable current-state fields that belong on the DigitalPassport row. |
+| DigitalPassport table | Pointer to the current version, authenticity status, and passport operational status. | Historical snapshot payloads or direct blockchain state that should be reconciled by the Blockchain Service. |
+| DigitalPassportVersion table | Immutable version records: snapshot, snapshot hash, change reason, creation time. | Mutable current-state fields that belong on the DigitalPassport row. |
 
 ### 2.7 Relationships and cardinalities
 
@@ -456,7 +456,7 @@ The Digital Passport is the collector-facing representation of the ADC’s ident
 | passportId | Stable identifier for the Digital Passport associated with one ADC. |
 | adcId | Links the passport to the issued ADC business object. |
 | currentVersion | Pointer to the latest approved DigitalPassportVersion. |
-| currentPassportHash | Hash of the latest approved passport snapshot. This should match the snapshotHash of the current DigitalPassportVersion. |
+| currentPassportHash | Hash of the latest approved passport snapshot. Read through the pointer, not stored twice. |
 | latestSnapshotUri | Name of the current version, read through the pointer and not stored twice. |
 | authenticityStatus | Current verification state, such as VERIFIED, SUSPICIOUS, DISPUTED, REVOKED, or RECOVERED. |
 | status | Operational state of the passport, such as ACTIVE, LOCKED, ARCHIVED, or UNDER_REVIEW. |
@@ -471,7 +471,7 @@ The Digital Passport is the collector-facing representation of the ADC’s ident
 | snapshotUri | Lasting name of this version, `urn:collectb:passport:{id}:{version}`. The payload is kept in the database (A-10); where a published copy lies is recorded apart. |
 | snapshotHash | Cryptographic hash of the snapshot payload. Any change to the payload produces a different hash. |
 | changeReason | Business reason for creating the version, such as INITIAL_ISSUANCE, TRANSFER, RECOVERY, BRAND_CORRECTION, DISPLAY_EVENT, or REGISTRY_UPDATE. |
-| createdAt / createdBy | Audit metadata describing when the version was created and which actor or system created it. |
+| createdAt | When the version was created. Who caused it is in the record of the action, such as the refund. |
 | checkpointId | Reference to the registry checkpoint that anchored this hash; kept in a table of its own, because a version is never updated (B-09). |
 | supersedesVersionId | Not a column: versions are numbered without gaps, and each snapshot holds the hash of the one before. |
 
@@ -637,7 +637,7 @@ Collector Web App     Brand / Admin Portals     Mobile App
         ├─ Amazon ElastiCache for Redis     (sessions, caching)
         ├─ Amazon OpenSearch Service        (discovery)
         ├─ Amazon MSK / Kafka               (domain events)
-        ├─ Amazon S3 + CloudFront           (media, passport snapshots)
+        ├─ Amazon S3 + CloudFront           (media, card metadata files)
         │
         ▼
    Blockchain Service ──► Polygon (ERC-721 contract)
@@ -678,7 +678,7 @@ This sequence describes how a licensed brand issues an Authenticated Digital Col
 | 4 | Catalog Service → Collector Service | The platform validates that the target collector exists, is active, and is eligible to receive the collectible. |
 | 5 | Collector Service → ADC Service | The platform creates a new ADC in a pending issuance state, re-checking eligibility inside the same transaction. |
 | 6 | ADC Service → Custody Service | The platform resolves the target collector’s custodial wallet or creates one if the collector does not yet have an active wallet. |
-| 7 | ADC Service → Blockchain Service | The platform sends a blockchain proof registration command containing the ADC ID, initial passport snapshot URI, initial passport snapshot hash, destination custodial wallet, and idempotency key. |
+| 7 | ADC Service → Blockchain Service | The platform sends a blockchain proof registration command containing the ADC ID, issuance hash, initial passport snapshot hash, destination custodial wallet, and idempotency key. |
 | 8 | Blockchain Service → Smart Contract | The blockchain service submits the ERC-721 registration transaction to the configured blockchain network, such as Polygon. |
 | 9 | Smart Contract → Blockchain Service | The blockchain emits a mint event containing the contract address, token ID, transaction hash, owner wallet, and block number. |
 | 10 | Blockchain Service → ADC Service | The blockchain service confirms the registration result and updates the ADC with the blockchain token reference. |
@@ -1403,8 +1403,8 @@ The brand launches a digital release called Pokémon 151 Digital Genesis. Inside
 
 | Entity | Mocked Data |
 |---|---|
-| Digital Passport | passportId: pass-charizard-0042<br>adcId: adc-charizard-0042<br>currentVersion: 1<br>currentPassportHash: sha256:passport-v1-charizard-0042<br>latestSnapshotUri: s3://adc-passports/pass-charizard-0042/v1.json<br>authenticityStatus: VERIFIED<br>status: ACTIVE |
-| Digital Passport Version | passportVersionId: pass-charizard-0042-v1<br>passportId: pass-charizard-0042<br>versionNumber: 1<br>snapshotUri: s3://adc-passports/pass-charizard-0042/v1.json<br>snapshotHash: sha256:passport-v1-charizard-0042<br>changeReason: INITIAL_ISSUANCE<br>createdAt: 2026-10-01T10:05:30Z<br>createdBy: brand-user-pokemon-admin |
+| Digital Passport | passportId: pass-charizard-0042<br>adcId: adc-charizard-0042<br>currentVersion: 1<br>currentPassportHash: sha256:passport-v1-charizard-0042<br>latestSnapshotUri: urn:collectb:passport:pass-charizard-0042:1<br>authenticityStatus: VERIFIED<br>status: ACTIVE |
+| Digital Passport Version | passportVersionId: pass-charizard-0042-v1<br>passportId: pass-charizard-0042<br>versionNumber: 1<br>snapshotUri: urn:collectb:passport:pass-charizard-0042:1<br>snapshotHash: sha256:passport-v1-charizard-0042<br>changeReason: INITIAL_ISSUANCE<br>createdAt: 2026-10-01T10:05:30Z |
 | Registry Checkpoint | checkpointId: chk-pokemon-151-20261001-001<br>registryEntryId: reg-charizard-0042<br>checkpointType: DAILY_REGISTRY_ROOT<br>rootHash: sha256:root-pokemon-151-20261001<br>includedVersionCount: 1<br>blockchainTxHash: 0xabc1...root<br>createdAt: 2026-10-01T23:59:59Z |
 | Registry Entry | registryEntryId: reg-charizard-0042<br>adcId: adc-charizard-0042<br>officialRegistrationStatus: REGISTERED<br>populationNumber: 42<br>editionNumber: 10000<br>authenticityHash: sha256:8f39c2e1adc0042<br>registeredAt: 2026-10-01T10:05:30Z |
 | Media Asset | mediaAssetId: media-charizard-holo-main<br>assetType: IMAGE<br>storageUri: s3://adc-media/pokemon-151/charizard/charizard-holo.png<br>cdnUri: https://cdn.collectb.example/pokemon-151/charizard-holo.png<br>checksum: sha256:cc91e8a9charizard |

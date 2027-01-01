@@ -217,6 +217,9 @@ class PackTransferChainIT {
 		assertThat(owners()).hasSize(CARDS).containsOnly(wallet(2, "to_address"));
 		assertThat(tokenStatuses()).containsOnly("TRANSFERRED");
 		assertConfirming(false);
+		// the passport names no owner, so a transfer makes no version (A-10)
+		assertThat(jdbc.queryForList("SELECT p.current_version FROM digital_passport p JOIN pack_adc c ON c.adc_id = p.adc_id "
+				+ "WHERE c.pack_id = ?", Integer.class, order.packId())).hasSize(CARDS).containsOnly(1);
 	}
 
 	@Test

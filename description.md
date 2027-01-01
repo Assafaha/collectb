@@ -1613,4 +1613,5 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Version 1 is made just before the mint is sent, and its hash replaces the stand-in that was sent so far. A refund of a sealed pack revokes the passports with a version 2.
 - The loop chose: the snapshot names no template, serial or owner, so it reveals nothing of a sealed pack; a transfer makes no version; snapshots are kept in the database, not in object storage as first designed, so that they commit with the mint. No endpoint yet (R-02).
 - The schema is new: recreate local databases. A mint in flight in an old one has no passport and would stop.
+- Reviews: no leak found, nothing above low in the code. Added: the database also refuses a new version that does not fit its passport, a temporary table cannot fool the guards, and a card is not minted when its registry entry no longer matches its passport. Dropped the unused column for who made a version. SEC-14 does the same for two older tables.
 - Verified with DigitalPassportIT, PackOpenIT and PackRefundIT.

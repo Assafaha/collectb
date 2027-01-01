@@ -106,7 +106,8 @@ There is no chunking: it would break the all-or-nothing transfer and burn. B-08 
   with OpenZeppelin `StandardMerkleTree`).
 - The leaf set and sequence number are stored before sending. An empty batch is never anchored.
 - A version counts as proven only once its checkpoint is confirmed.
-- Snapshots hold no personal data. A-10 must salt them, so that no hash reveals a sealed template (§11).
+- Snapshots hold no personal data. They cover the card only through the salted issuance hash, so that no
+  hash reveals a sealed template (§11).
 
 ## 9. Port operations
 
