@@ -1623,6 +1623,11 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Reviews: origins a browser would write differently (`:443`, a final dot) are refused, and the guard is skipped only when every active profile is development or test; `development,staging` skipped it before. Left for SEC-15: without any profile the API runs as development.
 - Verified with Oauth2ClientSeederTest, PublicAddressGuardTest, the sign-in flow tests, and the collector portal's tests, lint and both builds (without addresses it stops).
 
+## 2027-01-01 - A registry entry's hash is written once (SEC-14)
+- The database refuses any change of a registry entry except its status, and the entry goes only with its card. A trigger compares the whole row, so columns added later are covered too.
+- The guards on registry entries, card metadata files and passports name `public.adc` and look nothing up in the session's own search path. A temporary table called `adc` let somebody delete a metadata file's row before. Edited in place: recreate local databases.
+- Reviews: deleting an entry was left possible at first, because the mint compares hashes. That does not cover the salt, which is kept nowhere else and is needed to show later what the hash on the chain stands for. The mint now also recomputes the hash of an entry it finds, so one that is not the card's own is not minted.
+- Verified with RegistryEntryIT, CardMetadataIT, PackOpenIT and PackRefundIT.
 ## 2027-01-01 - The API does not start as development by accident (SEC-15)
 - There is no default profile any more. Without one the API stops at once and names the setting; before, it ran as development, with seed users, pretend payments and the MFA bypass.
 - Development is named where it is meant: Maven's `spring-boot:run` (so `scripts/dev.ps1` and the e2e workflow work as before; only when `SPRING_PROFILES_ACTIVE` is not set) and the test settings. Starting `CollectbApplication` from an IDE needs the profile in its run configuration. The loop took the card's recommended option.

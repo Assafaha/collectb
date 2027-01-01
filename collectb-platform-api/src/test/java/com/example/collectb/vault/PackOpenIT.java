@@ -124,7 +124,6 @@ class PackOpenIT {
 				+ "(SELECT 1 FROM blockchain_token t WHERE t.request_key = blockchain_mint_request.request_key)");
 		jdbc.update("DELETE FROM pack_mint_item WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM pack_mint WHERE pack_id IN " + packs);
-		jdbc.update("DELETE FROM registry_entry WHERE adc_id IN " + adcs);
 		PackRecordForger.run(jdbc, "DELETE FROM pack_adc WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id IN " + adcs);
 		templates.forEach(t -> jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", t));
@@ -418,11 +417,26 @@ class PackOpenIT {
 	void aCardWhoseIssuanceHashWasChangedIsNotMinted() {
 		mints.request(order.packId());
 		mints.prepare(order.packId(), 1);
-		jdbc.update("UPDATE registry_entry SET authenticity_hash = ? WHERE adc_id = "
-				+ "(SELECT adc_id FROM pack_adc WHERE pack_id = ? AND position = 1)", "f".repeat(64), order.packId());
+		com.example.collectb.pack.PackRecordForger.run(jdbc, "UPDATE registry_entry SET authenticity_hash = repeat('f', 64) "
+				+ "WHERE adc_id = (SELECT adc_id FROM pack_adc WHERE pack_id = '" + order.packId() + "' AND position = 1)");
 
 		org.assertj.core.api.Assertions.assertThatThrownBy(() -> mints.cards(order.packId(), 1))
 				.isInstanceOf(IllegalStateException.class);
+	}
+
+	/** With another salt, or with none, the hash cannot be recomputed from the card. */
+	@Test
+	void aCardWhoseRegistryEntryIsNotItsOwnIsNotMinted() {
+		mints.request(order.packId());
+		for (String salt : new String[] { "decode(repeat('01', 32), 'hex')", "NULL" }) {
+			com.example.collectb.pack.PackRecordForger.run(jdbc, "DELETE FROM registry_entry",
+					"INSERT INTO registry_entry (adc_id, authenticity_hash, proof_salt) SELECT adc_id, repeat('f', 64), " + salt
+							+ " FROM pack_adc WHERE pack_id = '" + order.packId() + "' AND position = 1");
+
+			org.assertj.core.api.Assertions.assertThatThrownBy(() -> mints.prepare(order.packId(), 1))
+					.isInstanceOf(IllegalStateException.class).hasMessageContaining("does not match the card");
+		}
+		assertThat(mintStatus(1)).isEqualTo("PENDING");
 	}
 
 	@Test
