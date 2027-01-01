@@ -165,7 +165,6 @@ class PackRefundIT {
 		jdbc.update("DELETE FROM blockchain_mint_request r WHERE r.request_key LIKE 'pack-mint:%' AND NOT EXISTS "
 				+ "(SELECT 1 FROM blockchain_token t WHERE t.request_key = r.request_key)");
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id IN " + adcs);
-		jdbc.update("DELETE FROM registry_entry WHERE adc_id IN " + adcs);
 		templates.forEach(t -> jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", t));
 		jdbc.update("DELETE FROM adc WHERE brand_id = ?", brandId);
 		PackRecordForger.run(jdbc,

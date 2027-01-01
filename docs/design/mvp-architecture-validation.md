@@ -131,7 +131,7 @@ The source proposes these state progressions (input to decision 2). Template sta
 | Blockchain token | `PENDING → MINTED → TRANSFER_PENDING → TRANSFERRED → FROZEN → RECOVERED` | Blockchain context owns it. |
 | Ownership record | `ACTIVE → TRANSFER_PENDING → TRANSFERRED → REVOKED / RECOVERED` | Active owner has `validTo = null`; never overwritten on transfer. |
 | Custodial wallet | `CREATED → ACTIVE → SUSPENDED → RECOVERY_PENDING → CLOSED` | Custody context owns it. |
-| Registry entry | `REGISTERED, DISPUTED, REVOKED, SUPERSEDED` | |
+| Registry entry | `REGISTERED, DISPUTED, REVOKED, SUPERSEDED` | Only the status changes; hash and salt are written once and the entry goes only with its card (SEC-14). One entry per card, so how an entry is superseded is still to be decided. |
 | Digital passport | authenticity `VERIFIED, SUSPICIOUS, DISPUTED, REVOKED, RECOVERED`; status `ACTIVE, LOCKED, ARCHIVED, UNDER_REVIEW` | |
 | Marketplace listing (deferred) | `DRAFT → ACTIVE → RESERVED → SOLD / CANCELLED / EXPIRED` | Listings never become the ownership source of truth. |
 | Pack definition, purchase order, pack instance, mint batch, payout accrual (epic E13, planned) | See "Pack purchase (epic E13)" under the sequence flows | Designed 2026-12-05; pack definitions built (PK-11, PK-12), the rest not built. |

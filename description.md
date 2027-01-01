@@ -1622,3 +1622,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The collector portal's build stops unless `NEXT_PUBLIC_ISSUER` and `NEXT_PUBLIC_BRAND_PORTAL_URL` are public https addresses and `PLATFORM_API_URL` is set. `npm run build:check` builds with made-up addresses, for CI and for checking a change. The loop took the card's recommended option.
 - Reviews: origins a browser would write differently (`:443`, a final dot) are refused, and the guard is skipped only when every active profile is development or test; `development,staging` skipped it before. Left for SEC-15: without any profile the API runs as development.
 - Verified with Oauth2ClientSeederTest, PublicAddressGuardTest, the sign-in flow tests, and the collector portal's tests, lint and both builds (without addresses it stops).
+
+## 2027-01-01 - A registry entry's hash is written once (SEC-14)
+- The database refuses any change of a registry entry except its status, and the entry goes only with its card. A trigger compares the whole row, so columns added later are covered too.
+- The guards on registry entries, card metadata files and passports name `public.adc` and look nothing up in the session's own search path. A temporary table called `adc` let somebody delete a metadata file's row before. Edited in place: recreate local databases.
+- Reviews: deleting an entry was left possible at first, because the mint compares hashes. That does not cover the salt, which is kept nowhere else and is needed to show later what the hash on the chain stands for. The mint now also recomputes the hash of an entry it finds, so one that is not the card's own is not minted.
+- Verified with RegistryEntryIT, CardMetadataIT, PackOpenIT and PackRefundIT.

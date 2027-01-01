@@ -87,7 +87,7 @@ These principles recur throughout the source and are collected here so they can 
 | Edition serials (D-01) | A limited-edition serial is reserved, then confirmed; a confirmed serial is never reused. |
 | ADC states (D-02) | `issuance_status`, `mint_status` and `asset_status` are separate fields. |
 | Providers (D-03) | Sandbox custody and chain adapters only; they are refused in production. Final means at least N confirmations. A real chain adapter on Polygon Amoy comes before any public launch; the custody provider is not chosen (Fireblocks below is a candidate). |
-| On-chain anchoring (D-04) | Issuance hash and initial passport hash at mint; later passport versions by periodic Merkle checkpoints. SHA-256 over canonical JSON. No personal data. Passports and their versions are built (A-10, 2026-12-31): made when a card is minted, revoked by a refund, kept in the database and not yet shown anywhere. |
+| On-chain anchoring (D-04) | Issuance hash and initial passport hash at mint; later passport versions by periodic Merkle checkpoints. SHA-256 over canonical JSON. No personal data. Passports and their versions are built (A-10, 2026-12-31): made when a card is minted, revoked by a refund, kept in the database and not yet shown anywhere. The registry entry with the issuance hash and its salt is written once too; only its status changes (SEC-14). |
 | Wallets and transfers (D-05) | One platform-managed wallet per collector for now; transfers only between platform wallets. For a sealed pack, and since 2026-12-27 for a single card, the ledger moves first and the chain follows. |
 | Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
 | Brand applications (D-08) | Deferred (2026-12-30). A Platform Admin creates each brand after an agreement made outside the platform; "For brands" on the public site is an information and contact page. Suspending, reinstating and revoking a brand stay in scope. |
@@ -483,7 +483,7 @@ The Digital Passport is the collector-facing representation of the ADC’s ident
 | registryEntryId | Official platform registration identifier for the ADC. |
 | adcId | Issued ADC represented by the registry entry. |
 | registrationStatus | State such as REGISTERED, DISPUTED, REVOKED, or SUPERSEDED. |
-| authenticityHash | Hash representing the approved ADC registration package. |
+| authenticityHash | Hash representing the approved ADC registration package. Written once, with its salt: the database refuses every change of an entry except its status, and the entry goes only with its card (SEC-14). |
 | registeredAt | Timestamp when the official registration was created. |
 
 #### Marketplace Listing

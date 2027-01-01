@@ -480,12 +480,17 @@ public class PackMintService {
 				.setParameter("u", userId).setParameter("r", reason).executeUpdate();
 	}
 
-	/** The card's issuance hash. */
+	/** The card's issuance hash. An entry that is already there must be this card's own: its hash goes to the chain for good. */
 	private String ensureRegistryEntry(Adc card) {
-		List<?> existing = em.createNativeQuery("SELECT authenticity_hash FROM registry_entry WHERE adc_id = :a")
+		List<?> existing = em.createNativeQuery("SELECT authenticity_hash, proof_salt FROM registry_entry WHERE adc_id = :a")
 				.setParameter("a", card.getAdcId()).getResultList();
 		if (!existing.isEmpty()) {
-			return (String) existing.get(0); // a retry keeps its salt and hash, so the same content goes to the chain
+			Object[] entry = (Object[]) existing.get(0);
+			if (entry[1] == null || !MintHashes.issuance(card.getAdcId(), card.getBrandId(), card.getTemplateId(),
+					card.getSerial(), (byte[]) entry[1]).equals(entry[0])) {
+				throw new IllegalStateException("The registry entry of card " + card.getAdcId() + " does not match the card");
+			}
+			return (String) entry[0]; // a retry keeps its salt and hash, so the same content goes to the chain
 		}
 		byte[] salt = new byte[32];
 		RANDOM.nextBytes(salt);
