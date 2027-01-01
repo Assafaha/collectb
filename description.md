@@ -1646,3 +1646,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - The serial of a card from a pack stayed `RESERVED` after the card was issued, although D-01 says `CONFIRMED`. `PackMintService` now confirms it in the transaction that issues the card. No harm was known: a refund retires both states.
 - An open edition has a counter and no row per serial, so nothing is confirmed there.
 - Verified: `PackOpenIT` and `PackRefundIT`, 55 run, 0 failed.
+
+## 2027-01-01 - The steps of minting a card are shared (A-17)
+
+- Direct issuance (A-12) mints a single card the way a pack mints many. What both need now exists once: `CardProofService` (salt, registry entry, first passport, and reading their hashes back), `CardCancellation` (taking a card back), `CardMetadataService.ensureCardGenerated`, and `CardMintGateway` in platform-api (wallet, submit, outcome). The gateway holds the rule for when a card may be called failed: only when no token can appear any more.
+- No behaviour changes. One log line on a key conflict now names the key instead of the pack and attempt, which the key contains.
+- Verified: the pack mint, refund, burn, transfer, gift, metadata, passport, registry and chain reconciliation suites, 140 run, 0 failed, with no test changed.
