@@ -72,7 +72,6 @@ class RegistryEntryIT {
 
 	@AfterEach
 	void cleanUp() {
-		jdbc.update("DELETE FROM registry_entry WHERE adc_id = ?", adcId);
 		jdbc.update("DELETE FROM adc WHERE adc_id = ?", adcId);
 	}
 
@@ -126,11 +125,24 @@ class RegistryEntryIT {
 	}
 
 	@Test
+	void anEntryGoesOnlyWithItsCard() {
+		registry.saveAndFlush(RegistryEntry.register(adcId, HASH));
+		for (String removal : new String[] { "DELETE FROM registry_entry WHERE adc_id = '" + adcId + "'", "TRUNCATE registry_entry",
+				"CREATE TEMPORARY TABLE adc (adc_id UUID) ON COMMIT DROP; DELETE FROM public.registry_entry WHERE adc_id = '"
+						+ adcId + "'" }) {
+			assertThatThrownBy(() -> jdbc.execute(removal)).as(removal).hasMessageContaining("is not allowed");
+		}
+
+		jdbc.update("DELETE FROM adc WHERE adc_id = ?", adcId);
+
+		assertThat(registry.findByAdcId(adcId)).isEmpty();
+	}
+
+	@Test
 	void everyRegistrationStatusIsAcceptedByTheDatabase() {
+		registry.saveAndFlush(RegistryEntry.register(adcId, HASH));
 		for (RegistrationStatus status : RegistrationStatus.values()) {
-			jdbc.update("DELETE FROM registry_entry WHERE adc_id = ?", adcId);
-			jdbc.update("INSERT INTO registry_entry (adc_id, authenticity_hash, registration_status) VALUES (?, ?, ?)", adcId,
-					HASH, status.name());
+			jdbc.update("UPDATE registry_entry SET registration_status = ? WHERE adc_id = ?", status.name(), adcId);
 		}
 		assertThat(registry.findByAdcId(adcId).orElseThrow().getRegistrationStatus()).isEqualTo(RegistrationStatus.SUPERSEDED);
 	}

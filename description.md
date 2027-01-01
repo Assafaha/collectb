@@ -1624,6 +1624,7 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Verified with Oauth2ClientSeederTest, PublicAddressGuardTest, the sign-in flow tests, and the collector portal's tests, lint and both builds (without addresses it stops).
 
 ## 2027-01-01 - A registry entry's hash is written once (SEC-14)
-- The database refuses any change of a registry entry except its status: a trigger compares the whole row, so columns added later are covered too. Deleting an entry is not refused; the mint compares its hash with the one in the card's passport and stops when they differ.
-- The guard on card metadata files names `public.adc`, so a temporary table called `adc` no longer lets somebody delete a file's row. Edited in place: recreate local databases.
+- The database refuses any change of a registry entry except its status, and the entry goes only with its card. A trigger compares the whole row, so columns added later are covered too.
+- The guards on registry entries, card metadata files and passports name `public.adc` and look nothing up in the session's own search path. A temporary table called `adc` let somebody delete a metadata file's row before. Edited in place: recreate local databases.
+- Reviews: deleting an entry was left possible at first, because the mint compares hashes. That does not cover the salt, which is kept nowhere else and is needed to show later what the hash on the chain stands for. The mint now also recomputes the hash of an entry it finds, so one that is not the card's own is not minted.
 - Verified with RegistryEntryIT, CardMetadataIT, PackOpenIT and PackRefundIT.

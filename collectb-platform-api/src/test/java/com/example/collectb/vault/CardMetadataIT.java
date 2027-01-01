@@ -136,7 +136,6 @@ class CardMetadataIT {
 				+ "(SELECT 1 FROM blockchain_token t WHERE t.request_key = blockchain_mint_request.request_key)");
 		jdbc.update("DELETE FROM pack_mint_item WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM pack_mint WHERE pack_id IN " + packs);
-		jdbc.update("DELETE FROM registry_entry WHERE adc_id IN " + adcs);
 		PackRecordForger.run(jdbc, "DELETE FROM pack_adc WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id IN " + adcs);
 		templates.forEach(t -> jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", t));
