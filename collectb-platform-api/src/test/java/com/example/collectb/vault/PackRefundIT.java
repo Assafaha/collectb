@@ -250,6 +250,21 @@ class PackRefundIT {
 	}
 
 	@Test
+	void theConfirmedSerialsOfAMintedPackAreRetired() throws Exception {
+		scenario.reset();
+		mints.request(order.packId());
+		for (int i = 0; i < 12; i++) {
+			orchestrator.runOnce();
+			((SandboxChainProvider) chain).mine(1);
+		}
+		assertThat(serials()).containsOnly("CONFIRMED");
+
+		refund(admin).andExpect(status().isOk());
+
+		assertThat(serials()).containsOnly("RETIRED");
+	}
+
+	@Test
 	void aFailedMintRetiresTheSerials() throws Exception {
 		mint("FAILED", "PENDING_ISSUANCE");
 

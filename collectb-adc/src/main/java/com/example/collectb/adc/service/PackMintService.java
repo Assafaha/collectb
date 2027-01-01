@@ -60,6 +60,9 @@ public class PackMintService {
 	@org.springframework.beans.factory.annotation.Autowired
 	private DigitalPassportService passports;
 
+	@org.springframework.beans.factory.annotation.Autowired
+	private EditionAllocationService editions;
+
 	@PersistenceContext
 	private EntityManager em;
 
@@ -263,6 +266,7 @@ public class PackMintService {
 			}
 			if (card.getMintStatus() == MintStatus.CONFIRMED && card.getIssuanceStatus() == IssuanceStatus.PENDING_ISSUANCE) {
 				card.transitionIssuance(IssuanceStatus.ISSUED, null);
+				editions.confirm(card.getAdcId()); // the serial is taken for good (D-01)
 			}
 			// what the cards are now decides the attempt, not what this answer happened to say
 			if (card.getMintStatus() == MintStatus.FAILED) {

@@ -1640,3 +1640,9 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Changeset 000-01 creates the login in development; elsewhere it must exist before the first start, and 000-02 says so. 000-02 also covers tables that are already there, so local databases need no reset. `DatabaseLoginGuard` refuses to start as an owner of the tables, schema or database, or as a superuser. The development passwords are defaults in the development profile only.
 - Left open: an API that updates the schema itself still holds the owner's password in its settings. A deployment can run Liquibase as a separate step instead. The application's login may delete a card outside a pack, and its passport and registry entry with it; PK-27 takes that right away.
 - The tests run with the same two logins (`OwnerJdbc` for what only the owner may do). Verified with the full backend suite and DatabaseLoginIT.
+
+## 2027-01-01 - A minted pack card's serial number is confirmed (A-16)
+
+- The serial of a card from a pack stayed `RESERVED` after the card was issued, although D-01 says `CONFIRMED`. `PackMintService` now confirms it in the transaction that issues the card. No harm was known: a refund retires both states.
+- An open edition has a counter and no row per serial, so nothing is confirmed there.
+- Verified: `PackOpenIT` and `PackRefundIT`, 55 run, 0 failed.
