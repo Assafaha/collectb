@@ -1,0 +1,7 @@
+.send {
+  margin-bottom: var(--space-4);
+}
+
+.error {
+  color: var(--color-danger);
+}

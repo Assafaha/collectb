@@ -124,7 +124,6 @@ class PackOpenIT {
 				+ "(SELECT 1 FROM blockchain_token t WHERE t.request_key = blockchain_mint_request.request_key)");
 		jdbc.update("DELETE FROM pack_mint_item WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM pack_mint WHERE pack_id IN " + packs);
-		jdbc.update("DELETE FROM registry_entry WHERE adc_id IN " + adcs);
 		PackRecordForger.run(jdbc, "DELETE FROM pack_adc WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id IN " + adcs);
 		templates.forEach(t -> jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", t));
@@ -323,6 +322,30 @@ class PackOpenIT {
 		open(alice, order.packId()).andExpect(status().isOk());
 	}
 
+	/** The chain numbers tokens in batch order, so draw order would show a sealed pack's slots, and so its rarities. */
+	@Test
+	void theBatchOrderSaysNothingAboutTheDraw() {
+		scenario.reset();
+		// the draw runs exactly against the id order, so a batch in draw order can never pass by luck
+		PackRecordForger.run(jdbc, """
+				CREATE TEMP TABLE redrawn ON COMMIT DROP AS
+				SELECT p.pack_id, p.position, c.adc_id
+				FROM (SELECT pack_id, position, row_number() OVER (ORDER BY position) AS n FROM pack_adc WHERE pack_id = '%1$s') p
+				JOIN (SELECT adc_id, row_number() OVER (ORDER BY adc_id DESC) AS n FROM pack_adc WHERE pack_id = '%1$s') c
+				ON c.n = p.n""".formatted(order.packId()),
+				"DELETE FROM pack_adc WHERE pack_id = '" + order.packId() + "'",
+				"INSERT INTO pack_adc (pack_id, position, adc_id) SELECT pack_id, position, adc_id FROM redrawn");
+		List<UUID> byId = jdbc.queryForList("SELECT adc_id FROM pack_adc WHERE pack_id = ? ORDER BY adc_id", UUID.class,
+				order.packId());
+		assertThat(byId).as("ids are random, not made in the order of the draw").allMatch(id -> id.version() == 4);
+
+		mints.request(order.packId());
+		mintToTheEnd();
+
+		assertThat(jdbc.queryForList("SELECT adc_id FROM blockchain_token WHERE request_key = ? ORDER BY batch_position",
+				UUID.class, "pack-mint:" + order.packId())).hasSize(CARDS).isEqualTo(byId);
+	}
+
 	@Test
 	void aRepeatedRequestStartsOneAttempt() {
 		mints.request(order.packId());
@@ -358,7 +381,78 @@ class PackOpenIT {
 		assertThat(issuedCards()).isEqualTo(CARDS);
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM blockchain_token t JOIN adc a ON a.adc_id = t.adc_id "
 				+ "WHERE a.brand_id = ? AND t.mint_state <> 'FAILED'", Integer.class, brandId)).isEqualTo(CARDS);
+		// both mints of a card sent the hash of its one passport version (A-10)
+		assertThat(jdbc.queryForList("""
+				SELECT t.passport_hash = v.snapshot_hash FROM blockchain_token t JOIN adc a ON a.adc_id = t.adc_id
+				LEFT JOIN digital_passport p ON p.adc_id = t.adc_id
+				LEFT JOIN digital_passport_version v ON v.passport_id = p.passport_id
+				WHERE a.brand_id = ?
+				""", Boolean.class, brandId)).hasSizeGreaterThan(CARDS).containsOnly(true);
 		open(alice, order.packId()).andExpect(status().isOk());
+	}
+
+	/** The passport exists while the pack is sealed, and its hash is public (PK-04, A-10). */
+	@Test
+	void thePassportOfASealedCardDoesNotSayWhichCardItIs() {
+		mints.request(order.packId());
+		mints.prepare(order.packId(), 1);
+
+		var rows = jdbc.queryForList("""
+				SELECT v.snapshot, a.template_id::text AS template, a.brand_id::text AS brand,
+					encode(r.proof_salt, 'hex') AS salt, m.public_token AS token, a.initial_collector_id::text AS collector
+				FROM pack_adc c JOIN adc a ON a.adc_id = c.adc_id JOIN registry_entry r ON r.adc_id = a.adc_id
+				JOIN card_metadata m ON m.adc_id = a.adc_id JOIN digital_passport p ON p.adc_id = a.adc_id
+				JOIN digital_passport_version v ON v.passport_id = p.passport_id WHERE c.pack_id = ?
+				""", order.packId());
+		assertThat(rows).hasSize(CARDS);
+		for (var row : rows) {
+			assertThat((String) row.get("snapshot")).doesNotContain(order.packId().toString(),
+					(String) row.get("template"), (String) row.get("brand"), (String) row.get("salt"),
+					(String) row.get("token"), (String) row.get("collector"))
+					.doesNotContainIgnoringCase("serial");
+		}
+	}
+
+	@Test
+	void aCardWhoseIssuanceHashWasChangedIsNotMinted() {
+		mints.request(order.packId());
+		mints.prepare(order.packId(), 1);
+		com.example.collectb.pack.PackRecordForger.run(jdbc, "UPDATE registry_entry SET authenticity_hash = repeat('f', 64) "
+				+ "WHERE adc_id = (SELECT adc_id FROM pack_adc WHERE pack_id = '" + order.packId() + "' AND position = 1)");
+
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> mints.cards(order.packId(), 1))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	/** With another salt, or with none, the hash cannot be recomputed from the card. */
+	@Test
+	void aCardWhoseRegistryEntryIsNotItsOwnIsNotMinted() {
+		mints.request(order.packId());
+		for (String salt : new String[] { "decode(repeat('01', 32), 'hex')", "NULL" }) {
+			com.example.collectb.pack.PackRecordForger.run(jdbc, "DELETE FROM registry_entry",
+					"INSERT INTO registry_entry (adc_id, authenticity_hash, proof_salt) SELECT adc_id, repeat('f', 64), " + salt
+							+ " FROM pack_adc WHERE pack_id = '" + order.packId() + "' AND position = 1");
+
+			org.assertj.core.api.Assertions.assertThatThrownBy(() -> mints.prepare(order.packId(), 1))
+					.isInstanceOf(IllegalStateException.class).hasMessageContaining("does not match the card");
+		}
+		assertThat(mintStatus(1)).isEqualTo("PENDING");
+	}
+
+	/** D-01. An open edition has a counter and no row per serial, so there is nothing to confirm for its card. */
+	@Test
+	void theSerialsOfMintedCardsAreConfirmed() {
+		scenario.reset();
+		UUID open = templates.get(2);
+		jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", open);
+		editions.provisionCounter(open, null);
+		mints.request(order.packId());
+		mintToTheEnd();
+
+		assertThat(issuedCards()).isEqualTo(CARDS);
+		assertThat(jdbc.queryForList("""
+				SELECT s.status FROM edition_serial s JOIN adc a ON a.adc_id = s.adc_id WHERE a.brand_id = ?
+				""", String.class, brandId)).hasSize(CARDS - 1).containsOnly("CONFIRMED");
 	}
 
 	@Test

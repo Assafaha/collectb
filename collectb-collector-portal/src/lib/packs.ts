@@ -2,6 +2,7 @@
 export interface PublicPack {
   packId: string;
   name: string;
+  brandId: string;
   brandName: string;
   collectionId: string;
   collectionName: string;
@@ -32,7 +33,7 @@ export function formatOdds(weightBp: number): string {
   return `${weightBp / 100}%`;
 }
 
-/** The page of the packs list that an address asks for; anything else is the first. */
+/** The place in the packs list that an address asks for, one pack to a page; anything else is the first. */
 export function pageNumber(value: string | null): number {
   const page = Number(value);
   return Number.isInteger(page) && page > 1 ? page : 1;
@@ -46,8 +47,6 @@ export function packsHref(page: number): string {
 export function cardsLabel(count: number): string {
   return `${count} ${count === 1 ? "card" : "cards"}`;
 }
-
-export const PACKS_PER_PAGE = 9;
 
 /**
  * Keeps what the buyer was shown for the checkout: a pack can leave the list the moment it is held (the last one), and

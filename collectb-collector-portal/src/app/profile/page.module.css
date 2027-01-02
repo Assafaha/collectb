@@ -1,16 +1,35 @@
 .summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4);
   margin: 0 0 var(--space-4);
   color: var(--color-text-muted);
+}
+
+.summary p {
+  margin: 0;
+}
+
+.clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-6);
 }
 
 .filters button {
+  flex: none;
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
@@ -21,11 +40,46 @@
   cursor: pointer;
 }
 
+/* one line on a phone, scrolled sideways; the padding keeps the focus ring from being cut off */
+@media (max-width: 39.99rem) {
+  .filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-bottom: var(--space-2);
+    padding: var(--space-1);
+  }
+}
+
 .filters button[aria-pressed="true"] {
   border-color: var(--color-accent);
   background: var(--color-accent);
   color: var(--color-accent-contrast);
   font-weight: 700;
+}
+
+.more {
+  margin-bottom: var(--space-4);
+}
+
+.more summary {
+  padding: var(--space-2) 0;
+  cursor: pointer;
+}
+
+.brand + .brand {
+  margin-top: var(--space-8);
+}
+
+.brand h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+
+.count {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }
 
 .item {

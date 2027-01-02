@@ -3,7 +3,6 @@ package com.example.collectb.identity.service;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -18,6 +17,11 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.collectb.audit.model.AuditAction;
+import com.example.collectb.audit.model.AuditEvent;
+import com.example.collectb.audit.model.AuditOutcome;
+import com.example.collectb.audit.model.AuditState;
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.identity.entity.IdentityCredential;
 import com.example.collectb.identity.entity.PlatformUser;
 import com.example.collectb.identity.entity.Role;
@@ -32,6 +36,7 @@ import com.example.collectb.identity.repository.PermissionRepository;
 import com.example.collectb.identity.repository.PlatformUserRepository;
 import com.example.collectb.identity.repository.RoleAssignmentRepository;
 import com.example.collectb.identity.repository.RoleRepository;
+import com.example.collectb.identity.security.AuditActors;
 import com.example.collectb.identity.security.PlatformUserPrincipal;
 
 /**
@@ -64,11 +69,14 @@ public class RoleAssignmentAdminService {
 	private final PasswordEncoder passwordEncoder;
 	private final CollectorAccountStatusPort collectorAccountStatusPort;
 	private final CollectorRegistrationPort collectorRegistrationPort;
+	private final AuditWriter audit;
 
 	public RoleAssignmentAdminService(PlatformUserRepository platformUserRepository, RoleRepository roleRepository,
 			RoleAssignmentRepository roleAssignmentRepository, PermissionRepository permissionRepository,
 			IdentityCredentialRepository identityCredentialRepository, PasswordEncoder passwordEncoder,
-			CollectorAccountStatusPort collectorAccountStatusPort, CollectorRegistrationPort collectorRegistrationPort) {
+			CollectorAccountStatusPort collectorAccountStatusPort, CollectorRegistrationPort collectorRegistrationPort,
+			AuditWriter audit) {
+		this.audit = audit;
 		this.platformUserRepository = platformUserRepository;
 		this.roleRepository = roleRepository;
 		this.roleAssignmentRepository = roleAssignmentRepository;
@@ -122,7 +130,7 @@ public class RoleAssignmentAdminService {
 	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public CreatedUserResult createUser(String email, String displayName, String actorTypeName) {
-		String normalizedEmail = normalizeEmail(email);
+		String normalizedEmail = PlatformUserRegistrationService.normalizeEmail(email);
 		if (displayName == null || displayName.isBlank()) {
 			throw new IllegalArgumentException("displayName is required");
 		}
@@ -142,6 +150,7 @@ public class RoleAssignmentAdminService {
 		credential.setMfaEnabled(false);
 		identityCredentialRepository.save(credential);
 
+		record(AuditAction.USER_CREATED, savedUser.getUserId(), null, null, accountState(savedUser));
 		log.info("Created platform_user email={} actorType={}", normalizedEmail, actorType);
 		return new CreatedUserResult(savedUser, tempPassword);
 	}
@@ -157,6 +166,10 @@ public class RoleAssignmentAdminService {
 		if (displayName == null || displayName.isBlank()) {
 			throw new IllegalArgumentException("displayName is required");
 		}
+		AuditState before = accountState(user);
+		if (!displayName.equals(user.getDisplayName())) {
+			record(AuditAction.USER_RENAMED, userId, null, null, null);
+		}
 		user.setDisplayName(displayName);
 		user.setActorType(parseActorType(actorTypeName));
 		AccountStatus previousStatus = user.getAccountStatus();
@@ -164,11 +177,24 @@ public class RoleAssignmentAdminService {
 		log.info("Updated platform_user id={} actorType={} accountStatus={}", userId, user.getActorType(),
 				user.getAccountStatus());
 		PlatformUser saved = platformUserRepository.save(user);
+		if (!before.equals(accountState(saved))) {
+			record(AuditAction.USER_STATUS_CHANGED, userId, null, before, accountState(saved));
+		}
 		if (previousStatus != saved.getAccountStatus()) {
 			// same transaction: the user's status and the collector profile change together or not at all
 			collectorAccountStatusPort.onAccountStatusChanged(userId, saved.getAccountStatus());
 		}
 		return saved;
+	}
+
+	private static AuditState accountState(PlatformUser user) {
+		return AuditState.of("actorType", user.getActorType().name()).and("status", user.getAccountStatus().name());
+	}
+
+	/** In the transaction of the change. The brand is the one a role applies to. */
+	private void record(AuditAction action, UUID userId, UUID brandId, AuditState before, AuditState after) {
+		audit.record(AuditEvent.of(action, AuditOutcome.SUCCESS, AuditActors.current()).on("USER", userId)
+				.inBrand(brandId).changed(before, after));
 	}
 
 	private static ActorType parseActorType(String actorTypeName) {
@@ -185,17 +211,6 @@ public class RoleAssignmentAdminService {
 		} catch (IllegalArgumentException | NullPointerException ex) {
 			throw new IllegalArgumentException("Unknown accountStatus " + accountStatusName);
 		}
-	}
-
-	private static String normalizeEmail(String email) {
-		if (email == null || email.isBlank()) {
-			throw new IllegalArgumentException("email is required");
-		}
-		String normalized = email.trim();
-		if (!normalized.contains("@")) {
-			throw new IllegalArgumentException("email must be valid");
-		}
-		return normalized.toLowerCase(Locale.ROOT);
 	}
 
 	/** Generates a random URL-safe temporary password for {@link #createUser}. */
@@ -486,6 +501,7 @@ public class RoleAssignmentAdminService {
 		RoleAssignment assignment = new RoleAssignment(user.getUserId(), role.getRoleId(), scopeType, scopeId,
 				ACTIVE_STATUS, assignedBy);
 		RoleAssignment saved = roleAssignmentRepository.save(assignment);
+		record(AuditAction.ROLE_ASSIGNED, user.getUserId(), scopeId, null, roleState(roleName, scopeType));
 		if (COLLECTOR_ROLE.equals(roleName)) {
 			// Same transaction: a failure here rolls the grant back. A new profile starts ACTIVE, so re-apply the
 			// user's current account status (a suspended user must not get an active profile).
@@ -546,9 +562,18 @@ public class RoleAssignmentAdminService {
 		doRevoke(roleAssignmentId);
 	}
 
+	private static AuditState roleState(String roleName, String scopeType) {
+		return AuditState.of("role", roleName).and("scopeType", scopeType);
+	}
+
 	private void doRevoke(UUID roleAssignmentId) {
 		RoleAssignment assignment = roleAssignmentRepository.findById(roleAssignmentId)
 				.orElseThrow(() -> new IllegalArgumentException("No role_assignment for id " + roleAssignmentId));
+		if (ACTIVE_STATUS.equals(assignment.getStatus())) {
+			String roleName = roleRepository.findById(assignment.getRoleId()).map(Role::getRoleName).orElse("UNKNOWN");
+			record(AuditAction.ROLE_REVOKED, assignment.getUserId(), assignment.getScopeId(),
+					roleState(roleName, assignment.getScopeType()), null);
+		}
 		assignment.setStatus(REVOKED_STATUS);
 		roleAssignmentRepository.save(assignment);
 		log.info("Revoked role_assignment_id={} userId={} scopeType={} scopeId={}", roleAssignmentId,

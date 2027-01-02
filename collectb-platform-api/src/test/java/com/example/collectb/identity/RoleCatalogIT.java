@@ -47,7 +47,7 @@ class RoleCatalogIT {
 
 	@Test
 	void platformAdminCreatesRoleAndItAppearsInCatalog() throws Exception {
-		String token = login("admin@example.com");
+		String token = login("padmin@example.com");
 		String name = uniqueName();
 		mockMvc.perform(post("/api/v1/roles").header("Authorization", "Bearer " + token)
 						.contentType(MediaType.APPLICATION_JSON).content(body(name, "BRAND")))
@@ -62,7 +62,7 @@ class RoleCatalogIT {
 
 	@Test
 	void duplicateRoleNameIsRejected() throws Exception {
-		String token = login("admin@example.com");
+		String token = login("padmin@example.com");
 		mockMvc.perform(post("/api/v1/roles").header("Authorization", "Bearer " + token)
 						.contentType(MediaType.APPLICATION_JSON).content(body("COLLECTOR", "COLLECTOR")))
 				.andExpect(status().isBadRequest());
@@ -70,7 +70,7 @@ class RoleCatalogIT {
 
 	@Test
 	void invalidNameOrTypeIsRejected() throws Exception {
-		String token = login("admin@example.com");
+		String token = login("padmin@example.com");
 		mockMvc.perform(post("/api/v1/roles").header("Authorization", "Bearer " + token)
 						.contentType(MediaType.APPLICATION_JSON).content(body("bad name", "BRAND")))
 				.andExpect(status().isBadRequest());
@@ -81,7 +81,7 @@ class RoleCatalogIT {
 
 	@Test
 	void brandAdminAndCollectorCannotCreateRoles() throws Exception {
-		for (String email : new String[] {"Satoshi@example.com", "omri@example.com"}) {
+		for (String email : new String[] {"buser2@example.com", "omri@example.com"}) {
 			mockMvc.perform(post("/api/v1/roles").header("Authorization", "Bearer " + login(email))
 							.contentType(MediaType.APPLICATION_JSON).content(body(uniqueName(), "BRAND")))
 					.andExpect(status().isForbidden());

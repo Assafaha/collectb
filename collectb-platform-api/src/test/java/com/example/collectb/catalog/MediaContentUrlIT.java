@@ -151,7 +151,7 @@ class MediaContentUrlIT {
 	}
 
 	private Brand newBrand() throws Exception {
-		String adminToken = login("admin@example.com", "abc123");
+		String adminToken = login("padmin@example.com", "abc123");
 		String code = "upload-" + UUID.randomUUID().toString().substring(0, 8);
 		String response = mockMvc.perform(post("/api/v1/brands")
 						.header("Authorization", "Bearer " + adminToken)

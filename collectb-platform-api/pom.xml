@@ -14,7 +14,7 @@
 	<name>collectb-platform-api</name>
 	<description>
 		The deployable Spring Boot application ("Platform API") that assembles the MVP's
-		bounded-context modules (currently: collectb-identity, collectb-brand, collectb-catalog, collectb-collector, collectb-adc, collectb-custody, collectb-blockchain, collectb-pack, collectb-commerce, and the shared collectb-outbox)
+		bounded-context modules (currently: collectb-identity, collectb-brand, collectb-catalog, collectb-collector, collectb-adc, collectb-custody, collectb-blockchain, collectb-pack, collectb-commerce, collectb-market, collectb-community, collectb-audit, and the shared collectb-outbox)
 		into a single modular monolith, per the design doc's MVP deployment model: "Start with a Platform API
 		that contains the main business modules, plus separate workers or services for
 		blockchain/custody operations and notification/audit processing where needed." Owns the
@@ -60,6 +60,11 @@
 
 		<dependency>
 			<groupId>com.example</groupId>
+			<artifactId>collectb-audit</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>com.example</groupId>
 			<artifactId>collectb-outbox</artifactId>
 		</dependency>
 
@@ -71,6 +76,16 @@
 		<dependency>
 			<groupId>com.example</groupId>
 			<artifactId>collectb-commerce</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>com.example</groupId>
+			<artifactId>collectb-market</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>com.example</groupId>
+			<artifactId>collectb-community</artifactId>
 		</dependency>
 
 		<dependency>
@@ -172,5 +187,21 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<!-- spring-boot:run is for development, because the API has no default profile (SEC-15). Only without the variable: the
+		     plugin passes the profile as an argument, which would win over it. Or use -Dspring-boot.run.profiles=... -->
+		<profile>
+			<id>run-as-development</id>
+			<activation>
+				<property>
+					<name>!env.SPRING_PROFILES_ACTIVE</name>
+				</property>
+			</activation>
+			<properties>
+				<spring-boot.run.profiles>development</spring-boot.run.profiles>
+			</properties>
+		</profile>
+	</profiles>
 
 </project>

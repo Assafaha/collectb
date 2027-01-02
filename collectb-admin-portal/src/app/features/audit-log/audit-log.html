@@ -1,0 +1,147 @@
+<div class="cb-page-header">
+  <h1>Platform Admin &middot; Audit log</h1>
+  <p>Who signed in, changed accounts, roles, brands and templates, or was refused. Newest first. Nothing here can be changed, and looking at it is recorded too.
+    @if (platformAdmin) {
+      <a routerLink="/help/read-the-audit-log">How to read it</a>
+    }
+  </p>
+</div>
+
+<form class="cb-card" (ngSubmit)="apply()">
+  <div class="cb-form-row">
+    <div class="cb-field">
+      <label for="audit-action">What happened</label>
+      <p-select inputId="audit-action" name="action" [options]="actions" optionLabel="label" optionValue="value"
+        [(ngModel)]="form.action" placeholder="Anything" [showClear]="true" [filter]="true" appendTo="body"></p-select>
+    </div>
+    <div class="cb-field">
+      <label for="audit-actor">Who (id)</label>
+      <input pInputText id="audit-actor" name="actorId" type="text" placeholder="Whole id" autocomplete="off" [(ngModel)]="form.actorId" />
+    </div>
+    <div class="cb-field">
+      <label for="audit-object-type">About</label>
+      <p-select inputId="audit-object-type" name="objectType" [options]="objectTypes" optionLabel="label"
+        optionValue="value" [(ngModel)]="form.objectType" placeholder="Anything" [showClear]="true"
+        appendTo="body"></p-select>
+    </div>
+    <div class="cb-field">
+      <label for="audit-object-id">Its id</label>
+      <input pInputText id="audit-object-id" name="objectId" type="text" placeholder="Whole id" autocomplete="off" [(ngModel)]="form.objectId" />
+    </div>
+    <div class="cb-field">
+      <label for="audit-from">From</label>
+      <input pInputText id="audit-from" name="from" type="datetime-local" [(ngModel)]="form.from" />
+    </div>
+    <div class="cb-field">
+      <label for="audit-to">Before</label>
+      <input pInputText id="audit-to" name="to" type="datetime-local" [(ngModel)]="form.to" />
+    </div>
+    <p-button type="submit" label="Search" icon="pi pi-search"></p-button>
+    <p-button type="button" label="Clear" severity="secondary" [outlined]="true" (onClick)="clear()"></p-button>
+  </div>
+  @if (filterMessage()) {
+    <p-message severity="warn">{{ filterMessage() }}</p-message>
+  }
+</form>
+
+@if (errorMessage()) {
+  <p-message severity="error">{{ errorMessage() }}</p-message>
+}
+
+<div class="cb-card">
+  <p class="showing" role="status">
+    @if (showing(); as what) {
+      <strong>Showing only {{ what }}.</strong>
+    }
+  </p>
+  @if (showing() && platformAdmin) {
+    <p class="hint"><a routerLink="/users">Back to Users</a></p>
+  }
+  @if (missesSignIns()) {
+    <p class="hint">Failed sign-ins are not listed here, because nobody knows who tried.
+      <button type="button" class="link" (click)="showAccount()">Show everything about this account, with failed sign-ins</button>
+    </p>
+  }
+  @if (entries().length > 0) {
+    <ag-grid-angular
+      style="height: 520px; width: 100%;"
+      [rowData]="entries()"
+      [columnDefs]="columnDefs"
+      [defaultColDef]="defaultColDef"
+      [getRowId]="getRowId"
+      (cellKeyDown)="onCellKeyDown($event)"
+      [rowHeight]="44"
+      [enableCellTextSelection]="true"
+      [ensureDomOrder]="true"
+    ></ag-grid-angular>
+    <div class="more">
+      <span role="status">{{ entries().length }} {{ entries().length === 1 ? 'entry' : 'entries' }} shown{{ nextCursor() ? '' : ', no older ones' }}</span>
+      @if (nextCursor()) {
+        <p-button type="button" label="Load older entries" severity="secondary" [outlined]="true" [loading]="loading()"
+          (onClick)="loadMore()"></p-button>
+      }
+    </div>
+  } @else if (loading()) {
+    <p class="cb-empty-state">Loading&hellip;</p>
+  } @else if (!errorMessage() && !filterMessage()) {
+    <p class="cb-empty-state" role="status">No entries match. Widen the dates, or choose Clear to see everything.</p>
+  }
+</div>
+
+<p-dialog header="Audit entry" [(visible)]="detailVisible" [modal]="true" [dismissableMask]="true"
+  [style]="{ width: '640px', maxWidth: '95vw' }">
+  @if (detailError()) {
+    <p-message severity="error">{{ detailError() }}</p-message>
+  } @else if (detail(); as d) {
+    <dl class="entry">
+      <dt>Time</dt>
+      <dd>{{ d.event.occurredAt | date: 'medium' }}</dd>
+      <dt>What happened</dt>
+      <dd>{{ label(d.event.action) }} ({{ label(d.event.outcome) }})</dd>
+      <dt>Who</dt>
+      <dd>
+        {{ label(d.event.actorType) }} {{ d.event.actorId }}
+        @if (d.event.actorId) {
+          <button type="button" class="link" (click)="showActor(d.event)">Show everything they did</button>
+        }
+      </dd>
+      <dt>About</dt>
+      <dd>
+        {{ label(d.event.objectType) }} {{ d.event.objectId }}
+        @if (d.event.objectId) {
+          <button type="button" class="link" (click)="showObject(d.event)">Show everything about it</button>
+        }
+      </dd>
+      @if (d.event.brandId) {
+        <dt>Brand</dt>
+        <dd>
+          @if (platformAdmin) {
+            <a [routerLink]="['/admin/brands', d.event.brandId]">{{ d.event.brandId }}</a>
+          } @else {
+            {{ d.event.brandId }}
+          }
+        </dd>
+      }
+      <dt>IP address</dt>
+      <dd>{{ d.sourceIp || '—' }}</dd>
+      <dt>Browser, as it named itself</dt>
+      <dd class="user-agent">{{ d.userAgent || '—' }}</dd>
+      <dt>Request id</dt>
+      <dd>{{ d.event.correlationId }}</dd>
+    </dl>
+    @if (changes(d.event); as rows) {
+      @if (rows.length > 0) {
+        <table class="changes">
+          <thead><tr><th scope="col">Detail</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+          <tbody>
+            @for (row of rows; track row.field) {
+              <tr><th scope="row">{{ row.field }}</th><td>{{ row.before }}</td><td>{{ row.after }}</td></tr>
+            }
+          </tbody>
+        </table>
+      }
+    }
+  } @else {
+    <p class="cb-empty-state">Loading&hellip;</p>
+  }
+</p-dialog>

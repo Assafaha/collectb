@@ -13,3 +13,10 @@ export const ISSUER = process.env.NEXT_PUBLIC_ISSUER ?? "http://localhost:8080";
 export const BRAND_PORTAL_URL = process.env.NEXT_PUBLIC_BRAND_PORTAL_URL ?? "http://127.0.0.1:3000";
 
 export const OAUTH_SCOPE = "openid collectb.read collectb.write";
+
+/**
+ * Brand chat rooms (CM-00): on in development, elsewhere only when set to "true". The API has its own switch,
+ * collectb.community.enabled; this one only decides whether the portal shows the way in.
+ */
+export const COMMUNITY_ENABLED =
+  (process.env.NEXT_PUBLIC_COMMUNITY_ENABLED ?? String(process.env.NODE_ENV === "development")) === "true";

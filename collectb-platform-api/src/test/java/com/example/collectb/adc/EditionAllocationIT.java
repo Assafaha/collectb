@@ -95,10 +95,67 @@ class EditionAllocationIT {
 		jdbc.update("DELETE FROM adc WHERE template_id = ?", templateId);
 	}
 
+	/** As direct issuance does; an open edition has no highest serial. */
+	private long claim(UUID template) {
+		return jdbc.queryForList("SELECT 1 FROM edition_counter WHERE template_id = ? AND max_serial IS NULL", template)
+				.isEmpty() ? allocation.claimHighest(template) : allocation.tryClaim(template).orElseThrow();
+	}
+
 	/** One issuance step as A-12 will do it: claim, create the pending ADC, attach. Returns the serial. */
 	private long issueOne() {
 		return tx.execute(s -> {
-			long serial = allocation.claim(templateId);
+			long serial = claim(templateId);
+			UUID adcId = adcRepository.saveAndFlush(Adc.pending(templateId, brandId, collectorId, serial)).getAdcId();
+			allocation.attach(templateId, serial, adcId);
+			return serial;
+		});
+	}
+
+	/** Packs claim the lowest serial and direct issuance the highest, so they meet in the middle. */
+	@Test
+	void claimsFromBothEndsAtOnceGiveEachSerialOnce() throws Exception {
+		for (boolean pool : new boolean[] { true, false }) {
+			cleanUp();
+			if (pool) {
+				allocation.provisionEdition(templateId, 11);
+			}
+			else {
+				allocation.provisionCounter(templateId, 11L);
+			}
+			ExecutorService threads = Executors.newFixedThreadPool(8);
+			CountDownLatch start = new CountDownLatch(1);
+			List<Future<List<Long>>> running = new ArrayList<>();
+			for (int i = 0; i < 8; i++) {
+				boolean top = i % 2 == 0;
+				running.add(threads.submit(() -> {
+					start.await();
+					List<Long> mine = new ArrayList<>();
+					// until nothing is left: while others hold the last free rows, a claim may find none for a moment
+					while (!allocation.templatesWithFreeSerial(List.of(templateId)).isEmpty()) {
+						try {
+							mine.add(issueFrom(top));
+						}
+						catch (EditionSoldOutException | java.util.NoSuchElementException e) {
+							Thread.sleep(5);
+						}
+					}
+					return mine;
+				}));
+			}
+			start.countDown();
+			List<Long> serials = new ArrayList<>();
+			for (Future<List<Long>> one : running) {
+				serials.addAll(one.get(60, java.util.concurrent.TimeUnit.SECONDS));
+			}
+			threads.shutdown();
+			assertThat(serials).as(pool ? "pool" : "counter").containsExactlyInAnyOrder(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L,
+					10L, 11L);
+		}
+	}
+
+	private long issueFrom(boolean top) {
+		return tx.execute(s -> {
+			long serial = top ? allocation.claimHighest(templateId) : allocation.tryClaim(templateId).orElseThrow();
 			UUID adcId = adcRepository.saveAndFlush(Adc.pending(templateId, brandId, collectorId, serial)).getAdcId();
 			allocation.attach(templateId, serial, adcId);
 			return serial;
@@ -242,7 +299,7 @@ class EditionAllocationIT {
 		allocation.provisionEdition(templateId, 1);
 
 		assertThatThrownBy(() -> tx.executeWithoutResult(s -> {
-			long serial = allocation.claim(templateId);
+			long serial = claim(templateId);
 			UUID adcId = adcRepository.saveAndFlush(Adc.pending(templateId, brandId, collectorId, serial)).getAdcId();
 			allocation.attach(templateId, serial, adcId);
 			throw new IllegalStateException("boom");
@@ -272,7 +329,8 @@ class EditionAllocationIT {
 				templateId)).isZero();
 		assertThat(jdbc.queryForObject("SELECT max_serial FROM edition_counter WHERE template_id = ?", Long.class,
 				templateId)).isEqualTo(100_001L);
-		assertThat(issueOne()).isEqualTo(1L);
+		assertThat(issueOne()).isEqualTo(100_001L);
+		assertThat(issueOne()).isEqualTo(100_000L);
 	}
 
 	@Test

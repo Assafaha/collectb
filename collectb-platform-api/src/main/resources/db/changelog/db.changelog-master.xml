@@ -5,6 +5,7 @@
 	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
 		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
 
+	<include file="changes/000-database-login.xml" relativeToChangelogFile="true"/>
 	<include file="changes/001-identity.xml" relativeToChangelogFile="true"/>
 	<include file="changes/002-brand-catalog.xml" relativeToChangelogFile="true"/>
 	<include file="changes/003-collector.xml" relativeToChangelogFile="true"/>
@@ -22,9 +23,25 @@
 	<include file="changes/018-pack-mint-stuck.xml" relativeToChangelogFile="true"/>
 	<include file="changes/019-blockchain-send-count.xml" relativeToChangelogFile="true"/>
 	<include file="changes/020-pack-transfer-chain.xml" relativeToChangelogFile="true"/>
+	<include file="changes/021-pack-burn-chain.xml" relativeToChangelogFile="true"/>
+	<include file="changes/022-card-transfer.xml" relativeToChangelogFile="true"/>
+	<include file="changes/023-collector-code.xml" relativeToChangelogFile="true"/>
+	<include file="changes/024-card-gift.xml" relativeToChangelogFile="true"/>
+	<include file="changes/026-collector-nickname.xml" relativeToChangelogFile="true"/>
+	<include file="changes/027-community.xml" relativeToChangelogFile="true"/>
+	<include file="changes/028-community-reports.xml" relativeToChangelogFile="true"/>
+	<include file="changes/029-bid.xml" relativeToChangelogFile="true"/>
+	<include file="changes/030-trade-order.xml" relativeToChangelogFile="true"/>
+	<include file="changes/031-seller-payout.xml" relativeToChangelogFile="true"/>
+	<include file="changes/032-community-moderation.xml" relativeToChangelogFile="true"/>
+	<include file="changes/033-audit.xml" relativeToChangelogFile="true"/>
+	<include file="changes/034-remembered-browser.xml" relativeToChangelogFile="true"/>
+	<include file="changes/035-passport.xml" relativeToChangelogFile="true"/>
+	<include file="changes/036-direct-issuance.xml" relativeToChangelogFile="true"/>
 	<!-- Demo data last: it provisions edition serials, so the 008 tables must exist. -->
 	<include file="changes/007-seed-catalog-demo.xml" relativeToChangelogFile="true"/>
 	<include file="changes/012-seed-adc-demo.xml" relativeToChangelogFile="true"/>
 	<include file="changes/014-seed-pack-demo.xml" relativeToChangelogFile="true"/>
+	<include file="changes/025-seed-card-tokens-demo.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

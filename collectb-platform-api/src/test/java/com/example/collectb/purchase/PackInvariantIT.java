@@ -157,7 +157,7 @@ class PackInvariantIT {
 		seen.add(received);
 		seen.add(body(bob, get("/api/v1/collectors/me/adcs"), 200));
 
-		Collector admin = new Collector(login("admin@example.com", "abc123"), null);
+		Collector admin = new Collector(login("padmin@example.com", "abc123"), null);
 		seen.add(body(admin, get("/api/v1/brands/" + brandId + "/payout-ledger"), 200));
 		// a transferred pack is not refunded, and the refusal names no card either
 		seen.add(body(admin, refund(packId), 409));

@@ -45,6 +45,16 @@ describe("Register", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("email is taken");
   });
 
+  it("says when there were too many registrations", async () => {
+    const reason = "Your account was not created. Please try again in up to an hour.";
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(reason, { status: 429 })));
+    render(<Register />);
+
+    fillAndSubmit();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+  });
+
   it("does not show server error bodies", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("stack trace", { status: 500 })));
     render(<Register />);

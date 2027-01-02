@@ -10,10 +10,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import com.example.collectb.identity.security.SignInLimit;
+
 /**
  * Limits how often one user can submit codes to {@code /mfa}, and how often one address can (M-07), on top of the
  * per-user factor lock. Counts are per application instance and in memory. Behind the portal proxies every user has
- * the proxy's address until forwarded headers from a trusted proxy are configured, so the address limit is only a high
+ * the proxy's address until {@code collectb.web.trusted-proxies} names them, which has conditions (SEC-06), so the address limit is only a high
  * backstop, and a user who is over their own limit does not use it up.
  */
 @Component
@@ -45,7 +47,7 @@ public class MfaAttemptThrottle {
 		if (counts.size() > PURGE_ABOVE) {
 			counts.values().removeIf(count -> expired(count, now));
 		}
-		return count("u:" + userId, now) <= PER_USER && count("a:" + address, now) <= PER_ADDRESS;
+		return count("u:" + userId, now) <= PER_USER && count("a:" + SignInLimit.network(address), now) <= PER_ADDRESS;
 	}
 
 	private int count(String key, Instant now) {

@@ -174,7 +174,6 @@ class PackTransferChainIT {
 		jdbc.update("DELETE FROM pack_mint_item WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM pack_mint WHERE pack_id IN " + packs);
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id IN " + adcs);
-		jdbc.update("DELETE FROM registry_entry WHERE adc_id IN " + adcs);
 		templates.forEach(t -> jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", t));
 		jdbc.update("DELETE FROM adc WHERE brand_id = ?", brandId);
 		PackRecordForger.run(jdbc,
@@ -217,6 +216,9 @@ class PackTransferChainIT {
 		assertThat(owners()).hasSize(CARDS).containsOnly(wallet(2, "to_address"));
 		assertThat(tokenStatuses()).containsOnly("TRANSFERRED");
 		assertConfirming(false);
+		// the passport names no owner, so a transfer makes no version (A-10)
+		assertThat(jdbc.queryForList("SELECT p.current_version FROM digital_passport p JOIN pack_adc c ON c.adc_id = p.adc_id "
+				+ "WHERE c.pack_id = ?", Integer.class, order.packId())).hasSize(CARDS).containsOnly(1);
 	}
 
 	@Test

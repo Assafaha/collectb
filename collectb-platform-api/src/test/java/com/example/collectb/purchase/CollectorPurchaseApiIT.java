@@ -230,7 +230,7 @@ class CollectorPurchaseApiIT {
 		mockMvc.perform(get(PACKS + "/opened")).andExpect(status().isUnauthorized());
 		String response = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"email": "admin@example.com", "password": "abc123"}
+						{"email": "padmin@example.com", "password": "abc123"}
 						""")).andReturn().getResponse().getContentAsString();
 		Collector admin = new Collector(response.split("\"accessToken\":\"")[1].split("\"")[0], null);
 
@@ -448,7 +448,7 @@ class CollectorPurchaseApiIT {
 
 	@Test
 	void onlyAPlatformAdminReadsOrEditsTheBlockList() throws Exception {
-		String brandAdmin = login("Satoshi@example.com");
+		String brandAdmin = login("buser2@example.com");
 		String admin = adminToken();
 		for (String token : new String[] { alice.token(), brandAdmin }) {
 			mockMvc.perform(get("/api/v1/admin/purchase-restrictions").header("Authorization", "Bearer " + token))
@@ -482,7 +482,7 @@ class CollectorPurchaseApiIT {
 	}
 
 	private String adminToken() throws Exception {
-		return login("admin@example.com");
+		return login("padmin@example.com");
 	}
 
 	private String login(String email) throws Exception {

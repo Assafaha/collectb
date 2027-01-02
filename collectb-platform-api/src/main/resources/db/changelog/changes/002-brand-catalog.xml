@@ -157,13 +157,6 @@
 			<column name="edition_size" type="INTEGER">
 				<constraints nullable="false"/>
 			</column>
-			<column name="metadata_schema_version" type="VARCHAR(20)">
-				<constraints nullable="false"/>
-			</column>
-			<column name="metadata_uri" type="TEXT">
-				<constraints nullable="false"/>
-			</column>
-			<column name="metadata_hash" type="VARCHAR(128)"/>
 			<column name="publish_status" type="VARCHAR(30)" defaultValue="DRAFT">
 				<constraints nullable="false"/>
 			</column>

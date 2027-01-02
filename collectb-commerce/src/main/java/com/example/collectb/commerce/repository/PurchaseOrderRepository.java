@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.data.domain.Limit;
@@ -21,6 +22,15 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
 
 	@Query("select o.orderId from PurchaseOrder o where o.packId = :packId")
 	Optional<UUID> findIdByPackId(@Param("packId") UUID packId);
+
+	/** Those of the given packs whose sale was filled and not refunded since. */
+	@Query("""
+			select o.packId from PurchaseOrder o, PaymentAttempt a
+			where a.transactionId = o.transactionId and o.packId in :packIds
+			  and o.status = com.example.collectb.commerce.model.OrderStatus.FULFILLED
+			  and a.status <> com.example.collectb.commerce.model.AttemptStatus.REFUNDED
+			""")
+	Set<UUID> findPaidPackIds(@Param("packIds") Collection<UUID> packIds);
 
 	long countByBuyerCollectorIdAndStatusIn(UUID buyerCollectorId, Collection<OrderStatus> statuses);
 

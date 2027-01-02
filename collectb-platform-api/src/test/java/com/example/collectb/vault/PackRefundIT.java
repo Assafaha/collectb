@@ -68,7 +68,8 @@ import com.example.collectb.pack.PackRecordForger;
 /** PK-35: an administrator takes back a sealed pack the buyer still holds, once, and the money goes back once. */
 @SpringBootTest(properties = { "collectb.commerce.hold.sweep-enabled=false",
 		"collectb.commerce.purchase.recovery-enabled=false", "collectb.commerce.reconciliation.enabled=false", "collectb.pack-mint.enabled=true", "collectb.pack-mint.interval=PT24H",
-		"collectb.blockchain.reconciliation.enabled=false", "collectb.blockchain.sandbox.block-time=PT0S", "collectb.pack-transfer.enabled=false" })
+		"collectb.blockchain.reconciliation.enabled=false", "collectb.blockchain.sandbox.block-time=PT0S", "collectb.pack-transfer.enabled=false",
+		"collectb.pack-burn.enabled=false" })
 @ExtendWith(OutputCaptureExtension.class)
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainerConfiguration.class)
@@ -138,7 +139,7 @@ class PackRefundIT {
 		bob = registerCollector();
 		admin = token(mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"email": "admin@example.com", "password": "abc123"}
+						{"email": "padmin@example.com", "password": "abc123"}
 						"""))
 				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
 		order = holds.hold(alice.collectorId(), definition, UUID.randomUUID().toString()).order();
@@ -164,7 +165,6 @@ class PackRefundIT {
 		jdbc.update("DELETE FROM blockchain_mint_request r WHERE r.request_key LIKE 'pack-mint:%' AND NOT EXISTS "
 				+ "(SELECT 1 FROM blockchain_token t WHERE t.request_key = r.request_key)");
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id IN " + adcs);
-		jdbc.update("DELETE FROM registry_entry WHERE adc_id IN " + adcs);
 		templates.forEach(t -> jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", t));
 		jdbc.update("DELETE FROM adc WHERE brand_id = ?", brandId);
 		PackRecordForger.run(jdbc,
@@ -200,7 +200,7 @@ class PackRefundIT {
 		assertThat(jdbc.queryForMap("""
 				SELECT r.reason, u.email FROM pack_refund r JOIN platform_user u ON u.user_id = r.requested_by_user_id
 				WHERE r.pack_id = ?
-				""", order.packId())).containsEntry("reason", "test reason").containsEntry("email", "admin@example.com");
+				""", order.packId())).containsEntry("reason", "test reason").containsEntry("email", "padmin@example.com");
 		assertThat(jdbc.queryForList("""
 				SELECT jsonb_object_keys(payload) FROM outbox_event
 				WHERE event_type = 'pack.refund-requested' AND aggregate_id = ?
@@ -247,6 +247,21 @@ class PackRefundIT {
 				.containsExactly("REVOKED");
 		assertThat(serials()).containsOnly("RETIRED");
 		assertThat(chainStatus()).isEqualTo("PENDING");
+	}
+
+	@Test
+	void theConfirmedSerialsOfAMintedPackAreRetired() throws Exception {
+		scenario.reset();
+		mints.request(order.packId());
+		for (int i = 0; i < 12; i++) {
+			orchestrator.runOnce();
+			((SandboxChainProvider) chain).mine(1);
+		}
+		assertThat(serials()).containsOnly("CONFIRMED");
+
+		refund(admin).andExpect(status().isOk());
+
+		assertThat(serials()).containsOnly("RETIRED");
 	}
 
 	@Test
@@ -319,7 +334,7 @@ class PackRefundIT {
 		refund(alice.token()).andExpect(status().isForbidden());
 		refund(token(mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"email": "Satoshi@example.com", "password": "abc123"}
+						{"email": "buser2@example.com", "password": "abc123"}
 						"""))
 				.andReturn().getResponse().getContentAsString())).andExpect(status().isForbidden());
 		mockMvc.perform(post("/api/v1/admin/packs/" + order.packId() + "/refund")
@@ -430,12 +445,16 @@ class PackRefundIT {
 				SELECT a.action, a.reason, u.email FROM pack_mint_operator_action a
 				JOIN platform_user u ON u.user_id = a.user_id WHERE a.pack_id = ?
 				""", order.packId())).containsEntry("action", "RELEASE_REQUESTED").containsEntry("reason", "test reason")
-				.containsEntry("email", "admin@example.com");
+				.containsEntry("email", "padmin@example.com");
 		operate("release", 1, admin).andExpect(status().isOk());
 		assertThat(operatorActions()).as("a repeat records nothing new").isOne();
 		refund(admin).andExpect(status().isOk());
 		assertThat(packStatus()).isEqualTo("VOIDED");
 		assertThat(serials()).containsOnly("RETIRED");
+		assertThat(jdbc.queryForList("""
+				SELECT p.authenticity_status || ' ' || p.current_version FROM digital_passport p
+				JOIN pack_adc c ON c.adc_id = p.adc_id WHERE c.pack_id = ?
+				""", String.class, order.packId())).hasSize(CARDS).containsOnly("REVOKED 2");
 	}
 
 	@Test
@@ -690,7 +709,7 @@ class PackRefundIT {
 	}
 
 	private UUID adminId() {
-		return jdbc.queryForObject("SELECT user_id FROM platform_user WHERE email = 'admin@example.com'", UUID.class);
+		return jdbc.queryForObject("SELECT user_id FROM platform_user WHERE email = 'padmin@example.com'", UUID.class);
 	}
 
 	private void ageAttempts() {

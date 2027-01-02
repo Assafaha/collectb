@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- Audit log (collectb-audit, E-03, decision D-11). Written once. No foreign keys: an entry outlives what it is
+	     about. The triggers stop ordinary UPDATE, DELETE and TRUNCATE. They do not stop whoever owns the table and can
+	     switch triggers off: Liquibase's login, not the application's (PK-26). -->
+	<changeSet id="033-01-audit-event" author="claude">
+		<sql><![CDATA[
+			CREATE TABLE audit_event (
+				audit_event_id UUID NOT NULL CONSTRAINT pk_audit_event PRIMARY KEY,
+				occurred_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+				action VARCHAR(60) NOT NULL,
+				outcome VARCHAR(10) NOT NULL,
+				actor_type VARCHAR(10) NOT NULL,
+				actor_id VARCHAR(64),
+				object_type VARCHAR(40),
+				object_id VARCHAR(64),
+				brand_id UUID,
+				source_ip VARCHAR(45),
+				user_agent VARCHAR(200),
+				correlation_id UUID NOT NULL,
+				state_before JSONB,
+				state_after JSONB,
+				CONSTRAINT ck_audit_event_action CHECK (action ~ '^[A-Z][A-Z_]*$'),
+				CONSTRAINT ck_audit_event_outcome CHECK (outcome IN ('SUCCESS', 'FAILURE', 'DENIED')),
+				CONSTRAINT ck_audit_event_actor_type CHECK (actor_type IN ('USER', 'SERVICE', 'SYSTEM', 'UNKNOWN')),
+				CONSTRAINT ck_audit_event_actor CHECK ((actor_type IN ('USER', 'SERVICE')) = (actor_id IS NOT NULL)),
+				CONSTRAINT ck_audit_event_object CHECK (object_id IS NULL OR object_type IS NOT NULL),
+				CONSTRAINT ck_audit_event_before CHECK (jsonb_typeof(state_before) = 'object'),
+				CONSTRAINT ck_audit_event_after CHECK (jsonb_typeof(state_after) = 'object')
+			);
+			CREATE INDEX ix_audit_event_time ON audit_event (occurred_at);
+			CREATE INDEX ix_audit_event_actor ON audit_event (actor_id, occurred_at);
+			CREATE INDEX ix_audit_event_object ON audit_event (object_type, object_id, occurred_at);
+		]]></sql>
+	</changeSet>
+
+	<changeSet id="033-02-audit-event-immutable" author="claude">
+		<sql splitStatements="false">
+			CREATE FUNCTION refuse_audit_event_change() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN
+				RAISE EXCEPTION '% on audit_event is not allowed: the audit log is written once', TG_OP
+					USING ERRCODE = 'integrity_constraint_violation';
+			END $$;
+		</sql>
+		<sql>
+			CREATE TRIGGER trg_audit_event_immutable BEFORE UPDATE OR DELETE ON audit_event
+				FOR EACH ROW EXECUTE FUNCTION refuse_audit_event_change();
+			CREATE TRIGGER trg_audit_event_no_truncate BEFORE TRUNCATE ON audit_event
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_audit_event_change();
+		</sql>
+	</changeSet>
+
+	<!-- E-05: reading the log. The permission is half of the check: the reader also needs a platform-wide role. -->
+	<changeSet id="033-03-audit-read-permission" author="claude">
+		<sql>
+			INSERT INTO permission (permission_id, permission_key, resource_type, action, description) VALUES
+				(gen_random_uuid(), 'AUDIT_EVENT:READ', 'AUDIT_EVENT', 'READ',
+					'Read the audit log of all brands. Works only with a platform-wide role; every read is recorded.');
+			INSERT INTO role_permission (role_id, permission_id)
+			SELECT r.role_id, p.permission_id FROM role r CROSS JOIN permission p
+			WHERE r.role_name = 'PLATFORM_ADMIN' AND p.permission_key = 'AUDIT_EVENT:READ';
+		</sql>
+	</changeSet>
+
+</databaseChangeLog>

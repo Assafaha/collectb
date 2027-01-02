@@ -29,11 +29,9 @@ class SandboxCustodyProviderGuard implements BeanFactoryPostProcessor, Environme
 		}
 	}
 
-	/** Whether one of the names is an active profile (or the default profile when none is active), ignoring case. */
+	/** Whether one of the names is an active profile, ignoring case. */
 	private boolean has(String... names) {
-		String[] active = environment.getActiveProfiles().length > 0 ? environment.getActiveProfiles()
-				: environment.getDefaultProfiles();
-		for (String profile : active) {
+		for (String profile : environment.getActiveProfiles()) {
 			for (String name : names) {
 				if (name.equalsIgnoreCase(profile.trim())) {
 					return true;

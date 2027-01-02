@@ -1,8 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { CurrentUserService } from '../../core/current-user.service';
-import { UserDetail } from '../../core/models';
+import { Me, UserDetail } from '../../core/models';
 import { Users } from './users';
 
 describe('Users detail authorization', () => {
@@ -98,5 +99,39 @@ describe('Users detail authorization', () => {
     expect(component.canRevokeAssignment(assignment)).toBe(true);
     component.selectedUser.set({ ...detail, userId: 'caller' });
     expect(component.canRevokeAssignment(assignment)).toBe(false);
+  });
+});
+
+describe('Users details and the audit log', () => {
+  const links = async (mayRead: boolean) => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    TestBed.inject(CurrentUserService).me.set({
+      userId: 'caller', roles: [], platformWide: true, catalogMfaRequired: false,
+      permissions: ['PLATFORM_IDENTITY:MANAGE', ...(mayRead ? ['AUDIT_EVENT:READ'] : [])],
+    } as unknown as Me);
+    const fixture = TestBed.createComponent(Users);
+    fixture.componentInstance.selectedUser.set({
+      userId: 'target', email: 'target@example.com', displayName: 'Target', actorType: 'BRAND_USER',
+      accountStatus: 'ACTIVE', permissions: [], roleAssignments: [],
+    });
+    fixture.componentInstance.detailVisible.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.body.textContent).toContain('target@example.com'); // the dialog is open
+    return [...document.querySelectorAll('.user-detail__audit a')].map((link) => link.getAttribute('href'));
+  };
+
+  it('link to what the person did and to what happened to the account, with ids only', async () => {
+    expect(await links(true)).toEqual(['/audit-log?actorId=target', '/audit-log?objectType=USER&objectId=target']);
+  });
+
+  it('show no link to somebody who may not read the log', async () => {
+    expect(await links(false)).toEqual([]);
   });
 });

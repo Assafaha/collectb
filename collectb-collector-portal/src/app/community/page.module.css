@@ -1,0 +1,14 @@
+/* the whole card leads to the room */
+.room {
+  position: relative;
+}
+
+.room h2 {
+  margin: 0;
+}
+
+.room a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}

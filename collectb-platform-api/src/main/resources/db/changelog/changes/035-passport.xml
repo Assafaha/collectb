@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+		http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+	<!-- The digital passport of a card (A-10; ADC context) and its versions. A version is written once: its snapshot is
+	     the exact text the hash covers, and the hash of version 1 goes to the chain with the mint. The passport row only
+	     points at the latest version, and its state cannot change without a new one. Both go only with their card, which
+	     the application never deletes. As elsewhere this stops ordinary statements, not the owner of the tables. The
+	     functions name the schema, so that a temporary table of the same name cannot stand in for the real one. A
+	     snapshot names no template, serial, salt, metadata file, owner or person: it also exists while a pack is sealed. -->
+	<changeSet id="035-01-digital-passport" author="claude">
+		<sql splitStatements="false">
+			CREATE TABLE digital_passport (
+				passport_id UUID NOT NULL CONSTRAINT pk_digital_passport PRIMARY KEY,
+				adc_id UUID NOT NULL CONSTRAINT uq_digital_passport_adc UNIQUE
+					CONSTRAINT fk_digital_passport_adc REFERENCES adc (adc_id) ON DELETE CASCADE,
+				current_version INTEGER NOT NULL,
+				authenticity_status VARCHAR(20) NOT NULL,
+				passport_status VARCHAR(20) NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL,
+				updated_at TIMESTAMPTZ NOT NULL,
+				CONSTRAINT ck_digital_passport_authenticity
+					CHECK (authenticity_status IN ('VERIFIED', 'SUSPICIOUS', 'DISPUTED', 'REVOKED', 'RECOVERED')),
+				CONSTRAINT ck_digital_passport_status
+					CHECK (passport_status IN ('ACTIVE', 'LOCKED', 'ARCHIVED', 'UNDER_REVIEW'))
+			);
+			CREATE TABLE digital_passport_version (
+				passport_version_id UUID NOT NULL CONSTRAINT pk_digital_passport_version PRIMARY KEY,
+				passport_id UUID NOT NULL CONSTRAINT fk_passport_version_passport
+					REFERENCES digital_passport (passport_id) ON DELETE CASCADE,
+				version_number INTEGER NOT NULL,
+				schema_version INTEGER NOT NULL,
+				-- TEXT, not jsonb: the hash is over exactly these characters
+				snapshot TEXT NOT NULL,
+				snapshot_hash CHAR(64) NOT NULL,
+				change_reason VARCHAR(30) NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL,
+				CONSTRAINT uq_passport_version_number UNIQUE (passport_id, version_number),
+				CONSTRAINT ck_passport_version_number CHECK (version_number > 0),
+				CONSTRAINT ck_passport_version_hash
+					CHECK (snapshot_hash = encode(sha256(convert_to(snapshot, 'UTF8')), 'hex')),
+				CONSTRAINT ck_passport_version_snapshot CHECK (
+					CAST(snapshot AS jsonb) ->> 'passportId' IS NOT DISTINCT FROM CAST(passport_id AS text)
+					AND CAST(snapshot AS jsonb) ->> 'versionNumber' IS NOT DISTINCT FROM CAST(version_number AS text)
+					AND CAST(snapshot AS jsonb) ->> 'schemaVersion' IS NOT DISTINCT FROM CAST(schema_version AS text)
+					AND CAST(snapshot AS jsonb) ->> 'changeReason' IS NOT DISTINCT FROM change_reason),
+				CONSTRAINT ck_passport_version_reason CHECK (change_reason IN ('INITIAL_ISSUANCE', 'TRANSFER', 'RECOVERY',
+					'BRAND_CORRECTION', 'DISPLAY_EVENT', 'REGISTRY_UPDATE'))
+			);
+			ALTER TABLE digital_passport ADD CONSTRAINT fk_digital_passport_current
+				FOREIGN KEY (passport_id, current_version)
+				REFERENCES digital_passport_version (passport_id, version_number) DEFERRABLE INITIALLY DEFERRED;
+
+			CREATE FUNCTION refuse_passport_version_change() RETURNS trigger LANGUAGE plpgsql
+				SET search_path = pg_catalog, pg_temp AS $$
+			BEGIN
+				IF TG_OP = 'DELETE' AND NOT EXISTS
+						(SELECT 1 FROM public.digital_passport WHERE passport_id = OLD.passport_id) THEN
+					RETURN OLD; -- the cascade of deleting the card
+				END IF;
+				RAISE EXCEPTION '% on % is not allowed: a passport version is written once', TG_OP, TG_TABLE_NAME
+					USING ERRCODE = 'integrity_constraint_violation';
+			END $$;
+			CREATE TRIGGER trg_passport_version_immutable BEFORE UPDATE OR DELETE ON digital_passport_version
+				FOR EACH ROW EXECUTE FUNCTION refuse_passport_version_change();
+			CREATE TRIGGER trg_passport_version_no_truncate BEFORE TRUNCATE ON digital_passport_version
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_passport_version_change();
+
+			CREATE FUNCTION guard_passport_change() RETURNS trigger LANGUAGE plpgsql
+				SET search_path = pg_catalog, pg_temp AS $$
+			BEGIN
+				IF TG_OP = 'INSERT' AND NEW.current_version = 1 THEN
+					RETURN NEW;
+				END IF;
+				IF TG_OP = 'UPDATE' AND NEW.passport_id = OLD.passport_id AND NEW.adc_id = OLD.adc_id
+						AND NEW.created_at = OLD.created_at AND NEW.current_version = OLD.current_version + 1 THEN
+					RETURN NEW;
+				END IF;
+				IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM public.adc WHERE adc_id = OLD.adc_id) THEN
+					RETURN OLD; -- the cascade of deleting the card
+				END IF;
+				RAISE EXCEPTION '% on % is not allowed: a passport changes only with its next version', TG_OP, TG_TABLE_NAME
+					USING ERRCODE = 'integrity_constraint_violation';
+			END $$;
+			CREATE TRIGGER trg_digital_passport_guard BEFORE INSERT OR UPDATE OR DELETE ON digital_passport
+				FOR EACH ROW EXECUTE FUNCTION guard_passport_change();
+			CREATE TRIGGER trg_digital_passport_no_truncate BEFORE TRUNCATE ON digital_passport
+				FOR EACH STATEMENT EXECUTE FUNCTION guard_passport_change();
+
+			-- at commit: a new version is the current one or before it, is about the same card, and the passport's state is
+			-- what the current version says. A stray version could never be removed and would block the next change.
+			CREATE FUNCTION check_new_passport_version() RETURNS trigger LANGUAGE plpgsql
+				SET search_path = pg_catalog, pg_temp AS $$
+			DECLARE
+				said JSONB := CAST(NEW.snapshot AS jsonb);
+			BEGIN
+				IF EXISTS (SELECT 1 FROM public.digital_passport p WHERE p.passport_id = NEW.passport_id
+						AND (NEW.version_number > p.current_version
+							OR said ->> 'adcId' IS DISTINCT FROM CAST(p.adc_id AS text)
+							OR (NEW.version_number = p.current_version
+								AND (said ->> 'authenticityStatus' IS DISTINCT FROM p.authenticity_status
+									OR said ->> 'status' IS DISTINCT FROM p.passport_status)))) THEN
+					RAISE EXCEPTION '% on % is not allowed: the version does not fit its passport', TG_OP, TG_TABLE_NAME
+						USING ERRCODE = 'integrity_constraint_violation';
+				END IF;
+				RETURN NULL;
+			END $$;
+			CREATE CONSTRAINT TRIGGER trg_passport_version_fits AFTER INSERT ON digital_passport_version
+				DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_new_passport_version();
+		</sql>
+	</changeSet>
+
+</databaseChangeLog>

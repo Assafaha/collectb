@@ -48,7 +48,7 @@ class CatalogWorkflowIT {
 
 	@Test
 	void brandEditorCreatesCatalogAndBrandAdminReviewsAndPublishesWithStepUp() throws Exception {
-		String adminToken = login("admin@example.com", "abc123");
+		String adminToken = login("padmin@example.com", "abc123");
 		String brandId = createActiveBrand(adminToken);
 		String editorEmail = "catalog-editor-" + UUID.randomUUID() + "@example.com";
 		String reviewerEmail = "catalog-reviewer-" + UUID.randomUUID() + "@example.com";
@@ -92,10 +92,9 @@ class CatalogWorkflowIT {
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"templateCode":"CHARIZARD-HOLO","displayName":"Charizard Holographic",
-								 "editionSize":1000,"metadataSchemaVersion":"1.0",
-								 "metadataUri":"s3://brand-assets/charizard.json","metadataHash":"%s",
+								 "editionSize":1000,
 								 "mediaAssetId":"%s","traits":{"element":"fire","finish":"holographic"}}
-								""".formatted(HEX_HASH, mediaAssetId)))
+								""".formatted(mediaAssetId)))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.publishStatus").value("DRAFT"))
 				.andExpect(jsonPath("$.traits.element").value("fire"))
@@ -164,7 +163,7 @@ class CatalogWorkflowIT {
 
 	@Test
 	void collectionAndTemplateMutationsRequireTheAssignedBrandScope() throws Exception {
-		String adminToken = login("admin@example.com", "abc123");
+		String adminToken = login("padmin@example.com", "abc123");
 		String brandId = createActiveBrand(adminToken);
 		String editorEmail = "catalog-scope-" + UUID.randomUUID() + "@example.com";
 		register(editorEmail);

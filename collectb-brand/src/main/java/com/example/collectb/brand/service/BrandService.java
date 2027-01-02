@@ -1,7 +1,10 @@
 package com.example.collectb.brand.service;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,6 +15,12 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.collectb.audit.model.AuditAction;
+import com.example.collectb.audit.model.AuditActor;
+import com.example.collectb.audit.model.AuditEvent;
+import com.example.collectb.audit.model.AuditOutcome;
+import com.example.collectb.audit.model.AuditState;
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.brand.entity.Brand;
 import com.example.collectb.brand.model.BrandLicenseStatus;
 import com.example.collectb.brand.repository.BrandRepository;
@@ -31,9 +40,11 @@ public class BrandService {
 	private static final Logger log = LoggerFactory.getLogger(BrandService.class);
 
 	private final BrandRepository brandRepository;
+	private final AuditWriter audit;
 
-	public BrandService(BrandRepository brandRepository) {
+	public BrandService(BrandRepository brandRepository, AuditWriter audit) {
 		this.brandRepository = brandRepository;
+		this.audit = audit;
 	}
 
 	@PreAuthorize("hasAuthority('PLATFORM_BRAND:MANAGE')")
@@ -83,19 +94,33 @@ public class BrandService {
 				.orElseThrow(() -> new BrandNotFoundException("No brand for id " + brandId));
 	}
 
+	/** Names by brand id, whatever the license status: an owned item keeps its brand's name. Unknown ids are left out. */
+	@Transactional(readOnly = true)
+	public Map<UUID, String> namesOf(Collection<UUID> brandIds) {
+		return brandRepository.findAllById(brandIds).stream().collect(Collectors.toMap(Brand::getBrandId, Brand::getName));
+	}
+
 	/**
 	 * Transitions a brand's licensing lifecycle status (e.g. {@code DRAFT -> ACTIVE} to approve
 	 * it for publishing collections/templates, or {@code ACTIVE -> SUSPENDED}/{@code
 	 * TERMINATED}), per design doc section on {@code brand.license_status}. A privileged,
-	 * platform-level operation - same permission as creating a brand in the first place.
+	 * platform-level operation - same permission as creating a brand in the first place. Setting the
+	 * status it already has changes nothing and is not recorded.
 	 */
 	@PreAuthorize("hasAuthority('PLATFORM_BRAND:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
-	public Brand updateLicenseStatus(UUID brandId, BrandLicenseStatus newStatus) {
-		Brand brand = getBrand(brandId);
+	public Brand updateLicenseStatus(UUID brandId, BrandLicenseStatus newStatus, UUID actingUserId) {
+		Brand brand = brandRepository.findForChange(brandId)
+				.orElseThrow(() -> new BrandNotFoundException("No brand for id " + brandId));
 		BrandLicenseStatus previousStatus = brand.getLicenseStatus();
 		brand.setLicenseStatus(newStatus);
 		Brand saved = brandRepository.save(brand);
+		if (previousStatus != newStatus) {
+			audit.record(AuditEvent
+					.of(AuditAction.BRAND_STATUS_CHANGED, AuditOutcome.SUCCESS, AuditActor.user(actingUserId))
+					.on("BRAND", brandId).inBrand(brandId)
+					.changed(AuditState.of("status", previousStatus.name()), AuditState.of("status", newStatus.name())));
+		}
 		log.info("Updated brand license status brandId={} brandCode={} {} -> {}", saved.getBrandId(),
 				saved.getBrandCode(), previousStatus, newStatus);
 		return saved;

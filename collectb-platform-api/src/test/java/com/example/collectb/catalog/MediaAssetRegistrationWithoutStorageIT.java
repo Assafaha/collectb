@@ -38,7 +38,7 @@ class MediaAssetRegistrationWithoutStorageIT {
 	@Test
 	void registrationFailsClosedWhenNoStorageAdapterIsConfigured() throws Exception {
 		assertTrue(mediaStorage.getIfAvailable() == null, "no storage adapter must be configured in this test");
-		String adminToken = login("admin@example.com", "abc123");
+		String adminToken = login("padmin@example.com", "abc123");
 		String code = "nostore-" + UUID.randomUUID().toString().substring(0, 8);
 		String response = mockMvc.perform(post("/api/v1/brands")
 						.header("Authorization", "Bearer " + adminToken)

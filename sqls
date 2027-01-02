@@ -9,6 +9,6 @@ select platform_user.user_id,
 from platform_user
 inner join public.role_assignment ra on platform_user.user_id = ra.user_id
 inner join public.role r on r.role_id = ra.role_id
-where email = 'Satoshi@example.com' and status='ACTIVE';
+where email = 'buser2@example.com' and status='ACTIVE';
 
 Shiris@

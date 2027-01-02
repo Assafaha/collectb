@@ -1,0 +1,128 @@
+.frame {
+  position: relative;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  height: 40dvh;
+  min-height: 11rem;
+  padding: var(--space-4);
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.message,
+.mine {
+  max-width: min(100%, 36rem);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.mine {
+  align-self: flex-end;
+  border: 1px solid var(--color-accent);
+}
+
+.message p,
+.mine p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.message time,
+.mine time {
+  font-size: var(--text-sm);
+}
+
+.action {
+  margin-left: var(--space-2);
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-block: calc(-1 * var(--space-2));
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+form label.check {
+  display: flex;
+  align-items: center;
+}
+
+.quote {
+  max-height: 6rem;
+  margin: 0;
+  padding-inline-start: var(--space-3);
+  overflow: auto;
+  border-inline-start: 3px solid var(--color-border);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.unseen {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.writing {
+  margin-top: var(--space-4);
+}
+
+.write {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.write label {
+  font-weight: 600;
+}
+
+.line {
+  display: flex;
+  align-items: end;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.write textarea {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.write p {
+  margin: 0;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

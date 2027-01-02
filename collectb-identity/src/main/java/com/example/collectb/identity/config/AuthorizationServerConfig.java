@@ -13,10 +13,11 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -36,14 +37,24 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.client.JdbcRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
+import org.springframework.security.oauth2.server.authorization.oidc.web.authentication.OidcLogoutAuthenticationSuccessHandler;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
+import org.springframework.security.web.authentication.logout.CompositeLogoutHandler;
+import org.springframework.security.web.authentication.logout.LogoutSuccessEventPublishingLogoutHandler;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 
+import com.example.collectb.audit.service.AuditWriter;
+import com.example.collectb.identity.security.LimitedAuthenticationProvider;
 import com.example.collectb.identity.security.PlatformUserDetailsService;
 import com.example.collectb.identity.security.PlatformUserPrincipal;
+import com.example.collectb.identity.security.RememberedBrowsers;
 import com.example.collectb.identity.security.SameOriginRedirectStrategy;
+import com.example.collectb.identity.security.SignInLimit;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -92,8 +103,16 @@ public class AuthorizationServerConfig {
 	@Bean
 	@Order(1)
 	public SecurityFilterChain authorizationServerSecurityFilterChain(HttpSecurity http,
-			PlatformUserDetailsService users) throws Exception {
-		http.oauth2AuthorizationServer(authorizationServer -> authorizationServer.oidc(Customizer.withDefaults()));
+			PlatformUserDetailsService users, AuditWriter audit, ApplicationEventPublisher events) throws Exception {
+		// the OIDC sign-out ends a session without an event of its own; the audit log needs one (E-04)
+		LogoutSuccessEventPublishingLogoutHandler announce = new LogoutSuccessEventPublishingLogoutHandler();
+		announce.setApplicationEventPublisher(events);
+		OidcLogoutAuthenticationSuccessHandler signOut = new OidcLogoutAuthenticationSuccessHandler();
+		signOut.setLogoutHandler(new CompositeLogoutHandler(new SecurityContextLogoutHandler(), announce));
+		http.oauth2AuthorizationServer(authorizationServer -> authorizationServer
+				.oidc(oidc -> oidc.logoutEndpoint(logout -> logout.logoutResponseHandler(signOut))));
+		// OIDC brings a resource server of its own, for /userinfo
+		http.oauth2ResourceServer(oauth2 -> oauth2.authenticationEntryPoint(unauthorized()));
 
 		OAuth2AuthorizationServerConfigurer authorizationServerConfigurer = http
 				.getConfigurer(OAuth2AuthorizationServerConfigurer.class);
@@ -111,7 +130,7 @@ public class AuthorizationServerConfig {
 		requestCache.setRequestMatcher(request -> !"none".equals(request.getParameter("prompt")));
 		http.requestCache(cache -> cache.requestCache(requestCache));
 		// a collector's session does not carry into the brand portal (SEC-01)
-		http.addFilterBefore(new BrandPortalAccessFilter(users, requestCache),
+		http.addFilterBefore(new BrandPortalAccessFilter(users, requestCache, audit),
 				org.springframework.security.web.access.intercept.AuthorizationFilter.class);
 		// a request that asks for a second factor (acr_values=mfa) is sent to /mfa first (D-09, M-02)
 		http.addFilterBefore(new StepUpAuthorizationFilter(requestCache, stepUpWindow),
@@ -142,7 +161,10 @@ public class AuthorizationServerConfig {
 	@Bean
 	@Order(2)
 	public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http,
-			JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
+			JwtAuthenticationConverter jwtAuthenticationConverter, AuditWriter audit, RememberedBrowsers browsers) throws Exception {
+		// refusals of signed-in users go to the audit log (E-04)
+		http.addFilterAfter(new AccessDeniedAuditFilter(audit),
+				org.springframework.security.web.access.ExceptionTranslationFilter.class);
 		http.authorizeHttpRequests(authorize -> authorize
 				.requestMatchers("/actuator/health").permitAll()
 				.requestMatchers("/api/v1/auth/register", "/api/v1/auth/login").permitAll()
@@ -161,6 +183,8 @@ public class AuthorizationServerConfig {
 				.requestMatchers(HttpMethod.GET, "/api/v1/brands/**").permitAll()
 				// the public catalog: published content only, by construction of PublishedCatalogService
 				.requestMatchers(HttpMethod.GET, "/api/v1/catalog/**").permitAll()
+				// a card's metadata file: the controller serves it only for an issued card whose pack is open (CAT-09)
+				.requestMatchers(HttpMethod.GET, "/api/v1/card-metadata/*").permitAll()
 				// Administrator JSON API (manage brands + brand user access), consumed by the
 				// Angular admin-portal's admin/brands routes: requires the browser session login
 				// (formLogin below, via the PKCE flow's /login step) and one of the privileged
@@ -190,7 +214,16 @@ public class AuthorizationServerConfig {
 		afterLogin.setDefaultTargetUrl("/");
 		// The saved request is replayed as a relative URL so it stays on the origin the browser used.
 		afterLogin.setRedirectStrategy(new SameOriginRedirectStrategy());
-		http.formLogin(form -> form.loginPage("/login").successHandler(afterLogin).permitAll());
+		http.formLogin(form -> form.loginPage("/login").successHandler((request, response, authentication) -> {
+			if (authentication.getPrincipal() instanceof PlatformUserPrincipal user) {
+				browsers.remember(request, response, user.getUserId()); // SEC-05
+			}
+			afterLogin.onAuthenticationSuccess(request, response, authentication);
+		}).failureHandler((request, response, failure) -> {
+			// an outage says nothing about the password, so the page must not call it a wrong one
+			String page = failure instanceof AuthenticationServiceException ? "/login?unavailable" : "/login?error";
+			new SimpleUrlAuthenticationFailureHandler(page).onAuthenticationFailure(request, response, failure);
+		}).permitAll());
 		// Allows a plain GET to end the session (used by the Angular Brand Portal SPA, which
 		// has no way to obtain/attach a CSRF token for a POST /logout - GET is a "safe" HTTP
 		// method so Spring Security's CsrfFilter does not require a token for it anyway).
@@ -203,8 +236,25 @@ public class AuthorizationServerConfig {
 		// flow authenticate API requests (not just the browser session from formLogin above) -
 		// required for any resource-server endpoint (e.g. Brand/Catalog) guarded by
 		// @PreAuthorize/hasAuthority checks against the token's roles/permissions claims.
-		http.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)));
+		// Its metadata, and the pointer to it in a 401, name the configured address: behind a load balancer that ends
+		// HTTPS the request says http (SEC-12).
+		http.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
+				.authenticationEntryPoint(unauthorized())
+				.protectedResourceMetadata(metadata -> metadata
+						.protectedResourceMetadataCustomizer(resource -> resource.resource(publicAddress()))));
 		return http.build();
+	}
+
+	private String publicAddress() {
+		return issuerUri.endsWith("/") ? issuerUri.substring(0, issuerUri.length() - 1) : issuerUri;
+	}
+
+	/** Answers 401 with a pointer to the metadata at the configured address. */
+	private BearerTokenAuthenticationEntryPoint unauthorized() {
+		BearerTokenAuthenticationEntryPoint entryPoint = new BearerTokenAuthenticationEntryPoint();
+		entryPoint.setResourceMetadataParameterResolver(
+				request -> publicAddress() + "/.well-known/oauth-protected-resource");
+		return entryPoint;
 	}
 
 	/**
@@ -239,10 +289,11 @@ public class AuthorizationServerConfig {
 	 */
 	@Bean
 	public AuthenticationProvider authenticationProvider(PlatformUserDetailsService userDetailsService,
-			PasswordEncoder passwordEncoder) {
+			PasswordEncoder passwordEncoder, SignInLimit limit, RememberedBrowsers browsers,
+			org.springframework.context.ApplicationEventPublisher events) {
 		DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
 		provider.setPasswordEncoder(passwordEncoder);
-		return provider;
+		return new LimitedAuthenticationProvider(provider, limit, browsers, events);
 	}
 
 	@Bean
@@ -290,7 +341,10 @@ public class AuthorizationServerConfig {
 						// implementations (e.g. java.util.ImmutableCollections$Set12) as the
 						// concrete runtime type of PlatformUserPrincipal's roleNames/
 						// permissionKeys/scopeGrants collections, which also need allowing.
-						.allowIfSubType("java.util."));
+						.allowIfSubType("java.util.")
+						// the second-factor time (mfa_at): without it a stepped-up token cannot be read back,
+						// so its issue cannot be recorded
+						.allowIfSubType(Long.class));
 		return JsonMapper.builder()
 				.addModules(securityModules)
 				.addMixIn(PlatformUserPrincipal.class, PlatformUserPrincipalMixin.class)

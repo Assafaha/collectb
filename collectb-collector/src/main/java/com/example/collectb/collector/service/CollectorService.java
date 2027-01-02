@@ -11,6 +11,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.collectb.audit.model.AuditAction;
+import com.example.collectb.audit.model.AuditActor;
+import com.example.collectb.audit.model.AuditEvent;
+import com.example.collectb.audit.model.AuditOutcome;
+import com.example.collectb.audit.model.AuditState;
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.collector.entity.Collector;
 import com.example.collectb.collector.entity.CollectorStatusChange;
 import com.example.collectb.collector.model.CollectorAccountStatus;
@@ -29,9 +35,12 @@ public class CollectorService {
 	private final CollectorRepository collectorRepository;
 	private final CollectorStatusChangeRepository statusChangeRepository;
 	private final CollectorIdentityStatusPort identityStatusPort;
+	private final AuditWriter audit;
 
 	public CollectorService(CollectorRepository collectorRepository,
-			CollectorStatusChangeRepository statusChangeRepository, CollectorIdentityStatusPort identityStatusPort) {
+			CollectorStatusChangeRepository statusChangeRepository, CollectorIdentityStatusPort identityStatusPort,
+			AuditWriter audit) {
+		this.audit = audit;
 		this.collectorRepository = collectorRepository;
 		this.statusChangeRepository = statusChangeRepository;
 		this.identityStatusPort = identityStatusPort;
@@ -194,6 +203,12 @@ public class CollectorService {
 		collectorRepository.save(collector);
 		statusChangeRepository
 				.save(new CollectorStatusChange(collector.getCollectorId(), from, to, source, actorUserId, reason));
+		if (source == CollectorStatusChangeSource.ADMIN) { // a change that follows the user is recorded with the user
+			audit.record(AuditEvent
+					.of(AuditAction.USER_STATUS_CHANGED, AuditOutcome.SUCCESS, AuditActor.user(actorUserId))
+					.on("COLLECTOR", collector.getCollectorId())
+					.changed(AuditState.of("status", from.name()), AuditState.of("status", to.name())));
+		}
 		log.info("Collector status change collectorId={} from={} to={} source={} actor={}", collector.getCollectorId(),
 				from, to, source, actorUserId);
 	}

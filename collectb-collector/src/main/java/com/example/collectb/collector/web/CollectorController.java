@@ -15,21 +15,33 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.collectb.audit.model.AuditAction;
+import com.example.collectb.audit.model.AuditActor;
+import com.example.collectb.audit.model.AuditEvent;
+import com.example.collectb.audit.model.AuditOutcome;
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.collector.service.BirthDateLockedException;
 import com.example.collectb.collector.service.CollectorActor;
 import com.example.collectb.collector.service.CollectorNotFoundException;
 import com.example.collectb.collector.service.CollectorService;
 import com.example.collectb.collector.service.CollectorStatusTransitionException;
+import com.example.collectb.collector.service.InvalidNicknameException;
 import com.example.collectb.collector.service.InvalidProfileDetailsException;
 import com.example.collectb.collector.service.InvalidStatusChangeReasonException;
+import com.example.collectb.collector.service.NicknameRefusedException;
+import com.example.collectb.collector.service.NicknameService;
 
 @RestController
 public class CollectorController {
 
 	private final CollectorService collectorService;
+	private final NicknameService nicknames;
+	private final AuditWriter audit;
 
-	public CollectorController(CollectorService collectorService) {
+	public CollectorController(CollectorService collectorService, NicknameService nicknames, AuditWriter audit) {
+		this.audit = audit;
 		this.collectorService = collectorService;
+		this.nicknames = nicknames;
 	}
 
 	/** The authenticated collector's own profile. No id is accepted, so no other collector is reachable. */
@@ -49,17 +61,34 @@ public class CollectorController {
 				CollectorActor.userId(authentication), request.birthDate(), request.country(), request.region()));
 	}
 
+	/** Chooses or changes the authenticated collector's public nickname (CM-01). */
+	@PutMapping("/api/v1/collectors/me/nickname")
+	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:WRITE')")
+	public CollectorProfileResponse nickname(@RequestBody NicknameRequest request, Authentication authentication) {
+		return CollectorProfileResponse
+				.forOwner(nicknames.choose(CollectorActor.userId(authentication), request.nickname()));
+	}
+
 	/** Admin read of any collector. Authorization runs before the lookup, so ids cannot be probed. */
 	@GetMapping("/api/v1/admin/collectors/{collectorId}")
 	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:READ_ANY')")
-	public CollectorProfileResponse getCollector(@PathVariable UUID collectorId) {
+	public CollectorProfileResponse getCollector(@PathVariable UUID collectorId, Authentication authentication) {
+		recordRead(collectorId, authentication);
 		return CollectorProfileResponse.from(collectorService.getById(collectorId));
 	}
 
-	/** Status history of any collector (interim audit trail). */
+	/** Written before the data is read: what cannot be recorded is not shown (E-04). */
+	private void recordRead(UUID collectorId, Authentication authentication) {
+		audit.recordAlone(AuditEvent.of(AuditAction.PRIVILEGED_READ, AuditOutcome.SUCCESS,
+				AuditActor.user(CollectorActor.userId(authentication))).on("COLLECTOR", collectorId));
+	}
+
+	/** Status history of any collector. */
 	@GetMapping("/api/v1/admin/collectors/{collectorId}/status-history")
 	@PreAuthorize("hasAuthority('COLLECTOR_PROFILE:READ_ANY')")
-	public List<CollectorStatusChangeResponse> statusHistory(@PathVariable UUID collectorId) {
+	public List<CollectorStatusChangeResponse> statusHistory(@PathVariable UUID collectorId,
+			Authentication authentication) {
+		recordRead(collectorId, authentication);
 		return collectorService.getStatusHistory(collectorId).stream().map(CollectorStatusChangeResponse::from)
 				.toList();
 	}
@@ -105,6 +134,16 @@ public class CollectorController {
 
 	@ExceptionHandler(BirthDateLockedException.class)
 	public ResponseEntity<String> handleBirthDateLocked(BirthDateLockedException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
+	}
+
+	@ExceptionHandler(InvalidNicknameException.class)
+	public ResponseEntity<String> handleInvalidNickname(InvalidNicknameException ex) {
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
+	}
+
+	@ExceptionHandler(NicknameRefusedException.class)
+	public ResponseEntity<String> handleNicknameRefused(NicknameRefusedException ex) {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
 	}
 

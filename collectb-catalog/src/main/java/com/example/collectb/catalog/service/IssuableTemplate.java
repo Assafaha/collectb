@@ -10,8 +10,5 @@ public record IssuableTemplate(
 		String templateCode,
 		String displayName,
 		int editionSize,
-		long remainingEditions,
-		String metadataSchemaVersion,
-		String metadataUri,
-		String metadataHash) {
+		long remainingEditions) {
 }

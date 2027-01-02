@@ -10,8 +10,8 @@ import java.util.UUID;
  */
 public interface IssuableTemplatePort {
 
-	/** @throws TemplateNotIssuableException if the template is missing or not published */
-	IssuableTemplateInfo requireIssuable(UUID templateId);
+	/** @throws TemplateNotIssuableException if the template is missing, another brand's (said as missing) or not published */
+	IssuableTemplateInfo requireIssuable(UUID templateId, UUID brandId);
 
 	/** The facts issuance needs, copied out of the Catalog. */
 	record IssuableTemplateInfo(UUID templateId, UUID brandId, int editionSize) {

@@ -130,8 +130,8 @@ public final class PackFixtures {
 		UUID id = UUID.randomUUID();
 		jdbc.update("""
 				INSERT INTO collectible_template (template_id, collection_id, template_code, display_name, edition_size,
-					metadata_schema_version, metadata_uri, publish_status, created_by_user_id, rarity_id)
-				VALUES (?, ?, ?, 'Pack test', 10, '1.0', 's3://bucket/t.json', ?, ?, ?)
+					publish_status, created_by_user_id, rarity_id)
+				VALUES (?, ?, ?, 'Pack test', 10, ?, ?, ?)
 				""", id, collectionId, "t-" + id, status, user(), rarityId);
 		if (stock > 0) {
 			editions.provisionEdition(id, stock);

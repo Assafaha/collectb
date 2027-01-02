@@ -25,6 +25,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.collectb.PostgresTestcontainerConfiguration;
 import com.example.collectb.adc.entity.Adc;
@@ -32,8 +33,14 @@ import com.example.collectb.adc.entity.OwnershipRecord;
 import com.example.collectb.adc.model.AcquisitionType;
 import com.example.collectb.adc.model.OwnershipStatus;
 import com.example.collectb.adc.repository.AdcRepository;
+import com.example.collectb.adc.service.CardNotFoundException;
+import com.example.collectb.adc.service.CardNotMovableException;
+import com.example.collectb.adc.service.CardReservationService;
+import com.example.collectb.adc.service.CardReservationService.Purpose;
+import com.example.collectb.adc.service.CardTransferService;
 import com.example.collectb.adc.service.NoActiveOwnerException;
 import com.example.collectb.adc.service.OwnershipLedgerService;
+import com.example.collectb.pack.PackRecordForger;
 
 /** A-09: one active owner per ADC, and the ledger only closes and appends. */
 @SpringBootTest
@@ -48,6 +55,15 @@ class OwnershipLedgerIT {
 
 	@Autowired
 	private AdcRepository adcRepository;
+
+	@Autowired
+	private CardReservationService reservations;
+
+	@Autowired
+	private CardTransferService transfers;
+
+	@Autowired
+	private TransactionTemplate tx;
 
 	@Autowired
 	private JdbcTemplate jdbc;
@@ -87,6 +103,8 @@ class OwnershipLedgerIT {
 
 	@AfterEach
 	void cleanUp() {
+		PackRecordForger.run(jdbc, "DELETE FROM card_transfer WHERE adc_id = '" + adcId + "'");
+		jdbc.update("DELETE FROM card_reservation WHERE adc_id = ?", adcId);
 		jdbc.update("DELETE FROM ownership_record WHERE adc_id = ?", adcId);
 		jdbc.update("DELETE FROM adc WHERE adc_id = ?", adcId);
 	}
@@ -220,5 +238,86 @@ class OwnershipLedgerIT {
 		var history = ledger.history(adcId);
 		assertThat(history).hasSize(succeeded + 1);
 		assertThat(history.stream().filter(OwnershipRecord::isOpen).count()).isEqualTo(1);
+	}
+
+	private void issuedTo(UUID collector) {
+		ledger.openInitial(adcId, collector, null, now().minusSeconds(60));
+		jdbc.update("UPDATE adc SET mint_status = 'CONFIRMED', issuance_status = 'ISSUED', issued_at = now() WHERE adc_id = ?",
+				adcId);
+	}
+
+	private UUID reserve(UUID collector) {
+		UUID reference = UUID.randomUUID();
+		tx.executeWithoutResult(s -> reservations.reserve(adcId, collector, Purpose.GIFT, reference));
+		return reference;
+	}
+
+	@Test
+	void aReservedCardMovesOnlyForWhatReservedIt() {
+		issuedTo(alice);
+		UUID reference = reserve(alice);
+
+		assertThatThrownBy(() -> reserve(alice)).isInstanceOf(CardNotMovableException.class);
+		assertThatThrownBy(() -> ledger.transfer(adcId, bob, null, AcquisitionType.TRANSFER, now()))
+				.isInstanceOf(CardNotMovableException.class);
+		assertThatThrownBy(() -> ledger.closeWithoutSuccessor(adcId, OwnershipStatus.REVOKED, now()))
+				.isInstanceOf(CardNotMovableException.class);
+
+		tx.executeWithoutResult(s -> transfers.transfer(Purpose.GIFT, reference, bob));
+
+		assertThat(ledger.currentOwner(adcId)).get().extracting(OwnershipRecord::getCollectorId).isEqualTo(bob);
+		assertThat(ledger.history(adcId)).hasSize(2);
+		assertThat(jdbc.queryForObject("SELECT status FROM card_reservation WHERE reference_id = ?", String.class,
+				reference)).isEqualTo("CONSUMED");
+		assertThatThrownBy(() -> tx.executeWithoutResult(s -> transfers.transfer(Purpose.GIFT, reference, alice)))
+				.isInstanceOf(CardNotFoundException.class);
+	}
+
+	@Test
+	void aReleasedCardIsFreeAgain() {
+		issuedTo(alice);
+		UUID reference = reserve(alice);
+
+		tx.executeWithoutResult(s -> reservations.release(Purpose.GIFT, reference));
+
+		assertThatThrownBy(() -> tx.executeWithoutResult(s -> transfers.transfer(Purpose.GIFT, reference, bob)))
+				.isInstanceOf(CardNotFoundException.class);
+		reserve(alice);
+	}
+
+	@Test
+	void onlyItsHolderReservesACardAndOnlyWhenItCanMove() {
+		ledger.openInitial(adcId, alice, null, now().minusSeconds(60));
+		assertThatThrownBy(() -> reserve(bob)).isInstanceOf(CardNotFoundException.class);
+		assertThatThrownBy(() -> reserve(alice)).as("not minted yet").isInstanceOf(CardNotMovableException.class);
+
+		jdbc.update("UPDATE adc SET mint_status = 'CONFIRMED', issuance_status = 'ISSUED', issued_at = now(), asset_status = 'FROZEN' WHERE adc_id = ?",
+				adcId);
+		assertThatThrownBy(() -> reserve(alice)).as("frozen").isInstanceOf(CardNotMovableException.class);
+
+		jdbc.update("UPDATE adc SET asset_status = 'ACTIVE' WHERE adc_id = ?", adcId);
+		UUID reference = reserve(alice);
+		assertThatThrownBy(() -> reserve(bob)).as("a stranger is not told that it is reserved")
+				.isInstanceOf(CardNotFoundException.class);
+		jdbc.update("UPDATE adc SET asset_status = 'FROZEN' WHERE adc_id = ?", adcId);
+		assertThatThrownBy(() -> tx.executeWithoutResult(s -> transfers.transfer(Purpose.GIFT, reference, bob)))
+				.as("frozen after it was promised").isInstanceOf(CardNotMovableException.class);
+		assertThat(ledger.currentOwner(adcId)).get().extracting(OwnershipRecord::getCollectorId).isEqualTo(alice);
+	}
+
+	@Test
+	void aMovedCardWaitsForTheChainBeforeItMovesAgainAndTheRecordIsWrittenOnce() {
+		issuedTo(alice);
+		UUID first = reserve(alice);
+		tx.executeWithoutResult(s -> transfers.transfer(Purpose.GIFT, first, bob));
+
+		assertThatThrownBy(() -> reserve(bob)).isInstanceOf(CardNotMovableException.class);
+		assertThatThrownBy(() -> jdbc.update("UPDATE card_transfer SET to_collector_id = from_collector_id WHERE adc_id = ?",
+				adcId)).isInstanceOf(DataIntegrityViolationException.class);
+
+		jdbc.update("UPDATE card_transfer SET chain_status = 'CONFIRMED' WHERE adc_id = ?", adcId);
+		UUID second = reserve(bob);
+		tx.executeWithoutResult(s -> transfers.transfer(Purpose.GIFT, second, alice));
+		assertThat(ledger.history(adcId)).hasSize(3);
 	}
 }

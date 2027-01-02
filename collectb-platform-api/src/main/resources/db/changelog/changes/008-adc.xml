@@ -157,8 +157,8 @@
 	</changeSet>
 
 	<!-- The draw record and the items are written once (PK-23). This stops ordinary UPDATE, DELETE and TRUNCATE. It
-	     does not stop whoever owns the tables and can switch triggers off, which today includes the application's own
-	     database user; the keyed seal on pack_draw is what detects that. -->
+	     does not stop whoever owns the tables and can switch triggers off: Liquibase's login, not the application's (PK-26). The
+	     keyed seal on pack_draw is what detects that. -->
 	<changeSet id="008-03-pack-record-immutable" author="claude">
 		<sql splitStatements="false">
 			CREATE FUNCTION refuse_pack_record_change() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -247,7 +247,7 @@
 	</changeSet>
 
 	<!-- Atomic counter for open editions and for limited editions above the pool threshold (D-01). max_serial NULL
-	     means unlimited. Allocation: UPDATE ... SET next_serial = next_serial + 1 WHERE next_serial &lt;= max_serial
+	     means unlimited. Allocation: UPDATE ... SET next_serial = next_serial + 1 WHERE next_serial &lt;= max_serial - taken_from_top
 	     RETURNING next_serial - 1. Serials are never reused, so these editions may have gaps. -->
 	<changeSet id="008-04-edition-counter" author="claude">
 		<createTable tableName="edition_counter">
@@ -258,6 +258,10 @@
 				<constraints nullable="false"/>
 			</column>
 			<column name="max_serial" type="BIGINT"/>
+			<!-- How many serials direct issuance took, from max_serial downwards (A-12); packs take next_serial. -->
+			<column name="taken_from_top" type="BIGINT" defaultValueNumeric="0">
+				<constraints nullable="false"/>
+			</column>
 			<column name="updated_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
 				<constraints nullable="false"/>
 			</column>
@@ -267,6 +271,8 @@
 		<sql>
 			ALTER TABLE edition_counter ADD CONSTRAINT ck_edition_counter_next CHECK (next_serial > 0);
 			ALTER TABLE edition_counter ADD CONSTRAINT ck_edition_counter_max CHECK (max_serial IS NULL OR max_serial > 0);
+			ALTER TABLE edition_counter ADD CONSTRAINT ck_edition_counter_top
+				CHECK (taken_from_top = 0 OR (taken_from_top > 0 AND next_serial + taken_from_top &lt;= max_serial + 1));
 		</sql>
 	</changeSet>
 
@@ -386,7 +392,9 @@
 	</changeSet>
 
 	<!-- Registry entry (A-11): the official registration record, exactly one per ADC. authenticity_hash is a lowercase
-	     hex SHA-256 (hash input and canonical form are decision D-04, computed by the issuance flow). -->
+	     hex SHA-256 (hash input and canonical form are decision D-04, computed by the issuance flow). It is written once, with its salt
+	     (017): only the registration status changes (SEC-14), and the row goes only with its card: nothing else holds the salt, and
+	     without it nobody can show later what the hash on the chain stands for. -->
 	<changeSet id="008-07-registry-entry" author="claude">
 		<createTable tableName="registry_entry">
 			<column name="registry_entry_id" type="UUID" defaultValueComputed="gen_random_uuid()">
@@ -406,13 +414,34 @@
 			</column>
 		</createTable>
 		<addForeignKeyConstraint baseTableName="registry_entry" baseColumnNames="adc_id" constraintName="fk_registry_entry_adc"
-			referencedTableName="adc" referencedColumnNames="adc_id" onDelete="RESTRICT"/>
+			referencedTableName="adc" referencedColumnNames="adc_id" onDelete="CASCADE"/>
 		<!-- The 1:1 rule between an ADC and its registry entry. -->
 		<addUniqueConstraint tableName="registry_entry" columnNames="adc_id" constraintName="uq_registry_entry_adc"/>
 		<sql>
 			ALTER TABLE registry_entry ADD CONSTRAINT ck_registry_entry_status
 				CHECK (registration_status IN ('REGISTERED', 'DISPUTED', 'REVOKED', 'SUPERSEDED'));
 			ALTER TABLE registry_entry ADD CONSTRAINT ck_registry_entry_hash CHECK (length(authenticity_hash) = 64 AND authenticity_hash !~ '[^0-9a-f]');
+		</sql>
+		<sql splitStatements="false">
+			CREATE FUNCTION refuse_registry_entry_change() RETURNS trigger LANGUAGE plpgsql
+				SET search_path = pg_catalog, pg_temp AS $$
+			BEGIN
+				IF TG_OP = 'UPDATE' THEN
+					OLD.registration_status := NEW.registration_status; -- all that may differ, also for columns added later
+					IF OLD IS NOT DISTINCT FROM NEW THEN
+						RETURN NEW;
+					END IF;
+				END IF;
+				IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM public.adc WHERE adc_id = OLD.adc_id) THEN
+					RETURN OLD; -- the cascade of deleting the card
+				END IF;
+				RAISE EXCEPTION '% on % is not allowed: only the registration status of an entry changes', TG_OP, TG_TABLE_NAME
+					USING ERRCODE = 'integrity_constraint_violation';
+			END $$;
+			CREATE TRIGGER trg_registry_entry_write_once BEFORE UPDATE OR DELETE ON registry_entry
+				FOR EACH ROW EXECUTE FUNCTION refuse_registry_entry_change();
+			CREATE TRIGGER trg_registry_entry_no_truncate BEFORE TRUNCATE ON registry_entry
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_registry_entry_change();
 		</sql>
 	</changeSet>
 
@@ -464,6 +493,53 @@
 				FOR EACH ROW EXECUTE FUNCTION refuse_pack_record_change();
 			CREATE TRIGGER trg_pack_void_no_truncate BEFORE TRUNCATE ON pack_void
 				FOR EACH STATEMENT EXECUTE FUNCTION refuse_pack_record_change();
+		</sql>
+	</changeSet>
+
+	<!-- The metadata file of a card (CAT-09): one per ADC, generated from its approved template. public_token is the
+	     unguessable part of the file's public address (256 random bits, not derived from any id). The row is created with
+	     the card, the file and its hash are filled in once and then never change, and nobody deletes the row itself (it goes
+	     only with its card, which the application never deletes; the guard allows the cascade of such a delete). While the
+	     card's pack is sealed nothing may reveal the token or the file (PK-04). -->
+	<changeSet id="008-11-card-metadata" author="claude">
+		<sql splitStatements="false">
+			CREATE TABLE card_metadata (
+				adc_id UUID NOT NULL CONSTRAINT fk_card_metadata_adc REFERENCES adc (adc_id) ON DELETE CASCADE,
+				brand_id UUID NOT NULL,
+				public_token VARCHAR(43) NOT NULL,
+				document_version INTEGER NOT NULL,
+				storage_key TEXT,
+				metadata_hash CHAR(64),
+				content_length INTEGER,
+				generated_at TIMESTAMPTZ,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+				CONSTRAINT pk_card_metadata PRIMARY KEY (adc_id),
+				CONSTRAINT uq_card_metadata_token UNIQUE (public_token),
+				CONSTRAINT ck_card_metadata_token CHECK (public_token ~ '^[A-Za-z0-9_-]{43}$'),
+				CONSTRAINT ck_card_metadata_hash CHECK (metadata_hash IS NULL OR metadata_hash ~ '^[0-9a-f]{64}$'),
+				CONSTRAINT ck_card_metadata_written CHECK ((storage_key IS NULL AND metadata_hash IS NULL
+					AND content_length IS NULL AND generated_at IS NULL)
+					OR (storage_key IS NOT NULL AND metadata_hash IS NOT NULL AND content_length IS NOT NULL
+					AND generated_at IS NOT NULL))
+			);
+			CREATE INDEX ix_card_metadata_pending ON card_metadata (created_at) WHERE generated_at IS NULL;
+			CREATE FUNCTION refuse_card_metadata_change() RETURNS trigger LANGUAGE plpgsql
+				SET search_path = pg_catalog, pg_temp AS $$
+			BEGIN
+				IF TG_OP = 'UPDATE' AND OLD.storage_key IS NULL AND OLD.adc_id = NEW.adc_id AND OLD.brand_id = NEW.brand_id
+						AND OLD.public_token = NEW.public_token AND OLD.document_version = NEW.document_version THEN
+					RETURN NEW; -- the one allowed change: the file is written
+				END IF;
+				IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM public.adc WHERE adc_id = OLD.adc_id) THEN
+					RETURN OLD; -- the cascade of deleting the card (its row is already gone), not a delete of this row
+				END IF;
+				RAISE EXCEPTION '% on % is not allowed: a card metadata file is written once', TG_OP, TG_TABLE_NAME
+					USING ERRCODE = 'integrity_constraint_violation';
+			END $$;
+			CREATE TRIGGER trg_card_metadata_write_once BEFORE UPDATE OR DELETE ON card_metadata
+				FOR EACH ROW EXECUTE FUNCTION refuse_card_metadata_change();
+			CREATE TRIGGER trg_card_metadata_no_truncate BEFORE TRUNCATE ON card_metadata
+				FOR EACH STATEMENT EXECUTE FUNCTION refuse_card_metadata_change();
 		</sql>
 	</changeSet>
 

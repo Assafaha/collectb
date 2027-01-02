@@ -27,6 +27,9 @@ export function getUserManager(): UserManager {
       automaticSilentRenew: true,
       maxSilentRenewTimeoutRetries: 2, // a session that ended never answers the frame; stop asking
       userStore: new WebStorageStateStore({ store: window.sessionStorage }),
+      // A started sign-in (its PKCE verifier) ends with the tab too; by default the library keeps it in localStorage.
+      // Its own prefix, because the library cleans up everything it finds under the prefix of this store.
+      stateStore: new WebStorageStateStore({ store: window.sessionStorage, prefix: "oidc.state." }),
       // `metadata` (not `metadataSeed`) so the library never fetches the discovery document cross-origin.
       metadata: {
         issuer: ISSUER,

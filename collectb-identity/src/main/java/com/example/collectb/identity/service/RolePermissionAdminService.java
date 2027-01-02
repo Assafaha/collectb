@@ -1,7 +1,9 @@
 package com.example.collectb.identity.service;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -11,12 +13,18 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.collectb.audit.model.AuditAction;
+import com.example.collectb.audit.model.AuditEvent;
+import com.example.collectb.audit.model.AuditOutcome;
+import com.example.collectb.audit.model.AuditState;
+import com.example.collectb.audit.service.AuditWriter;
 import com.example.collectb.identity.entity.Permission;
 import com.example.collectb.identity.entity.Role;
 import com.example.collectb.identity.entity.RolePermission;
 import com.example.collectb.identity.repository.PermissionRepository;
 import com.example.collectb.identity.repository.RolePermissionRepository;
 import com.example.collectb.identity.repository.RoleRepository;
+import com.example.collectb.identity.security.AuditActors;
 
 /**
  * Role catalog viewing and role-to-permission mapping ({@code role_permission}). Viewing roles is
@@ -30,14 +38,27 @@ public class RolePermissionAdminService {
 
 	private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
 	private static final String IDENTITY_MANAGE_KEY = "PLATFORM_IDENTITY:MANAGE";
+	private static final String AUDIT_READ_KEY = "AUDIT_EVENT:READ";
+	/** The types of role that may have a permission of the platform, and those that may have one over all brands. */
+	private static final Set<String> PLATFORM_ONLY = Set.of("PLATFORM");
+	private static final Set<String> STAFF = Set.of("PLATFORM", "SUPPORT", "COMPLIANCE", "SERVICE");
+	/** They act on all brands or collectors without a name that says so. A new one like them belongs here too. */
+	private static final Set<String> OVER_ALL_BRANDS = Set.of("PAYOUT:RUN", "PACK_SALE:REFUND", "PACK_MINT:OPERATE",
+			"PURCHASE_RESTRICTION:MANAGE", "SUPPORT_USER:VIEW", "COMPLIANCE_AUDIT:VIEW", "SERVICE_API:INVOKE");
 	private static final java.util.regex.Pattern ROLE_IDENTIFIER = java.util.regex.Pattern.compile("[A-Z][A-Z0-9_]{1,29}");
+
+	/** The form every check is written in. The length is what an audit entry can hold. */
+	private static final java.util.regex.Pattern PERMISSION_KEY = java.util.regex.Pattern
+			.compile("(?=.{3,64}$)[A-Z][A-Z0-9_]*:[A-Z][A-Z0-9_]*");
 
 	private final RoleRepository roleRepository;
 	private final PermissionRepository permissionRepository;
 	private final RolePermissionRepository rolePermissionRepository;
+	private final AuditWriter audit;
 
 	public RolePermissionAdminService(RoleRepository roleRepository, PermissionRepository permissionRepository,
-			RolePermissionRepository rolePermissionRepository) {
+			RolePermissionRepository rolePermissionRepository, AuditWriter audit) {
+		this.audit = audit;
 		this.roleRepository = roleRepository;
 		this.permissionRepository = permissionRepository;
 		this.rolePermissionRepository = rolePermissionRepository;
@@ -74,6 +95,8 @@ public class RolePermissionAdminService {
 		}
 		Role saved = roleRepository.save(new Role(name, description == null || description.isBlank() ? null : description.trim(),
 				type, privileged));
+		record("ROLE", saved.getRoleId(), null, AuditState.of("role", name).and("roleType", type)
+				.and("privileged", String.valueOf(privileged)));
 		log.info("Created role name={} type={} privileged={}", name, type, privileged);
 		return saved;
 	}
@@ -82,7 +105,7 @@ public class RolePermissionAdminService {
 	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public Permission createPermission(String permissionKey, String resourceType, String action, String description) {
-		String key = requireNonBlank(permissionKey, "permissionKey");
+		String key = requirePermissionKey(permissionKey);
 		requireNonBlank(resourceType, "resourceType");
 		requireNonBlank(action, "action");
 		if (permissionRepository.findByPermissionKey(key).isPresent()) {
@@ -90,6 +113,7 @@ public class RolePermissionAdminService {
 		}
 		Permission permission = new Permission(key, resourceType, action, description);
 		Permission saved = permissionRepository.save(permission);
+		record("PERMISSION", saved.getPermissionId(), null, AuditState.of("permission", key));
 		log.info("Created permission key={}", key);
 		return saved;
 	}
@@ -103,7 +127,7 @@ public class RolePermissionAdminService {
 	public Permission updatePermission(UUID permissionId, String permissionKey, String resourceType, String action,
 			String description) {
 		Permission permission = requirePermission(permissionId);
-		String key = requireNonBlank(permissionKey, "permissionKey");
+		String key = requirePermissionKey(permissionKey);
 		requireNonBlank(resourceType, "resourceType");
 		requireNonBlank(action, "action");
 		if (IDENTITY_MANAGE_KEY.equals(permission.getPermissionKey()) && !IDENTITY_MANAGE_KEY.equals(key)) {
@@ -114,6 +138,16 @@ public class RolePermissionAdminService {
 				.ifPresent(existing -> {
 					throw new IllegalStateException("A permission with key " + key + " already exists");
 				});
+		if (!key.equals(permission.getPermissionKey())) {
+			// changes what every role with this permission may do
+			if (typesFor(key).isPresent() || typesFor(permission.getPermissionKey()).isPresent()) {
+				// a role of a brand may already hold it, and the checks in the code depend on the exact key
+				throw new IllegalStateException("Cannot rename " + permission.getPermissionKey() + " to " + key
+						+ " (one of them applies to all brands)");
+			}
+			record("PERMISSION", permissionId, AuditState.of("permission", permission.getPermissionKey()),
+					AuditState.of("permission", key));
+		}
 		permission.setPermissionKey(key);
 		permission.setResourceType(resourceType);
 		permission.setAction(action);
@@ -138,6 +172,7 @@ public class RolePermissionAdminService {
 					"Permission " + permission.getPermissionKey() + " is still granted to one or more roles - revoke it from them first");
 		}
 		permissionRepository.delete(permission);
+		record("PERMISSION", permissionId, AuditState.of("permission", permission.getPermissionKey()), null);
 		log.info("Deleted permission id={} key={}", permissionId, permission.getPermissionKey());
 	}
 
@@ -161,12 +196,18 @@ public class RolePermissionAdminService {
 	@PreAuthorize("hasAuthority('PLATFORM_IDENTITY:MANAGE') and @adminStepUpPolicy.hasRecentStepUp(authentication)")
 	@Transactional
 	public void grantPermission(UUID roleId, UUID permissionId) {
-		requireRole(roleId);
-		requirePermission(permissionId);
+		Role role = requireRole(roleId);
+		Permission permission = requirePermission(permissionId);
 		if (rolePermissionRepository.existsByRoleIdAndPermissionId(roleId, permissionId)) {
 			return;
 		}
+		typesFor(permission.getPermissionKey()).filter(types -> !types.contains(role.getRoleType())).ifPresent(types -> {
+			throw new IllegalStateException(permission.getPermissionKey() + " applies to all brands, so only a role of type "
+					+ String.join(", ", new TreeSet<>(types)) + " can have it; " + role.getRoleName() + " is of type "
+					+ role.getRoleType());
+		});
 		rolePermissionRepository.save(new RolePermission(roleId, permissionId));
+		record("ROLE", roleId, null, grantState(role, permission));
 		log.info("Granted permission {} to role {}", permissionId, roleId);
 	}
 
@@ -179,8 +220,42 @@ public class RolePermissionAdminService {
 			throw new IllegalStateException(
 					"Cannot remove " + IDENTITY_MANAGE_KEY + " from " + PLATFORM_ADMIN_ROLE + " (would lock out all administrators)");
 		}
+		if (rolePermissionRepository.existsByRoleIdAndPermissionId(roleId, permissionId)) {
+			record("ROLE", roleId, grantState(role, permission), null);
+		}
 		rolePermissionRepository.deleteByRoleIdAndPermissionId(roleId, permissionId);
 		log.info("Revoked permission {} from role {}", permissionId, roleId);
+	}
+
+	/** The one permission that was added to or taken from the role. */
+	private static AuditState grantState(Role role, Permission permission) {
+		return AuditState.of("role", role.getRoleName()).and("permission", permission.getPermissionKey());
+	}
+
+	private void record(String objectType, UUID objectId, AuditState before, AuditState after) {
+		audit.record(AuditEvent.of(AuditAction.ROLE_PERMISSIONS_CHANGED, AuditOutcome.SUCCESS, AuditActors.current())
+				.on(objectType, objectId).changed(before, after));
+	}
+
+	/**
+	 * Permissions that reach over all brands. Their checks do not ask which role the permission came from, so on a brand
+	 * role they would open the platform to its holders (SEC-08, SEC-11). Gives the types of role that may have the
+	 * permission, or nothing when any role may.
+	 */
+	private static Optional<Set<String>> typesFor(String key) {
+		if (key.startsWith("PLATFORM_") || AUDIT_READ_KEY.equals(key)) {
+			return Optional.of(PLATFORM_ONLY);
+		}
+		return key.endsWith("_ANY") || OVER_ALL_BRANDS.contains(key) ? Optional.of(STAFF) : Optional.empty();
+	}
+
+	private static String requirePermissionKey(String value) {
+		String key = requireNonBlank(value, "permissionKey");
+		if (!PERMISSION_KEY.matcher(key).matches()) {
+			throw new IllegalArgumentException("permissionKey must look like RESOURCE:ACTION, in upper-case letters, "
+					+ "digits and underscores, at most 64 characters");
+		}
+		return key;
 	}
 
 	private Role requireRole(UUID roleId) {

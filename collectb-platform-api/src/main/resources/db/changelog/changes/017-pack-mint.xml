@@ -8,7 +8,7 @@
 	     ADC context. idempotency_key is derived on the server ('pack-mint:' + pack, plus ':' + attempt after the first)
 	     and is the key of the BlockchainPort batch. At most one attempt per pack is open (not CONFIRMED, FAILED or
 	     CANCELLED). pack_mint_item names the ADCs of an attempt, so a crash between preparing and submitting can be
-	     driven to its end with the same content. Appended, not an edit of 008, so a database that already ran 008 only
+	     driven to its end with the same content; it holds no draw position, because nothing sent to the chain may follow it. Appended, not an edit of 008, so a database that already ran 008 only
 	     needs this changeset. proof_salt is the private per-ADC salt of decision D-04: it never leaves the registry and is
 	     in no event, log or API; the table must be backed up with it, because without the salt the hash cannot be
 	     verified. the column is nullable because an entry written through the registry entity (A-08) has no salt; the pack mint always sets one. -->
@@ -34,7 +34,6 @@
 				pack_id UUID NOT NULL,
 				attempt INTEGER NOT NULL,
 				adc_id UUID NOT NULL CONSTRAINT fk_pack_mint_item_adc REFERENCES adc (adc_id) ON DELETE RESTRICT,
-				position INTEGER NOT NULL,
 				CONSTRAINT pk_pack_mint_item PRIMARY KEY (pack_id, attempt, adc_id),
 				CONSTRAINT fk_pack_mint_item_attempt FOREIGN KEY (pack_id, attempt)
 					REFERENCES pack_mint (pack_id, attempt) ON DELETE RESTRICT

@@ -80,7 +80,7 @@ class RarityApiIT {
 	private String template(UUID collectionId, String rarityId) {
 		return """
 				{"templateCode":"T-%s","displayName":"Card","rarityId":"%s","editionSize":10,
-				 "metadataSchemaVersion":"1.0","metadataUri":"https://example.com/t.json","traits":{}}
+				 "traits":{}}
 				""".formatted(UUID.randomUUID(), rarityId);
 	}
 

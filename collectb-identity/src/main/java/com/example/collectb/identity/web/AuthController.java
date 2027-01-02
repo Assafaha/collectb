@@ -4,7 +4,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -13,9 +15,13 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.collectb.identity.entity.PlatformUser;
 import com.example.collectb.identity.repository.PlatformUserRepository;
 import com.example.collectb.identity.security.PlatformUserPrincipal;
+import com.example.collectb.identity.security.RegistrationLimit;
+import com.example.collectb.identity.security.SignInLimit;
 import com.example.collectb.identity.service.PlatformUserAuthenticationService;
 import com.example.collectb.identity.service.PlatformUserRegistrationRequest;
 import com.example.collectb.identity.service.PlatformUserRegistrationService;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * MVP email/password registration and login endpoints for collector accounts, per design doc
@@ -35,18 +41,29 @@ public class AuthController {
 	private final PlatformUserRegistrationService registrationService;
 	private final PlatformUserAuthenticationService authenticationService;
 	private final PlatformUserRepository platformUserRepository;
+	private final SignInLimit limit;
+	private final RegistrationLimit registrations;
 
 	public AuthController(PlatformUserRegistrationService registrationService,
-			PlatformUserAuthenticationService authenticationService, PlatformUserRepository platformUserRepository) {
+			PlatformUserAuthenticationService authenticationService, PlatformUserRepository platformUserRepository,
+			SignInLimit limit, RegistrationLimit registrations) {
+		this.registrations = registrations;
+		this.limit = limit;
 		this.registrationService = registrationService;
 		this.authenticationService = authenticationService;
 		this.platformUserRepository = platformUserRepository;
 	}
 
 	@PostMapping("/api/v1/auth/register")
-	public ResponseEntity<AuthResponse> register(@RequestBody RegisterRequest request) {
+	public ResponseEntity<?> register(@RequestBody RegisterRequest request, HttpServletRequest http) {
+		if (!registrations.allows(http.getRemoteAddr())) {
+			return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+					.body("Your account was not created. There were too many sign-up attempts from your internet "
+							+ "connection, which you may share with others. Please try again in up to an hour.");
+		}
 		PlatformUser user = registrationService.registerCollector(
 				new PlatformUserRegistrationRequest(request.email(), request.displayName(), request.password()));
+		limit.registered(user.getEmail());
 
 		PlatformUserPrincipal principal = authenticationService.authenticate(user.getEmail(), request.password());
 		String accessToken = authenticationService.issueJwt(principal);
@@ -69,15 +86,23 @@ public class AuthController {
 				principal.getRoleNames(), accessToken));
 	}
 
-	@ExceptionHandler({BadCredentialsException.class})
-	public ResponseEntity<String> handleBadCredentials(BadCredentialsException ex) {
-		log.warn("Login rejected: {}", ex.getMessage());
+	/** Something is broken, which says nothing about the account. The message could hold what was typed. */
+	@ExceptionHandler(AuthenticationServiceException.class)
+	public ResponseEntity<String> handleOutage(AuthenticationServiceException ex) {
+		log.error("Sign-in could not be checked: {}", NestedExceptionUtils.getMostSpecificCause(ex).getClass().getName());
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body("Signing in does not work right now");
+	}
+
+	/** One answer for every reason, also a closed account: another one would tell that the account exists. */
+	@ExceptionHandler(AuthenticationException.class)
+	public ResponseEntity<String> handleRefused(AuthenticationException ex) {
+		log.warn("Login rejected: {}", ex.getClass().getSimpleName());
 		return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Invalid email or password");
 	}
 
 	@ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
 	public ResponseEntity<String> handleBadRequest(RuntimeException ex) {
-		log.warn("Request rejected: {}: {}", ex.getClass().getSimpleName(), ex.getMessage());
+		log.warn("Request rejected: {}", ex.getClass().getSimpleName()); // the message can hold an e-mail address
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
 	}
 }

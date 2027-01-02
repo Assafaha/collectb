@@ -132,7 +132,7 @@ class CollectorDetailsIT {
 				.andExpect(result -> assertThat(result.getResponse().getStatus()).isIn(401, 403, 302));
 		String admin = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"email": "admin@example.com", "password": "abc123"}
+						{"email": "padmin@example.com", "password": "abc123"}
 						""")).andReturn().getResponse().getContentAsString();
 		mockMvc.perform(put(PROFILE).header("Authorization", "Bearer " + admin.split("\"accessToken\":\"")[1].split("\"")[0])
 				.contentType(MediaType.APPLICATION_JSON).content(body("1990-04-12", "US", "NY")))

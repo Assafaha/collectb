@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2026-12-18.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2027-01-02.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -43,6 +43,10 @@ MVP means Minimum Viable Product. For this platform, the MVP should be the small
 The first MVP will not include a full marketplace, auctions, complex trading, AI recommendations, multi-chain support, or advanced fraud detection. These capabilities are intentionally deferred until the core ADC issuance, custody, ownership, verification, and registry flows are proven.
 
 **Exception (decided 2026-12-05):** primary pack sales are in the MVP. A collector buys a sealed pack from a brand; the cards are created and minted only after the payment is confirmed, and a sealed pack can be transferred. Resale, listings and trading stay deferred.
+
+**Exception (decided 2026-12-27):** a collector can send one card to another collector for free. **Also decided 2026-12-27, with test payments only:** a collector can bid for a single card that others own (built, see §4.5). The design, and the legal and payment questions that keep bids off in production, are in [collector-trading.md](collector-trading.md). Listings, auctions and swaps stay deferred.
+
+**Community (requested by the owner, 2026-12-27), partly built, off in production:** a chat room for each brand, open to signed-in collectors; posting from age 13. Reading, posting, reporting and blocking work, and moderation has its API (CM-01 to CM-06); the moderators' screens are still to come and are needed first. See [community-chat.md](community-chat.md).
 
 ### 1.3 Architecture style and core decisions
 
@@ -83,11 +87,24 @@ These principles recur throughout the source and are collected here so they can 
 | Edition serials (D-01) | A limited-edition serial is reserved, then confirmed; a confirmed serial is never reused. |
 | ADC states (D-02) | `issuance_status`, `mint_status` and `asset_status` are separate fields. |
 | Providers (D-03) | Sandbox custody and chain adapters only; they are refused in production. Final means at least N confirmations. A real chain adapter on Polygon Amoy comes before any public launch; the custody provider is not chosen (Fireblocks below is a candidate). |
-| On-chain anchoring (D-04) | Issuance hash and initial passport hash at mint; later passport versions by periodic Merkle checkpoints. SHA-256 over canonical JSON. No personal data. |
-| Wallets and transfers (D-05) | One platform-managed wallet per collector for now; transfers only between platform wallets. For a sealed pack the ledger moves first and the chain follows. |
+| On-chain anchoring (D-04) | Issuance hash and initial passport hash at mint; later passport versions by periodic Merkle checkpoints. SHA-256 over canonical JSON. No personal data. Passports and their versions are built (A-10, 2026-12-31): made when a card is minted, revoked by a refund, kept in the database and not yet shown anywhere. The registry entry with the issuance hash and its salt is written once too; only its status changes (SEC-14). |
+| Wallets and transfers (D-05) | One platform-managed wallet per collector for now; transfers only between platform wallets. For a sealed pack, and since 2026-12-27 for a single card, the ledger moves first and the chain follows. |
 | Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
+| Direct issuance (A-12) | A brand can issue one card to a collector without a pack (2027-01-02, §4.1). Built as a service and a job; the endpoints and the screen are not. What was accepted is finished even if the brand is suspended afterwards. A template may be used for both packs and direct issue; they share its serials, and direct issue takes the highest free one and packs the lowest, so a gap does not tell a brand what a sealed pack drew. Near the end of an edition "sold out" still can. |
+| Brand applications (D-08) | Deferred (2026-12-30). A Platform Admin creates each brand after an agreement made outside the platform; "For brands" on the public site is an information and contact page. Suspending, reinstating and revoking a brand stay in scope. |
+| Continuity (D-10) | Exports first (2026-12-30): collector and brand exports, a read-only verification mode, public verification and a runbook are built; escrow, successor operator and step-in rights stay contractual (§7). None of it is built yet. |
+| Audit events (D-11) | An append-only audit table in its own module, written with the change it records and not through the outbox, because it holds an IP address (2026-12-30). Never passwords, tokens, names or e-mail addresses. Built (2026-12-31): the table, its writer, the identity events, brand and template decisions, and an API and an admin portal page for platform administrators to read the log (E-03 to E-05, E-10, E-11). The permission for it, and every `PLATFORM_` permission, can only be given to a role of type PLATFORM (SEC-08). The other permissions that act on all brands or collectors, such as refunds and suspending a collector, cannot be given to a role of a brand or a collector (SEC-11). |
+| Sign-in limit (SEC-03) | After 5 wrong passwords in a row an account takes no password for 1 minute, growing to at most 15; the answer is the same whether the account exists or not (2026-12-31). Browsers the account signed in with before are counted apart, so a guesser cannot keep the owner out there (SEC-05). Registration is limited to 30 attempts an hour per public address (SEC-10). A limit per address works once the deployment names its proxies in `collectb.web.trusted-proxies` (SEC-06, built, empty by default). |
+| Database logins (PK-26) | The running application connects as `collectb_app`, which only reads and writes rows. The login that owns the tables is used by Liquibase alone. The application does not start as an owner or superuser (2027-01-01, §5.3). |
+| Public addresses and profile (SEC-12, SEC-13, SEC-15) | The API does not start until its profile is named; nothing runs as development by default. Outside development the API does not start unless its own addresses and the origins of both portals are set and public https, or when a portal is stored with other addresses than the settings name; a sign-in returns only to those origins. Nothing stored is corrected by itself (§5.3). |
 | Events (D-07) | Postgres transactional outbox, at-least-once delivery; Kafka later behind the same contracts. |
 | Second factor (D-09) | Authenticator app first, passkeys to follow; a step-up lasts 10 minutes (§5.3). |
+| Tokens of a refund (PK-05, PK-34c) | The refund completes first; the tokens are then burned, retried until the chain confirms, with an alert when a burn is stuck. |
+| Contract interface (B-06) | [blockchain-contract-spec.md](blockchain-contract-spec.md): a non-upgradeable ERC-721 card contract and a separate checkpoint registry; batches of at most 100; a burn skips an already burned token; the reveal also anchors the metadata file hash; the admin key is a 2-of-3 multisig (accepted 2026-12-20). Nothing is compiled or deployed, and the whole spec still needs the owner’s review before deployment. Holder transfers are blocked and can be released one card at a time (2026-12-26). No self-custody for now (D-14, 2026-12-26): the release role is not granted at deployment; it may be enabled later. The platform keeps the power to move or burn a released card, for exceptions only, with two approvals. The contract has no royalties. |
+| Card metadata (CAT-09) | Built (2026-12-21). The platform generates one ERC-721 style metadata file per card from its approved template when the card is issued, with its serial number. Brands no longer supply a metadata URI. The file is public over HTTPS once the card is revealed, holds no personal data and cannot be found while the pack is sealed. Hash as in D-04. A card is not minted until its file exists. Served at `/api/v1/card-metadata/{token}`; the same 404 for anything not yet public. |
+| Sending a single card (TR-01 to TR-07) | Decided by the owner and built (2026-12-27): free, to a collector code, and the recipient must accept. Ownership moves first and the chain follows. Cards from a new pack may be sent at once. The recipient needs only an active account. |
+| Bidding for single cards | Decided and built (2026-12-27), test payments only; the switch is refused outside development: [collector-trading.md](collector-trading.md). The platform and the brand earn nothing; the payment provider's charge is taken from the seller at cost and shown first. No waiting time to sell or to withdraw. Sellers pass the same age and place checks as buyers. Who is the seller on the receipt, and tax, are questions for the lawyer (PK-06). |
+| Community chat (CM-00) | Decided 2026-12-27; nickname, rooms, reading, posting, reporting with automatic hiding, blocking and the moderation API built (CM-01 to CM-06), the screens for moderators and appeals not. One text room per active brand. Any signed-in collector reads; posting needs age 13 or over and a unique public nickname, never the display name. The brand's admins moderate its own room and the platform every room; the platform can undo what a brand decided, threat and child-safety reports go to the platform only, and the person concerned can ask it to look again. Off in production until the screens are built and the legal review is done. Design and all choices: [community-chat.md](community-chat.md). |
 
 ## 2. Domain model
 
@@ -132,7 +149,7 @@ The most important design decision is to separate the product concept from the t
 
 - Brand: the licensed IP owner, publisher, or rights holder that controls product identity, commercial authorization, collectible governance, brand users, approval rules, and the right to create official collections on the platform.
 - Collection: a brand-managed release, set, season, campaign, or product drop that groups related collectible templates under one release context, including release timing, publishing status, eligibility rules, and commercial governance.
-- Collectible Template: the reusable blueprint for a collectible type before issuance. It defines the card or item identity, rarity, edition size, metadata URI, media asset reference, trait model, publishing status, and validation rules used before ADCs can be minted.
+- Collectible Template: the reusable blueprint for a collectible type before issuance. It defines the card or item identity, rarity, edition size, media asset reference, trait model, publishing status, and validation rules used before ADCs can be minted. The platform generates each card’s metadata file from it at issuance (CAT-09): brands enter no metadata URI, hash or schema version.
 - Media Asset: the platform object that represents the artwork, image, video, animation, thumbnail, or other media file used by a template or passport. It stores media-specific details such as storage URI, CDN URI, asset type, content information, and checksum. It should not own metadataHash; metadata and passport hashes belong to metadata, registry, or passport version objects.
 - ADC / Authenticated Digital Collectible: the specific issued asset created from an approved template. This is the business object owned by a collector and linked to serial number, lifecycle state, Digital Passport, Registry Entry, Ownership Record, Custodial Wallet, and optional Blockchain Token proof.
 - Collector: the platform account that receives, owns, views, verifies, trades, or transfers ADCs. The collector owns account-level information such as profile, account status, preferences, KYC status, and eligibility state, but does not directly own blockchain key material in the MVP.
@@ -141,7 +158,7 @@ The most important design decision is to separate the product concept from the t
 - Blockchain Token: the ERC-721 on-chain proof object representing the issued ADC. It provides public proof of token identity, contract origin, owner wallet, mint transaction, and selected hash anchors, but it does not contain the full TCG data, media files, collector profile, or evolving Digital Passport content.
 - Blockchain Event: a normalized off-chain record of an observed on-chain event such as mint confirmation, transfer, freeze, recovery, burn, or checkpoint anchoring. It supports reconciliation, ordering, failure recovery, audit analysis, and timeline enrichment.
 - Digital Passport: the current collector-facing profile of the ADC. It exposes the latest authenticity state, current version pointer, latest snapshot URI, latest passport hash, operational status, and curated business view of the collectible.
-- Digital Passport Version: an immutable snapshot of the Digital Passport at a specific point in time. Each version records its version number, snapshot URI, snapshot hash, change reason, creation actor, timestamp, and optional checkpoint linkage.
+- Digital Passport Version: an immutable snapshot of the Digital Passport at a specific point in time. Each version records its version number, snapshot, snapshot hash, change reason and timestamp. Its checkpoint is linked in a table of its own (B-09).
 - Registry Entry: the official platform registration record for an ADC. It verifies that the asset belongs to an approved brand, collection, template, edition, serial number, and authenticity context, and provides the platform-side registry identity used for verification.
 - Registry Checkpoint: a batch, root-hash, or checkpoint record that anchors one or more registry and passport updates. It allows the platform to prove later off-chain changes without writing every Digital Passport update directly to the blockchain.
 - Marketplace Listing: a commercial listing that exposes an eligible ADC for sale or trade. It defines seller, asking price, currency, listing state, expiration policy, reservation state, and eligibility validation without becoming the ownership source of truth.
@@ -200,10 +217,10 @@ The recommended model is to keep the current Digital Passport as the collector-f
 
 | Layer | Should Contain | Should Not Contain |
 |---|---|---|
-| Smart Contract / On-chain token | Contract address, token ID, current owner wallet, mint transaction, immutable issuance hash, initial passport snapshot hash, and optional checkpoint events. | Full TCG metadata, artwork, collector identity, marketplace logic, full Digital Passport content, private custody mapping, or operational recovery workflow details. |
+| Smart Contract / On-chain token | Contract address, token ID, current owner wallet, mint transaction, immutable issuance hash, initial passport snapshot hash, metadata URI (a generic placeholder until revealed) and, after reveal, the metadata file hash. Passport checkpoints sit in a separate registry contract. | Full TCG metadata, artwork, collector identity, marketplace logic, full Digital Passport content, private custody mapping, or operational recovery workflow details. |
 | BlockchainToken table | Internal reference to the on-chain token, chain, contract address, token ID, owner wallet mirror, mint transaction hash, token status, and reconciliation metadata. | Collector profile details, full passport payload, card artwork, or brand catalog payloads. |
-| DigitalPassport table | Current passport pointer, latest version number, latest snapshot URI, latest snapshot hash, authenticity status, and passport operational status. | Historical snapshot payloads or direct blockchain state that should be reconciled by the Blockchain Service. |
-| DigitalPassportVersion table | Immutable version records, snapshot URI, snapshot hash, change reason, creation actor, creation time, and optional checkpoint reference. | Mutable current-state fields that belong on the DigitalPassport row. |
+| DigitalPassport table | Pointer to the current version, authenticity status, and passport operational status. | Historical snapshot payloads or direct blockchain state that should be reconciled by the Blockchain Service. |
+| DigitalPassportVersion table | Immutable version records: snapshot, snapshot hash, change reason, creation time. | Mutable current-state fields that belong on the DigitalPassport row. |
 
 ### 2.7 Relationships and cardinalities
 
@@ -240,11 +257,15 @@ The source proposes these state progressions. They are a starting vocabulary, no
 |---|---|
 | Collectible Template | `DRAFT` → `READY_FOR_REVIEW` → `APPROVED` → `PUBLISHED` → `RETIRED` |
 | ADC | Three separate fields. `issuance_status`: `PENDING_ISSUANCE` → `ISSUED`, `ISSUANCE_FAILED` or `CANCELLED`. `mint_status`: `NOT_SUBMITTED` → `SUBMITTED` → `CONFIRMED` or `FAILED`. `asset_status`: `ACTIVE` ↔ `FROZEN` → `REVOKED` / `BURNED` |
-| Blockchain Token | `PENDING` → `MINTED` → `TRANSFER_PENDING` → `TRANSFERRED` → `FROZEN` → `RECOVERED` |
+| Blockchain Token | `PENDING` → `MINTED` → `TRANSFER_PENDING` → `TRANSFERRED` → `FROZEN` → `RECOVERED`; a refunded pack's tokens go `BURN_PENDING` → `BURNED` |
 | Marketplace Listing (deferred) | `DRAFT` → `ACTIVE` → `RESERVED` → `SOLD` / `CANCELLED` / `EXPIRED` |
 | Pack Definition | `DRAFT` → `READY_FOR_REVIEW` → `APPROVED` → `PUBLISHED` → `RETIRED` (or `CHANGES_REQUESTED`) |
 | Purchase Order | `HELD` → `PAYMENT_PENDING` → `PAID` → `FULFILLED`; or `EXPIRED`, `FAILED`, `CANCELLED`; then `REFUND_PENDING` → `REFUNDED` |
 | Pack | `HELD` → `SEALED` → `OPENED`; or `RELEASED`, `VOIDED` |
+| Card offer (gift) | `OFFERED` → `ACCEPTED` / `DECLINED` / `CANCELLED` / `EXPIRED` |
+| Bid | `OPEN` → `CONFIRMED` → `COMPLETED`; or `WITHDRAWN`, `EXPIRED`; back to `OPEN` when the sale fails |
+| Answer to a bid | `OFFERED` → `CHOSEN`; or `WITHDRAWN`, `CLOSED` |
+| Sale between collectors (trade order) | `RESERVED` → `PAYMENT_PENDING` → `PAID` → `COMPLETED`; or `EXPIRED`, `FAILED`, `CANCELLED`; then `REFUND_PENDING` → `REFUNDED` |
 | Ownership Record | `ACTIVE` → `TRANSFER_PENDING` → `TRANSFERRED` → `REVOKED` / `RECOVERED` |
 | Custodial Wallet | `CREATED` → `ACTIVE` → `SUSPENDED` → `RECOVERY_PENDING` → `CLOSED` |
 | Brand Application / Brand | `DRAFT` → `SUBMITTED` → `UNDER_REVIEW` → `APPROVED` → `BRAND_CREATED` → `ACTIVE`; `UNDER_REVIEW` → `REJECTED`; `ACTIVE` → `SUSPENDED` → `REVOKED` |
@@ -279,6 +300,8 @@ Implementation-oriented definitions for each domain object. Each table lists rec
 A Brand represents a trusted issuer within the platform and must be treated as a privileged business entity rather than a standard user account. Brands can create collections, issue Authenticated Digital Collectibles, define scarcity and governance rules, manage collector experiences, and control official digital asset ecosystems. For this reason, Brand creation must not be exposed as an unrestricted public self-service action.
 
 The platform should support public user registration, but Brand activation should follow an approval workflow. A user may submit a Brand Application, but only a Platform Administrator may approve the application and create or activate the Brand tenant.
+
+> **Not in the MVP (D-08, 2026-12-30).** Until the application workflow is built, a Platform Administrator creates each brand after an agreement made outside the platform. The rest of this section describes the later workflow; suspending and revoking a brand stay in scope.
 
 ##### Registration Strategy
 
@@ -344,7 +367,6 @@ The platform intentionally separates BrandApplication from Brand. The BrandAppli
 | displayName | Human-readable collectible name, such as a card or character name. |
 | rarity | Commercial and collector-facing rarity classification. |
 | editionSize | Maximum number of ADC instances that may be issued from this template. |
-| metadataSchemaVersion | Version of the metadata contract used to validate template payloads. |
 
 #### Media Asset
 
@@ -374,7 +396,8 @@ Design note: media checksums should prove the integrity of files only. Metadata,
 | Field | Explanation |
 |---|---|
 | collectorId | Internal account identifier for the collector. |
-| displayName | Public or platform-facing collector name. |
+| displayName | Name for the collector and for support. It may be a real name, so it is never shown to other collectors. |
+| nickname | Unique public name, chosen by the collector before writing in the community. Changeable every 30 days; a given-up one stays taken for 90 days (CM-01). |
 | accountStatus | Account state such as ACTIVE, SUSPENDED, CLOSED, or UNDER_REVIEW. |
 | kycStatus | Eligibility and compliance state if required for marketplace, trading, or custody operations. |
 
@@ -415,7 +438,7 @@ The BlockchainToken is the ERC-721 representation of the issued ADC on the selec
 | tokenStatus | Off-chain operational state | Internal state used by the Blockchain Service to track whether the token is pending, minted, transfer pending, transferred, frozen, recovered, or failed. |
 | lastReconciledAt | Off-chain operational state | Timestamp of the last successful reconciliation between internal token state and observed blockchain state. |
 
-Open design decision: decide whether passport hash updates are written directly to contract storage, emitted only as blockchain events, or batched as periodic registry checkpoints. For the ADC platform, the recommended approach is to keep the original issuance proof immutable and anchor later Digital Passport versions through checkpoint events or registry roots, rather than overwriting token metadata.
+Decided (D-04, B-06): later passport hashes are batched as periodic registry checkpoints; see [blockchain-contract-spec.md](blockchain-contract-spec.md). The original discussion: whether passport hash updates are written directly to contract storage, emitted only as blockchain events, or batched as periodic registry checkpoints. For the ADC platform, the recommended approach is to keep the original issuance proof immutable and anchor later Digital Passport versions through checkpoint events or registry roots, rather than overwriting token metadata.
 
 #### Blockchain Event
 
@@ -429,15 +452,15 @@ Open design decision: decide whether passport hash updates are written directly 
 
 #### Digital Passport: Off-Chain Business Object
 
-The Digital Passport is the collector-facing representation of the ADC’s identity, authenticity, and lifecycle. It is mutable as a business object because the current view can change after ownership transfers, recovery events, registry updates, display events, or brand-approved metadata corrections. However, it must be immutable as a sequence of versions: every change creates a new DigitalPassportVersion with its own snapshot hash.
+The Digital Passport is the collector-facing representation of the ADC’s identity, authenticity, and lifecycle. It is mutable as a business object because the current view can change after recovery events, registry updates, display events, or brand-approved metadata corrections. However, it must be immutable as a sequence of versions: every change creates a new DigitalPassportVersion with its own snapshot hash.
 
 | Field | Explanation |
 |---|---|
 | passportId | Stable identifier for the Digital Passport associated with one ADC. |
 | adcId | Links the passport to the issued ADC business object. |
 | currentVersion | Pointer to the latest approved DigitalPassportVersion. |
-| currentPassportHash | Hash of the latest approved passport snapshot. This should match the snapshotHash of the current DigitalPassportVersion. |
-| latestSnapshotUri | Location of the current immutable passport snapshot payload, usually stored off-chain in object storage. |
+| currentPassportHash | Hash of the latest approved passport snapshot. Read through the pointer, not stored twice. |
+| latestSnapshotUri | Name of the current version, read through the pointer and not stored twice. |
 | authenticityStatus | Current verification state, such as VERIFIED, SUSPICIOUS, DISPUTED, REVOKED, or RECOVERED. |
 | status | Operational state of the passport, such as ACTIVE, LOCKED, ARCHIVED, or UNDER_REVIEW. |
 
@@ -448,12 +471,12 @@ The Digital Passport is the collector-facing representation of the ADC’s ident
 | passportVersionId | Unique identifier for one immutable passport snapshot. |
 | passportId | Reference to the parent Digital Passport. |
 | versionNumber | Monotonic version number that defines the ordered sequence of passport snapshots. |
-| snapshotUri | Immutable object-storage URI for the exact passport payload of this version. |
+| snapshotUri | Lasting name of this version, `urn:collectb:passport:{id}:{version}`. The payload is kept in the database (A-10); where a published copy lies is recorded apart. |
 | snapshotHash | Cryptographic hash of the snapshot payload. Any change to the payload produces a different hash. |
 | changeReason | Business reason for creating the version, such as INITIAL_ISSUANCE, TRANSFER, RECOVERY, BRAND_CORRECTION, DISPLAY_EVENT, or REGISTRY_UPDATE. |
-| createdAt / createdBy | Audit metadata describing when the version was created and which actor or system created it. |
-| checkpointId | Optional reference to the registry checkpoint that anchored this passport version hash. |
-| supersedesVersionId | Optional pointer to the previous version when the new snapshot corrects, replaces, or advances a prior passport state. |
+| createdAt | When the version was created. Who caused it is in the record of the action, such as the refund. |
+| checkpointId | Reference to the registry checkpoint that anchored this hash; kept in a table of its own, because a version is never updated (B-09). |
+| supersedesVersionId | Not a column: versions are numbered without gaps, and each snapshot holds the hash of the one before. |
 
 #### Registry Entry
 
@@ -462,7 +485,7 @@ The Digital Passport is the collector-facing representation of the ADC’s ident
 | registryEntryId | Official platform registration identifier for the ADC. |
 | adcId | Issued ADC represented by the registry entry. |
 | registrationStatus | State such as REGISTERED, DISPUTED, REVOKED, or SUPERSEDED. |
-| authenticityHash | Hash representing the approved ADC registration package. |
+| authenticityHash | Hash representing the approved ADC registration package. Written once, with its salt: the database refuses every change of an entry except its status, and the entry goes only with its card (SEC-14). |
 | registeredAt | Timestamp when the official registration was created. |
 
 #### Marketplace Listing
@@ -530,10 +553,15 @@ Design note: marketplace listings should never become the ownership source of tr
 | Field | Explanation |
 |---|---|
 | auditEventId | Unique immutable audit record identifier. |
-| actorId | User, service, or system actor that performed the action. |
-| actionType | Security or business action that occurred. |
-| objectType / objectId | Object affected by the action. |
+| occurredAt | When it happened, set by the database. |
+| action | Security or business action that occurred (list in D-11). |
+| outcome | `SUCCESS`, `FAILURE` (tried and did not work) or `DENIED` (refused). |
+| actorType / actorId | A user or a service with its id; the system or somebody unknown without one. |
+| objectType / objectId | Object affected by the action, if there is one. |
+| brandId | The brand it happened in, if there is one. |
+| sourceIp / userAgent | Where the request came from. |
 | correlationId | Trace identifier connecting related requests, events, and operations. |
+| stateBefore / stateAfter | The change, as ids and states only. |
 
 Design rule: the Digital Passport is mutable only through append-only version creation. The current passport row may point to the latest version, but previous versions must never be overwritten or deleted because they are part of the ADC provenance trail.
 
@@ -545,6 +573,15 @@ Design rule: the Digital Passport is mutable only through append-only version cr
 | PurchaseOrder | buyerId, packDefinitionId, idempotencyKey, expiresAt, price snapshot, status | Ties the reserved serials to one payment. |
 | Pack | packId, orderId, status, seal (keyed hash) | The instance a collector holds, sealed or opened. |
 | BrandCommercialTerms | brandId, effectiveFrom, holdDuration, platformFee, payoutSchedule | The terms a sale keeps, whatever changes later. |
+
+#### Sales between collectors
+
+| Object | Main fields | Purpose |
+|---|---|---|
+| Bid | buyerId, templateId, price, currency, expiresAt, status | What a collector would pay for any copy of a card. |
+| BidAnswer | bidId, sellerId, adcId, price, card charge, status | One exact card an owner would sell, and for how much. |
+| TradeOrder | tradeId, answerId, buyerId, sellerId, adcId, price, card charge, expiresAt, payment fields, status | The sale and its one payment. |
+| SellerPayout | sellerId, amount, idempotencyKey, the sales it covers | Money a seller took out. Written once. |
 
 #### Supporting objects
 
@@ -559,7 +596,7 @@ Design rule: the Digital Passport is mutable only through append-only version cr
 
 The service catalog below is the logical decomposition. In the MVP these are modules inside one Platform API (see §1.3); only integration-heavy or operationally distinct capabilities (Blockchain/Custody, Notification/Audit processing) are candidates for separate deployment.
 
-The catalog below is the logical view. In the code, one modular monolith holds these modules: identity, brand, catalog, collector, adc (ADC, ownership, packs as instances), custody, blockchain, pack (definitions), commerce (holds, payments, payouts), outbox, and platform-api, which composes them. The admin portal (Angular) and the collector web portal (Next.js) are built; the mobile app is not started.
+The catalog below is the logical view. In the code, one modular monolith holds these modules: identity, brand, catalog, collector, adc (ADC, ownership, packs as instances), custody, blockchain, pack (definitions), commerce (holds, payments, payouts), market (bids between collectors), community (brand chat), outbox, audit (the audit log), and platform-api, which composes them. The admin portal (Angular) and the collector web portal (Next.js) are built; the mobile app is not started.
 
 ### 3.1 Service catalog
 
@@ -577,8 +614,10 @@ The platform should define clear service ownership boundaries so that each servi
 | Blockchain Service | Owns blockchain integration and on-chain proof operations. | Registers ADC blockchain proof, submits ERC-721 transactions, monitors blockchain events, reconciles token state, stores contract and token references, handles idempotent transaction submission, and coordinates freeze, transfer, and recovery operations where supported. |
 | Marketplace Service | Owns listing and discovery for collectible trading. | Manages marketplace listings, pricing, listing status, expiration, searchable marketplace views, seller validation, availability checks, and marketplace read models. |
 | Pack Service | Owns what is sold as a pack. | Pack definitions, slots and rarity odds, frozen template lists, the review lifecycle and whether a pack can still be offered. Owns no pack instances or serials. |
-| Commerce Service | Owns money for primary pack sales. | Checkout holds, payments, transactions, settlement, the brand payout ledger and purchase orchestration, behind a payment provider port. |
+| Commerce Service | Owns money for primary pack sales and for sales between collectors. | Trade orders and seller payouts; checkout holds, payments, transactions, settlement, the brand payout ledger and purchase orchestration, behind a payment provider port. |
+| Market (`collectb-market`) | Owns bids between collectors. | Bids, answers with one card and a price, and hidden bids. Holds no money and no ownership; the sale itself is in Commerce. |
 | Trading Service | Owns trade execution and settlement flow. | Coordinates purchase, sale, trade, reservation, payment, settlement, ownership transfer, and transaction status updates. |
+| Community Service (CM-00) | Owns brand chat rooms. | Rooms, messages, acceptance of the rules, reports, blocks, mutes and bans, the moderation log and appeals. Knows nothing about what a collector owns. |
 | Notification Service | Owns user and brand communication. | Sends transactional notifications for issuance, assignment, sale, transfer, recovery, freeze, failed operations, and security-sensitive events across email, push, and in-app channels. |
 | Audit Service | Owns immutable operational and security audit history. | Records business-critical and security-sensitive events, including actor, action type, object reference, timestamp, source service, correlation ID, and investigation metadata for compliance and recovery use cases. |
 
@@ -601,7 +640,7 @@ Collector Web App     Brand / Admin Portals     Mobile App
         ├─ Amazon ElastiCache for Redis     (sessions, caching)
         ├─ Amazon OpenSearch Service        (discovery)
         ├─ Amazon MSK / Kafka               (domain events)
-        ├─ Amazon S3 + CloudFront           (media, passport snapshots)
+        ├─ Amazon S3 + CloudFront           (media, card metadata files)
         │
         ▼
    Blockchain Service ──► Polygon (ERC-721 contract)
@@ -642,7 +681,7 @@ This sequence describes how a licensed brand issues an Authenticated Digital Col
 | 4 | Catalog Service → Collector Service | The platform validates that the target collector exists, is active, and is eligible to receive the collectible. |
 | 5 | Collector Service → ADC Service | The platform creates a new ADC in a pending issuance state, re-checking eligibility inside the same transaction. |
 | 6 | ADC Service → Custody Service | The platform resolves the target collector’s custodial wallet or creates one if the collector does not yet have an active wallet. |
-| 7 | ADC Service → Blockchain Service | The platform sends a blockchain proof registration command containing the ADC ID, initial passport snapshot URI, initial passport snapshot hash, destination custodial wallet, and idempotency key. |
+| 7 | ADC Service → Blockchain Service | The platform sends a blockchain proof registration command containing the ADC ID, issuance hash, initial passport snapshot hash, destination custodial wallet, and idempotency key. |
 | 8 | Blockchain Service → Smart Contract | The blockchain service submits the ERC-721 registration transaction to the configured blockchain network, such as Polygon. |
 | 9 | Smart Contract → Blockchain Service | The blockchain emits a mint event containing the contract address, token ID, transaction hash, owner wallet, and block number. |
 | 10 | Blockchain Service → ADC Service | The blockchain service confirms the registration result and updates the ADC with the blockchain token reference. |
@@ -685,7 +724,8 @@ ADC Service → Notification Service: notify collector and brand
 - Idempotency: Every ADC issuance request should include an idempotency key so retries do not create duplicate blockchain proofs.
 - Pending state: The ADC should be created before the blockchain transaction and marked as PENDING_ISSUANCE until confirmation is received.
 - Reconciliation: Blockchain events should be monitored independently and reconciled against internal mint records.
-- Failure handling: If blockchain proof registration fails, the ADC should move to ISSUANCE_FAILED with a clear retry or cancellation path.
+- Failure handling: If blockchain proof registration fails, the ADC moves to ISSUANCE_FAILED. The brand decides whether to try again, with the same serial, or to cancel, which frees the serial. It is called failed only when no token can appear any more; an outage only delays.
+- Order as built (A-12): ownership, registry entry and first passport version are stored with the pending ADC, before custody and the chain are asked, and the ADC is issued when the chain confirms the token.
 - Auditability: All critical actions should be written to the audit log, including who initiated the issuance, which template was used, which ADC was created, and which wallet received the blockchain token.
 - Custody security: The collector should not directly control the private key in the MVP. The blockchain token that represents the ADC should be held in the platform-managed custodial wallet.
 
@@ -744,7 +784,35 @@ sequenceDiagram
 - A pack can be transferred only once every card is `ISSUED`, and passed on again only after its previous transfer is confirmed on the chain.
 - A buyer who is suspended, closed or ineligible gets no wallet and nothing is minted for them until reinstated.
 - A mint that cannot progress is flagged as stuck for a platform operator to retry or release.
-- Designed and not yet built: the one-time reveal of metadata and salt on the chain at opening, burning the tokens of a refunded pack, and a real payment provider.
+- A refund voids the pack at once. Its tokens are burned afterwards, retried until the chain confirms, with an alert when a burn is stuck.
+- Designed and not yet built: the one-time reveal of its address and the salt on the chain at opening (until then a token carries only a generic placeholder), and a real payment provider.
+
+### 4.4 Send a single card
+
+A collector gives one card to another collector, free (decided and built 2026-12-27). Details: [collector-trading.md](collector-trading.md).
+
+1. The recipient gives the sender their collector code: random, replaceable, and it shows nothing about them.
+2. The sender offers the card to that code. The card is reserved for up to 7 days and stays the sender's. A sender has at most 10 open offers and makes at most 30 a day.
+3. The recipient accepts or declines; the sender can cancel until then.
+4. On accept, ownership moves in the ledger at once and the blockchain transfer follows. A failed chain transfer is retried and never moves ownership back.
+
+- Only an issued, active card outside a sealed pack can be sent, and only after its last transfer, and its pack's, is confirmed on the chain. A card whose pack was refunded cannot be sent.
+- An unknown code and one whose owner may not receive cards get the same answer. Neither side sees the other's name or id.
+
+### 4.5 Bid for a single card
+
+A collector buys one card from another collector (decided and built 2026-12-27, test payments only). Details: [collector-trading.md](collector-trading.md).
+
+1. The buyer opens a card in Collections, names a price in US dollars and keeps the bid open for 7, 14 or 30 days. Nothing is charged. At most 10 bids are open at once.
+2. Every collector who owns a copy they can sell sees the bid under Offers. They offer one exact card at the bid price or a higher one, and see first what they receive after the card payment charge.
+3. The buyer sees each offered card's serial number and price, and chooses one. The card is reserved for 10 minutes.
+4. The buyer pays. Both collectors and the card are checked again before the money is taken.
+5. Once the payment is confirmed, ownership moves in the ledger and the blockchain transfer follows. If the card can no longer move, the buyer is refunded.
+6. The seller can withdraw the money at once.
+
+- The buyer is never told how many collectors own the card, or that none do, because that would show what sealed packs hold. Neither side sees the other's name or id.
+- Buyers and sellers both pass the age and place checks. The platform and the brand earn nothing.
+- Which cards can be sold is the same as which can be sent (§4.4).
 
 ## 5. Identity and access control
 
@@ -762,7 +830,7 @@ This milestone should produce a reusable identity layer that every other module 
 - Implement role-based and permission-based authorization for collector, brand, platform, support, compliance, and service-account actions.
 - Support brand-scoped authorization so brand users can only access resources belonging to their assigned brand.
 - Map authenticated identities to domain objects such as Collector, Brand Membership, Platform Admin, Support Agent, Compliance User, and Service Account.
-- Emit audit events for login, failed login, token issuance, role changes, permission changes, privileged access, and access denial.
+- Emit audit events for login, failed login, token issuance, role changes, permission changes, privileged access, and access denial. The event names, the fields and what is never stored are decided in D-11 ([mvp-architecture-validation.md](mvp-architecture-validation.md)); built (E-04), and readable by platform administrators in the admin portal (E-05, E-11).
 
 ### 5.2 Identity Tables and Role Model
 
@@ -772,6 +840,7 @@ The Identity Service should store authenticated users, credentials, roles, permi
 |---|---|---|
 | PLATFORM_USER | Stores the authenticated platform identity for human and non-human actors. | user_id, email, display_name, actor_type, account_status, email_verified_at, created_at, updated_at, last_login_at, created_by, disabled_reason, version |
 | IDENTITY_CREDENTIAL | Stores authentication method metadata and secrets separately from the user identity. | credential_id, user_id, provider, credential_type, credential_ref, status, created_at, last_used_at |
+| REMEMBERED_BROWSER | Browsers an account signed in with, so that wrong passwords typed there are counted apart (SEC-05). Signs nobody in. | browser_id, user_id, token_hash, last_used_at, expires_at |
 | ROLE | Defines reusable roles such as COLLECTOR, BRAND_VIEWER, BRAND_EDITOR, BRAND_ADMIN, BRAND_ISSUER, PLATFORM_ADMIN, SUPPORT_AGENT, COMPLIANCE_OFFICER, and SERVICE_ACCOUNT. | role_id, role_name, description, role_type, is_privileged |
 | PERMISSION | Defines fine-grained actions that can be granted through roles. | permission_id, permission_key, resource_type, action, description |
 | ROLE_PERMISSION | Maps roles to permissions. | role_permission_id, role_id, permission_id |
@@ -829,6 +898,10 @@ IDENTITY_CREDENTIAL should store credential metadata, safe references, and hashe
 - Do not expose credential details, password hashes, MFA secrets, custody references, or private operational data in tokens.
 - Require step-up authentication for privileged operations such as template approval, ADC issuance, freeze, recovery, custody changes, and role administration.
 - Second factor (D-09): an authenticator app is the built factor and passkeys follow. SMS is not offered and email codes are not a factor. A step-up is good for 10 minutes. It covers template and pack review and publishing, refunds, issuing and cancelling ADCs, custody changes, account, role and permission administration and brand status changes; each operation is switched on by its own task, so this is the rule and not a statement that all are built. A development-only bypass exists and startup fails if it is on in production.
+- Wrong passwords are limited (SEC-03): after 5 in a row an account takes no password for 1 minute, growing to at most 15, on the login page and the login API alike. The answer never says whether the account exists or is paused. A browser the account signed in with in the last 90 days has a count of its own (SEC-05), recognised by a cookie that signs nobody in; only the hash of its random token is stored (`remembered_browser`, platform_user 1 to 0..10). Registrations are limited to 30 an hour per public address (SEC-10).
+- The session cookie of the login page is only sent over HTTPS and cannot be read by scripts; only local development allows plain http (SEC-09). Where a load balancer ends HTTPS, it must also send `Strict-Transport-Security`. Outside development the API does not start unless its own public addresses are https with a public host name (SEC-12).
+- The application's database login (`collectb_app`) reads and writes rows and cannot change tables or switch off the triggers that keep the audit log, pack draws and passports written once (PK-26). It can still delete the row of a card that was not in a pack, and the card's passport and registry entry with it; the application never does, and PK-27 takes that right away. The operator creates it with a password of its own before the first start. While the application updates the schema itself, its settings also hold the owner's login; a deployment can update the schema in a separate step and start the application with `spring.liquibase.enabled=false` and without that login.
+- A sign-in returns only to the origins of the two portals named in the settings (`collectb.oauth2.clients.admin-origins` and `collector-origins`). Only development names addresses of the computer itself. Outside development the API does not start without public https origins, or when a portal is stored with other addresses than the settings name (SEC-13). The collector portal's build stops unless it is given its public https addresses.
 
 ### 5.4 Authorization Rules
 
@@ -836,6 +909,7 @@ IDENTITY_CREDENTIAL should store credential metadata, safe references, and hashe
 - Brand users may access only collections, templates, issuance workflows, and reports inside their assigned brand scope.
 - Issuing ADCs (D-06) needs the privileged brand-scoped role `BRAND_ISSUER`, granted per brand by a Brand Admin, with `ADC:ISSUE`, `ADC:READ` and `ADC:CANCEL`. `BRAND_ADMIN` holds `ADC:READ` and `ADC:CANCEL` only; Platform Admin, Brand Editor and Brand Viewer hold none. Nobody may grant the role to themselves, and no second approver is needed for now. Cards from a pack sale are created by the system and need no issuer.
 - Platform admins require privileged permissions for cross-brand configuration and platform-level administration.
+- A permission that acts on all brands or collectors cannot be given to a role of a brand or a collector. `PLATFORM_` permissions and `AUDIT_EVENT:READ` go to roles of type PLATFORM only (SEC-08); every key ending in `_ANY`, and those for refunds, payout runs, mint operations, purchase restrictions and the staff areas, to types PLATFORM, SUPPORT, COMPLIANCE and SERVICE (SEC-11). None of them can be renamed.
 - Support and compliance users require purpose-specific permissions and should receive limited, auditable access.
 - Service accounts must be explicitly scoped and must not be treated as collector or brand human users.
 
@@ -957,7 +1031,7 @@ The PLATFORM_ADMIN role provides platform-wide governance and operational admini
 | BLOCKCHAIN_TRANSACTION:READ | View blockchain submission and reconciliation status. |
 | CUSTODIAL_WALLET:READ_METADATA | View non-secret wallet metadata and operational status. |
 | PLATFORM_REPORT:READ | View platform-wide operational reports. |
-| AUDIT_EVENT:READ | View administrative audit events across platform scopes, subject to purpose and data-minimization controls. |
+| AUDIT_EVENT:READ | View administrative audit events across platform scopes, subject to purpose and data-minimization controls. Built (E-05): needs a platform-scoped role and can only be granted to one (SEC-08), shows people as ids, and every read is recorded. |
 | PLATFORM_CONFIGURATION:READ | View platform-level configuration. |
 | PLATFORM_CONFIGURATION:UPDATE | Modify approved non-secret platform settings. |
 | FEATURE_FLAG:READ / FEATURE_FLAG:UPDATE | View or change approved capability rollout state. |
@@ -1045,7 +1119,7 @@ The frontend is split by product experience rather than one framework for every 
 - TypeScript for safe frontend development and shared API contracts.
 - Framer Motion for page transitions, card reveals, vault interactions, rarity effects, and micro-interactions.
 - GSAP for advanced cinematic animations such as pack opening, reveal sequences, and campaign landing pages.
-- Three.js or React Three Fiber for optional 3D card presentation, holographic effects, tilt interactions, and premium collectible showcases.
+- Three.js or React Three Fiber for optional 3D card presentation, holographic effects, tilt interactions, and premium collectible showcases. In use (Three.js): the shop shows each pack as a 3D foil booster, one at a time, that can be ripped open as a preview.
 - Tailwind CSS or a token-based design system for highly customized, brandable visual design.
 - WebSocket or server-sent event support for live drops, ownership updates, limited-edition availability, and future marketplace activity.
 
@@ -1106,7 +1180,7 @@ Spring Authorization Server with OAuth2, OpenID Connect, MFA, and SSO. Supported
 ### 6.6 Blockchain, custody, and storage
 
 - **Polygon** — low fees, mature ecosystem, Ethereum compatibility, broad NFT adoption.
-- **ERC-721** — for unique collectibles: one ADC = one token.
+- **ERC-721** — for unique collectibles: one ADC = one token. No upgrade proxy; minter, transfer, burn, reveal and pause roles, with the admin key held by a 2-of-3 multisig and the operator key in a KMS (B-06).
 - **Custody** — custodial ownership for most collectors. *Fireblocks:* enterprise-grade, HSM-backed, multi-party computation, recovery support. *BitGo:* large ecosystem, insured custody offerings.
 - **Storage** — do not store images on-chain. Amazon S3 holds card artwork, videos, animation assets, and high-resolution media; CloudFront or Cloudflare delivers them globally.
 
@@ -1272,12 +1346,14 @@ The platform maintains a continuity framework consisting of independent custody 
 
 ### Open continuity decisions
 
-- **TBD-CP-01:** Select custody provider (e.g., Fireblocks).
-- **TBD-CP-02:** Define escrow provider and release conditions.
-- **TBD-CP-03:** Define successor operator governance model.
-- **TBD-CP-04:** Define collector self-custody migration strategy.
-- **TBD-CP-05:** Define long-term metadata storage strategy (S3 only vs. S3 + decentralized storage).
-- **TBD-CP-06:** Define brand step-in rights contract template.
+The MVP builds the collector and brand exports, a read-only verification mode, public verification and a runbook; escrow, the successor operator and step-in rights are left to contracts (D-10, 2026-12-30). Who decides each parked item, and when, is in [mvp-architecture-validation.md](mvp-architecture-validation.md).
+
+- **TBD-CP-01 (parked until before a public launch):** Select custody provider (e.g., Fireblocks).
+- **TBD-CP-02 (parked until before the first paying brand):** Define escrow provider and release conditions.
+- **TBD-CP-03 (parked until before a public launch):** Define successor operator governance model.
+- **TBD-CP-04 (decided for now, D-14):** Define collector self-custody migration strategy. The draft contract allows releasing one card at a time (§1.5); it is not offered for now and may be enabled later (§1.5, D-14).
+- **TBD-CP-05 (decided, D-10):** Long-term metadata storage is object storage only for the MVP. Decentralized storage is looked at again once public passport snapshots exist.
+- **TBD-CP-06 (parked until before the first paying brand):** Define brand step-in rights contract template.
 
 ## 8. Delivery: MVP capabilities and next artifacts
 
@@ -1319,7 +1395,7 @@ The brand launches a digital release called Pokémon 151 Digital Genesis. Inside
 |---|---|
 | Brand | brandId: brand-pokemon<br>name: Pokémon<br>licenseStatus: ACTIVE<br>governancePolicyId: gov-pokemon-standard |
 | Collection | collectionId: col-pokemon-151-genesis<br>brandId: brand-pokemon<br>name: Pokémon 151 Digital Genesis<br>series: 151<br>releaseStatus: PUBLISHED<br>publishStartDate: 2026-10-01T10:00:00Z |
-| Collectible Template | templateId: tpl-charizard-holo-001<br>collectionId: col-pokemon-151-genesis<br>name: Charizard Holographic<br>rarity: LEGENDARY<br>editionSize: 10000<br>metadataUri: s3://adc-media/pokemon-151/charizard/metadata.json<br>mediaAssetId: media-charizard-holo-main<br>publishStatus: PUBLISHED |
+| Collectible Template | templateId: tpl-charizard-holo-001<br>collectionId: col-pokemon-151-genesis<br>name: Charizard Holographic<br>rarity: LEGENDARY<br>editionSize: 10000<br>mediaAssetId: media-charizard-holo-main<br>publishStatus: PUBLISHED |
 | ADC | adcId: adc-charizard-0042<br>templateId: tpl-charizard-holo-001<br>serialNumber: 42<br>assetStatus: ASSIGNED<br>mintStatus: MINTED<br>freezeStatus: NOT_FROZEN<br>recoveryStatus: NONE<br>productName: Authenticated Digital Collectible |
 
 | Entity | Mocked Data |
@@ -1333,8 +1409,8 @@ The brand launches a digital release called Pokémon 151 Digital Genesis. Inside
 
 | Entity | Mocked Data |
 |---|---|
-| Digital Passport | passportId: pass-charizard-0042<br>adcId: adc-charizard-0042<br>currentVersion: 1<br>currentPassportHash: sha256:passport-v1-charizard-0042<br>latestSnapshotUri: s3://adc-passports/pass-charizard-0042/v1.json<br>authenticityStatus: VERIFIED<br>status: ACTIVE |
-| Digital Passport Version | passportVersionId: pass-charizard-0042-v1<br>passportId: pass-charizard-0042<br>versionNumber: 1<br>snapshotUri: s3://adc-passports/pass-charizard-0042/v1.json<br>snapshotHash: sha256:passport-v1-charizard-0042<br>changeReason: INITIAL_ISSUANCE<br>createdAt: 2026-10-01T10:05:30Z<br>createdBy: brand-user-pokemon-admin |
+| Digital Passport | passportId: pass-charizard-0042<br>adcId: adc-charizard-0042<br>currentVersion: 1<br>currentPassportHash: sha256:passport-v1-charizard-0042<br>latestSnapshotUri: urn:collectb:passport:pass-charizard-0042:1<br>authenticityStatus: VERIFIED<br>status: ACTIVE |
+| Digital Passport Version | passportVersionId: pass-charizard-0042-v1<br>passportId: pass-charizard-0042<br>versionNumber: 1<br>snapshotUri: urn:collectb:passport:pass-charizard-0042:1<br>snapshotHash: sha256:passport-v1-charizard-0042<br>changeReason: INITIAL_ISSUANCE<br>createdAt: 2026-10-01T10:05:30Z |
 | Registry Checkpoint | checkpointId: chk-pokemon-151-20261001-001<br>registryEntryId: reg-charizard-0042<br>checkpointType: DAILY_REGISTRY_ROOT<br>rootHash: sha256:root-pokemon-151-20261001<br>includedVersionCount: 1<br>blockchainTxHash: 0xabc1...root<br>createdAt: 2026-10-01T23:59:59Z |
 | Registry Entry | registryEntryId: reg-charizard-0042<br>adcId: adc-charizard-0042<br>officialRegistrationStatus: REGISTERED<br>populationNumber: 42<br>editionNumber: 10000<br>authenticityHash: sha256:8f39c2e1adc0042<br>registeredAt: 2026-10-01T10:05:30Z |
 | Media Asset | mediaAssetId: media-charizard-holo-main<br>assetType: IMAGE<br>storageUri: s3://adc-media/pokemon-151/charizard/charizard-holo.png<br>cdnUri: https://cdn.collectb.example/pokemon-151/charizard-holo.png<br>checksum: sha256:cc91e8a9charizard |

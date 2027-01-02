@@ -152,11 +152,32 @@ class VaultIT {
 				.andExpect(jsonPath("$.items[1].adcId").value(older.toString()))
 				.andExpect(jsonPath("$.items[0].templateName").value(templateName))
 				.andExpect(jsonPath("$.items[0].editionSize").value(editionSize))
+				.andExpect(jsonPath("$.items[0].collectionId").value(jdbc.queryForObject(
+						"select collection_id::text from collectible_template where display_name = ?", String.class,
+						templateName)))
+				.andExpect(jsonPath("$.items[0].collectionName").value(jdbc.queryForObject("""
+						select c.name from collection c join collectible_template t using (collection_id)
+						where t.display_name = ?""", String.class, templateName)))
 				.andExpect(jsonPath("$.items[0].acquisitionType").value("ISSUANCE"))
 				.andExpect(jsonPath("$.items[0].issuanceStatus").value("PENDING_ISSUANCE"));
 		vault(bob.token(), "")
 				.andExpect(jsonPath("$.totalItems").value(1))
 				.andExpect(jsonPath("$.items[0].adcId").value(bobs.toString()));
+	}
+
+	@Test
+	void anItemKeepsItsBrandNameWhenTheBrandIsNoLongerActive() throws Exception {
+		adcHeldBy(alice, base());
+		var brand = jdbc.queryForMap("SELECT name, license_status FROM brand WHERE brand_id = ?", brandId);
+		jdbc.update("UPDATE brand SET license_status = 'SUSPENDED' WHERE brand_id = ?", brandId);
+		try {
+			vault(alice.token(), "")
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.items[0].brandId").value(brandId.toString()))
+					.andExpect(jsonPath("$.items[0].brandName").value(brand.get("name")));
+		} finally {
+			jdbc.update("UPDATE brand SET license_status = ? WHERE brand_id = ?", brand.get("license_status"), brandId);
+		}
 	}
 
 	@Test

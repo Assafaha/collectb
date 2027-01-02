@@ -18,6 +18,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import com.example.collectb.blockchain.model.BurnItem;
+import com.example.collectb.blockchain.model.BurnView;
 import com.example.collectb.blockchain.model.ChainEventPage;
 import com.example.collectb.blockchain.model.ChainEventState;
 import com.example.collectb.blockchain.model.ChainEventType;
@@ -70,6 +72,8 @@ public final class SandboxChainProvider implements ChainProvider {
 	private long nextToken;
 	private final Map<String, Submission> submissions = new LinkedHashMap<>();
 	private final Map<String, TransferSubmission> transfers = new LinkedHashMap<>();
+	/** A burn runs through the chain like a transfer to nobody: {@code to} is null. */
+	private final Map<String, TransferSubmission> burns = new LinkedHashMap<>();
 	private final List<ObservedChainEvent> log = new ArrayList<>();
 
 	public SandboxChainProvider(Clock clock, SandboxChainScenario scenario) {
@@ -114,7 +118,7 @@ public final class SandboxChainProvider implements ChainProvider {
 				submission.attempt++;
 			}
 		}
-		for (TransferSubmission transfer : transfers.values()) {
+		for (TransferSubmission transfer : moves()) {
 			if (transfer.includedAt > 0 && transfer.includedAt > fork && !transfer.failsOnChain) {
 				transfer.droppedHash = transfer.hash();
 				transfer.droppedBlock = transfer.includedAt;
@@ -132,7 +136,7 @@ public final class SandboxChainProvider implements ChainProvider {
 				submission.expired = true;
 			}
 		}
-		for (TransferSubmission transfer : transfers.values()) {
+		for (TransferSubmission transfer : moves()) {
 			if (transfer.stalled) {
 				transfer.expired = true;
 			}
@@ -255,8 +259,15 @@ public final class SandboxChainProvider implements ChainProvider {
 		}
 	}
 
+	/** Every transfer and burn, which the chain includes, drops and reports the same way. */
+	private List<TransferSubmission> moves() {
+		List<TransferSubmission> all = new ArrayList<>(transfers.values());
+		all.addAll(burns.values());
+		return all;
+	}
+
 	private void settleTransfers() {
-		for (TransferSubmission transfer : transfers.values()) {
+		for (TransferSubmission transfer : moves()) {
 			if (transfer.refused || transfer.failsOnChain || transfer.stalled) {
 				continue;
 			}
@@ -278,13 +289,18 @@ public final class SandboxChainProvider implements ChainProvider {
 			}
 			if (now != null && (now != transfer.lastEmitted || !hash.equals(transfer.lastHash))) {
 				for (int i = 0; i < transfer.tokens.size(); i++) {
-					log.add(new ObservedChainEvent(ChainEventType.TRANSFER, new TransactionHash(hash), block, i,
-							transfer.tokens.get(i), transfer.from, transfer.to, confirmations, now));
+					ChainEventType type = transfer.to == null ? ChainEventType.BURN : ChainEventType.TRANSFER;
+					WalletAddress from = transfer.to == null ? transfer.owners.get(i) : transfer.from;
+					log.add(new ObservedChainEvent(type, new TransactionHash(hash), block, i, transfer.tokens.get(i), from,
+							transfer.to, confirmations, now));
 				}
 				transfer.lastEmitted = now;
 				transfer.lastHash = hash;
-				if (now == ChainEventState.CONFIRMED && transfer.confirmed == null) {
+				if (now == ChainEventState.CONFIRMED && transfer.confirmed == null && transfer.to != null) {
 					transfer.confirmed = current(transfer);
+				}
+				if (now == ChainEventState.CONFIRMED && transfer.burned == null && transfer.to == null) {
+					transfer.burned = burnView(transfer);
 				}
 			}
 		}
@@ -309,6 +325,72 @@ public final class SandboxChainProvider implements ChainProvider {
 		MintState state = confirmations >= t.required ? MintState.CONFIRMED : MintState.CONFIRMING;
 		return new TransferView(t.requestKey, state, t.from, t.to, new TransactionHash(t.hash()), t.includedAt,
 				confirmations, t.required, null);
+	}
+
+	/** Development shortcut: as for a transfer, who holds the tokens is not checked. */
+	@Override
+	public BurnView submitBurn(List<BurnItem> items, String requestKey) {
+		require(requestKey, "requestKey");
+		if (requestKey.length() > MAX_KEY) {
+			throw new IllegalArgumentException("requestKey is at most " + MAX_KEY + " characters");
+		}
+		if (items == null || items.isEmpty() || items.size() > MAX_ITEMS
+				|| items.stream().map(BurnItem::token).distinct().count() != items.size()) {
+			throw new IllegalArgumentException("between 1 and " + MAX_ITEMS + " different tokens are required");
+		}
+		simulateProvider();
+		synchronized (this) {
+			advanceByClock();
+			String fingerprint = hash("burn", items.toString());
+			TransferSubmission existing = burns.get(requestKey);
+			if (existing != null) {
+				if (!existing.fingerprint.equals(fingerprint)) {
+					throw new IdempotencyConflictException("The request key was already used with other content");
+				}
+				return currentBurn(existing);
+			}
+			boolean refused = scenario.rejecting();
+			TransferSubmission burn = new TransferSubmission(requestKey, fingerprint,
+					items.stream().map(BurnItem::token).toList(), null, null, scenario.requiredConfirmations(), refused,
+					!refused && scenario.takeChainFailure(), !refused && scenario.takeStall());
+			burn.owners = items.stream().map(BurnItem::owner).toList();
+			burns.put(requestKey, burn);
+			if (scenario.takeAfterSubmitFailure()) {
+				throw new BlockchainUnavailableException("The chain did not answer");
+			}
+			return currentBurn(burn);
+		}
+	}
+
+	@Override
+	public Optional<BurnView> findBurn(String requestKey) {
+		require(requestKey, "requestKey");
+		simulateProvider();
+		synchronized (this) {
+			advanceByClock();
+			return Optional.ofNullable(burns.get(requestKey)).map(this::currentBurn);
+		}
+	}
+
+	private BurnView currentBurn(TransferSubmission burn) {
+		settle();
+		return burn.burned != null ? burn.burned : burnView(burn);
+	}
+
+	private BurnView burnView(TransferSubmission b) {
+		if (b.refused || b.expired || b.includedAt > 0 && b.failsOnChain) {
+			MintFailure failure = b.refused ? MintFailure.REJECTED
+					: b.expired ? MintFailure.EXPIRED : MintFailure.CONTRACT_ERROR;
+			return new BurnView(b.requestKey, MintState.FAILED, null, null, 0, b.required, failure);
+		}
+		if (b.includedAt == 0) {
+			MintState state = b.droppedHash != null ? MintState.REVERTED : MintState.SUBMITTED;
+			return new BurnView(b.requestKey, state, null, null, 0, b.required, null);
+		}
+		int confirmations = (int) (head - b.includedAt + 1);
+		MintState state = confirmations >= b.required ? MintState.CONFIRMED : MintState.CONFIRMING;
+		return new BurnView(b.requestKey, state, new TransactionHash(b.hash()), b.includedAt, confirmations, b.required,
+				null);
 	}
 
 	@Override
@@ -356,7 +438,7 @@ public final class SandboxChainProvider implements ChainProvider {
 				submission.includedAt = head;
 			}
 		}
-		for (TransferSubmission transfer : transfers.values()) {
+		for (TransferSubmission transfer : moves()) {
 			if (!transfer.refused && !transfer.stalled && transfer.includedAt == 0) {
 				transfer.includedAt = head;
 			}
@@ -519,6 +601,8 @@ public final class SandboxChainProvider implements ChainProvider {
 		ChainEventState lastEmitted;
 		String lastHash;
 		TransferView confirmed;
+		BurnView burned;
+		List<WalletAddress> owners;
 		long includedAt;
 		int attempt;
 		boolean expired;

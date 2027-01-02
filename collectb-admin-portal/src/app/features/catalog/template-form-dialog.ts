@@ -17,9 +17,6 @@ interface TemplateForm {
   displayName: string;
   rarityId: string;
   editionSize: number;
-  metadataSchemaVersion: string;
-  metadataUri: string;
-  metadataHash: string;
   mediaAssetId: string;
 }
 
@@ -112,9 +109,6 @@ export class TemplateFormDialog {
       displayName: this.form.displayName,
       rarityId: this.form.rarityId || null,
       editionSize: Number(this.form.editionSize),
-      metadataSchemaVersion: this.form.metadataSchemaVersion,
-      metadataUri: this.form.metadataUri,
-      metadataHash: this.form.metadataHash || null,
       mediaAssetId: this.form.mediaAssetId || null,
       traits,
     };
@@ -154,9 +148,6 @@ export class TemplateFormDialog {
       displayName: template.displayName,
       rarityId: template.rarityId ?? '',
       editionSize: template.editionSize,
-      metadataSchemaVersion: template.metadataSchemaVersion,
-      metadataUri: template.metadataUri,
-      metadataHash: template.metadataHash ?? '',
       mediaAssetId: template.mediaAssetId ?? '',
     };
     this.traits = Object.entries(template.traits ?? {}).map(([key, value]) => ({ key, value }));
@@ -168,9 +159,6 @@ export class TemplateFormDialog {
       displayName: '',
       rarityId: '',
       editionSize: 1,
-      metadataSchemaVersion: '1.0',
-      metadataUri: '',
-      metadataHash: '',
       mediaAssetId: '',
     };
   }
