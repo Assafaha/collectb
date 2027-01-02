@@ -111,6 +111,57 @@ class EditionAllocationIT {
 		});
 	}
 
+	/** Packs claim the lowest serial and direct issuance the highest, so they meet in the middle. */
+	@Test
+	void claimsFromBothEndsAtOnceGiveEachSerialOnce() throws Exception {
+		for (boolean pool : new boolean[] { true, false }) {
+			cleanUp();
+			if (pool) {
+				allocation.provisionEdition(templateId, 11);
+			}
+			else {
+				allocation.provisionCounter(templateId, 11L);
+			}
+			ExecutorService threads = Executors.newFixedThreadPool(8);
+			CountDownLatch start = new CountDownLatch(1);
+			List<Future<List<Long>>> running = new ArrayList<>();
+			for (int i = 0; i < 8; i++) {
+				boolean top = i % 2 == 0;
+				running.add(threads.submit(() -> {
+					start.await();
+					List<Long> mine = new ArrayList<>();
+					// until nothing is left: while others hold the last free rows, a claim may find none for a moment
+					while (!allocation.templatesWithFreeSerial(List.of(templateId)).isEmpty()) {
+						try {
+							mine.add(issueFrom(top));
+						}
+						catch (EditionSoldOutException | java.util.NoSuchElementException e) {
+							Thread.sleep(5);
+						}
+					}
+					return mine;
+				}));
+			}
+			start.countDown();
+			List<Long> serials = new ArrayList<>();
+			for (Future<List<Long>> one : running) {
+				serials.addAll(one.get(60, java.util.concurrent.TimeUnit.SECONDS));
+			}
+			threads.shutdown();
+			assertThat(serials).as(pool ? "pool" : "counter").containsExactlyInAnyOrder(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L,
+					10L, 11L);
+		}
+	}
+
+	private long issueFrom(boolean top) {
+		return tx.execute(s -> {
+			long serial = top ? allocation.claimHighest(templateId) : allocation.tryClaim(templateId).orElseThrow();
+			UUID adcId = adcRepository.saveAndFlush(Adc.pending(templateId, brandId, collectorId, serial)).getAdcId();
+			allocation.attach(templateId, serial, adcId);
+			return serial;
+		});
+	}
+
 	private record Outcome(List<Long> serials, int soldOut, List<Throwable> unexpected) {
 	}
 
