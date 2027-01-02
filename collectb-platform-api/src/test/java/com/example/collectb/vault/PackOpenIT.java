@@ -439,6 +439,22 @@ class PackOpenIT {
 		assertThat(mintStatus(1)).isEqualTo("PENDING");
 	}
 
+	/** D-01. An open edition has a counter and no row per serial, so there is nothing to confirm for its card. */
+	@Test
+	void theSerialsOfMintedCardsAreConfirmed() {
+		scenario.reset();
+		UUID open = templates.get(2);
+		jdbc.update("DELETE FROM edition_serial WHERE template_id = ?", open);
+		editions.provisionCounter(open, null);
+		mints.request(order.packId());
+		mintToTheEnd();
+
+		assertThat(issuedCards()).isEqualTo(CARDS);
+		assertThat(jdbc.queryForList("""
+				SELECT s.status FROM edition_serial s JOIN adc a ON a.adc_id = s.adc_id WHERE a.brand_id = ?
+				""", String.class, brandId)).hasSize(CARDS - 1).containsOnly("CONFIRMED");
+	}
+
 	@Test
 	void aPartialAnswerSettlesEachCardOnceAndTheRestLater() {
 		mints.request(order.packId());

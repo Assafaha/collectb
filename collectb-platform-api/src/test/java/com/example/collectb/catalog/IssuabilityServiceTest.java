@@ -40,7 +40,7 @@ class IssuabilityServiceTest {
 	void publishedTemplateInPublishedCollectionWithCapacityIsReturnedWithRemainingEditions() {
 		givenTemplate(TemplateStatus.PUBLISHED, CollectionStatus.PUBLISHED, 10);
 
-		IssuableTemplate issuable = service.requireIssuable(TEMPLATE_ID, 3);
+		IssuableTemplate issuable = service.requireIssuable(TEMPLATE_ID, BRAND, 3);
 
 		assertThat(issuable.brandId()).isEqualTo(BRAND);
 		assertThat(issuable.templateCode()).isEqualTo("CHAR-1");
@@ -52,14 +52,14 @@ class IssuabilityServiceTest {
 	void lastEditionIsStillIssuable() {
 		givenTemplate(TemplateStatus.PUBLISHED, CollectionStatus.PUBLISHED, 10);
 
-		assertThat(service.requireIssuable(TEMPLATE_ID, 9).remainingEditions()).isEqualTo(1);
+		assertThat(service.requireIssuable(TEMPLATE_ID, BRAND, 9).remainingEditions()).isEqualTo(1);
 	}
 
 	@Test
 	void unknownTemplateIsNotFound() {
 		when(templates.findById(any())).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, 0))
+		assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, BRAND, 0))
 				.isInstanceOf(TemplateNotFoundException.class);
 	}
 
@@ -70,7 +70,7 @@ class IssuabilityServiceTest {
 				continue;
 			}
 			givenTemplate(status, CollectionStatus.PUBLISHED, 10);
-			assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, 0))
+			assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, BRAND, 0))
 					.as("template status %s", status)
 					.isInstanceOf(TemplateNotPublishedException.class);
 		}
@@ -83,7 +83,7 @@ class IssuabilityServiceTest {
 				continue;
 			}
 			givenTemplate(TemplateStatus.PUBLISHED, status, 10);
-			assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, 0))
+			assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, BRAND, 0))
 					.as("collection status %s", status)
 					.isInstanceOf(TemplateNotPublishedException.class);
 		}
@@ -93,9 +93,9 @@ class IssuabilityServiceTest {
 	void fullyIssuedEditionIsRejectedAsCapacityExhausted() {
 		givenTemplate(TemplateStatus.PUBLISHED, CollectionStatus.PUBLISHED, 10);
 
-		assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, 10))
+		assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, BRAND, 10))
 				.isInstanceOf(EditionCapacityExhaustedException.class);
-		assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, 11))
+		assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, BRAND, 11))
 				.isInstanceOf(EditionCapacityExhaustedException.class);
 	}
 
@@ -103,13 +103,13 @@ class IssuabilityServiceTest {
 	void notPublishedIsReportedBeforeCapacityExhausted() {
 		givenTemplate(TemplateStatus.RETIRED, CollectionStatus.PUBLISHED, 10);
 
-		assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, 10))
+		assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, BRAND, 10))
 				.isInstanceOf(TemplateNotPublishedException.class);
 	}
 
 	@Test
 	void negativeIssuedCountIsAProgrammingError() {
-		assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, -1))
+		assertThatThrownBy(() -> service.requireIssuable(TEMPLATE_ID, BRAND, -1))
 				.isInstanceOf(IllegalArgumentException.class);
 	}
 

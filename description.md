@@ -1640,3 +1640,24 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Changeset 000-01 creates the login in development; elsewhere it must exist before the first start, and 000-02 says so. 000-02 also covers tables that are already there, so local databases need no reset. `DatabaseLoginGuard` refuses to start as an owner of the tables, schema or database, or as a superuser. The development passwords are defaults in the development profile only.
 - Left open: an API that updates the schema itself still holds the owner's password in its settings. A deployment can run Liquibase as a separate step instead. The application's login may delete a card outside a pack, and its passport and registry entry with it; PK-27 takes that right away.
 - The tests run with the same two logins (`OwnerJdbc` for what only the owner may do). Verified with the full backend suite and DatabaseLoginIT.
+
+## 2027-01-01 - A minted pack card's serial number is confirmed (A-16)
+
+- The serial of a card from a pack stayed `RESERVED` after the card was issued, although D-01 says `CONFIRMED`. `PackMintService` now confirms it in the transaction that issues the card. No harm was known: a refund retires both states.
+- An open edition has a counter and no row per serial, so nothing is confirmed there.
+- Verified: `PackOpenIT` and `PackRefundIT`, 55 run, 0 failed.
+
+## 2027-01-01 - The steps of minting a card are shared (A-17)
+
+- Direct issuance (A-12) mints a single card the way a pack mints many. What both need now exists once: `CardProofService` (salt, registry entry, first passport, and reading their hashes back), `CardCancellation` (taking a card back), `CardMetadataService.ensureCardGenerated`, and `CardMintGateway` in platform-api (wallet, submit, outcome). The gateway holds the rule for when a card may be called failed: only when no token can appear any more.
+- No behaviour changes. One log line on a key conflict now names the key instead of the pack and attempt, which the key contains.
+- Verified: the pack mint, refund, burn, transfer, gift, metadata, passport, registry and chain reconciliation suites, 140 run, 0 failed, with no test changed.
+
+## 2027-01-02 - A brand can issue one card directly to a collector (A-12)
+
+- `IssuanceCommandService` issues, retries and cancels; `IssuanceOrchestrator` mints through custody and the chain and settles the card. Table `issuance_mint` (036). Development only, and with no endpoint or screen yet (A-13, A-15).
+- The card is issued only when the chain has confirmed the token, and failed only when no token can appear any more. Retry is the brand's decision; cancel frees the serial. A card from a pack is "not found" to both.
+- Five events through the outbox and three audit actions, which the audit log page can filter by.
+- Accepted by the owner: an accepted issue is finished although the brand was suspended since; a template may be used for packs and direct issue, which share its serials.
+- Found in the security review and fixed: direct issue now takes the highest free serial and packs the lowest, because a gap would have told the brand what a sealed pack drew (PK-04). `edition_counter` got `taken_from_top`. Each command names the brand, and another brand's template or card is "not found". Left over, rated low: near the end of an edition "sold out" still shows that a pack took a template, so A-13 must show no remaining count and limit issues and cancels.
+- Verified: `DirectIssuanceIT` (29 tests). The audit log guide names the new entries.

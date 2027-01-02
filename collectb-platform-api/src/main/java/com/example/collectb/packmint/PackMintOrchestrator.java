@@ -18,25 +18,14 @@ import com.example.collectb.adc.service.PackMintService;
 import com.example.collectb.adc.service.PackMintService.MintCard;
 import com.example.collectb.adc.service.PackMintService.OpenAttempt;
 import com.example.collectb.adc.service.PackMintService.Outcome;
-import com.example.collectb.blockchain.model.MintBatch;
-import com.example.collectb.blockchain.model.MintBatchView;
-import com.example.collectb.blockchain.model.MintItem;
-import com.example.collectb.blockchain.model.MintState;
-import com.example.collectb.blockchain.model.MintView;
-import com.example.collectb.blockchain.model.ProofHash;
 import com.example.collectb.blockchain.model.WalletAddress;
-import com.example.collectb.blockchain.service.BlockchainException;
 import com.example.collectb.blockchain.service.BlockchainPort;
 import com.example.collectb.blockchain.service.BlockchainUnavailableException;
-import com.example.collectb.blockchain.service.IdempotencyConflictException;
 import com.example.collectb.blockchain.service.MintInFlightException;
-import com.example.collectb.blockchain.service.MintKeyFencedException;
 import com.example.collectb.collector.service.CollectorEligibilityPolicy;
-import com.example.collectb.collector.service.CollectorEligibilityResult;
-import com.example.collectb.custody.model.CustodyWallet;
-import com.example.collectb.custody.model.WalletStatus;
 import com.example.collectb.custody.service.CustodyException;
 import com.example.collectb.custody.service.CustodyPort;
+import com.example.collectb.mint.CardMintGateway;
 
 /**
  * Mints the ADCs of a filled pack as one batch (PK-34), composing the ADC, custody and blockchain contexts. Each run
@@ -56,19 +45,15 @@ public class PackMintOrchestrator {
 	private static final Logger log = LoggerFactory.getLogger(PackMintOrchestrator.class);
 
 	private final PackMintService mints;
-	private final CustodyPort custody;
-	private final BlockchainPort blockchain;
-	private final CollectorEligibilityPolicy eligibility;
+	private final CardMintGateway gateway;
 	private final Duration stuckAfter;
 
 	public PackMintOrchestrator(PackMintService mints, CustodyPort custody, BlockchainPort blockchain,
 			CollectorEligibilityPolicy eligibility,
 			@Value("${collectb.pack-mint.stuck-after:PT1H}") Duration stuckAfter) {
-		this.eligibility = eligibility;
 		this.stuckAfter = stuckAfter;
 		this.mints = mints;
-		this.custody = custody;
-		this.blockchain = blockchain;
+		this.gateway = new CardMintGateway(custody, blockchain, eligibility);
 	}
 
 	/** One pass over the open attempts; returns how many were looked at. */
@@ -120,7 +105,7 @@ public class PackMintOrchestrator {
 
 	private void step(OpenAttempt attempt) {
 		// before anything that needs the wallet, which may be the reason the attempt was fenced
-		if (!attempt.status().equals("SUBMITTED") && blockchain.isMintKeyFenced(attempt.key())) {
+		if (!attempt.status().equals("SUBMITTED") && gateway.isFenced(attempt.key())) {
 			finishFenced(attempt);
 			return;
 		}
@@ -146,7 +131,7 @@ public class PackMintOrchestrator {
 				if (wallet.isPresent()) {
 					submit(attempt, wallet.get(), mints.cards(attempt.packId(), attempt.attempt()));
 				}
-				else if (blockchain.findMintBatch(attempt.key()).isPresent()) {
+				else if (gateway.isKnown(attempt.key())) {
 					// the batch is stored, and an earlier call may have got through: follow it to its end. Whether it is sent
 					// again is up to reconciliation, which asks EligibleMintResendPolicy first
 					mints.submitted(attempt.packId(), attempt.attempt());
@@ -158,68 +143,26 @@ public class PackMintOrchestrator {
 	}
 
 	private Optional<WalletAddress> wallet(UUID packId) {
-		UUID collector = mints.recipient(packId).orElse(null);
-		if (collector == null) {
-			return Optional.empty();
-		}
-		// before custody is asked, which would create the wallet; the attempt waits, and is flagged if it waits too long
-		if (!(eligibility.evaluate(collector) instanceof CollectorEligibilityResult.Eligible)) {
-			return Optional.empty();
-		}
-		CustodyWallet wallet = custody.resolveOrCreateWallet(collector, "pack-mint:" + packId);
-		if (wallet.status() != WalletStatus.ACTIVE) {
-			return Optional.empty();
-		}
-		return custody.findActiveWalletAddress(wallet.walletId()).map(WalletAddress::new);
+		return mints.recipient(packId).flatMap(collector -> gateway.wallet(collector, "pack-mint:" + packId));
 	}
 
 	private void submit(OpenAttempt attempt, WalletAddress wallet, List<MintCard> cards) {
-		List<MintItem> items = cards.stream().map(card -> new MintItem(card.adcId(), wallet,
-				new ProofHash(card.issuanceHash()), new ProofHash(card.passportHash()))).toList();
-		try {
-			blockchain.submitMintBatch(new MintBatch(items), attempt.key());
+		switch (gateway.submit(attempt.key(), wallet, cards)) {
+			case ACCEPTED -> mints.submitted(attempt.packId(), attempt.attempt());
+			case REFUSED -> fail(attempt, cards);
+			case FENCED -> finishFenced(attempt);
+			case UNKNOWN -> { }
 		}
-		catch (BlockchainUnavailableException | MintInFlightException e) {
-			// unknown, or a card has a live mint under another key: nothing may be called failed; tried again next run
-			throw e;
-		}
-		catch (MintKeyFencedException e) {
-			finishFenced(attempt);
-			return;
-		}
-		catch (IdempotencyConflictException e) {
-			// the key was used before with other content, so an earlier call was accepted: never fail the cards on this
-			log.warn("Pack mint key conflict: pack={} attempt={}", attempt.packId(), attempt.attempt());
-			return;
-		}
-		catch (BlockchainException e) {
-			// the cards may fail only if no token can appear, which the fence proves and an empty lookup does not
-			if (blockchain.fenceMintKey(attempt.key(), cards.stream().map(MintCard::adcId).toList())) {
-				fail(attempt, cards);
-			}
-			return;
-		}
-		mints.submitted(attempt.packId(), attempt.attempt());
 	}
 
 	private void settle(OpenAttempt attempt) {
-		Optional<MintBatchView> batch = blockchain.findMintBatch(attempt.key());
-		if (batch.isEmpty()) {
+		Optional<Map<UUID, Outcome>> outcomes = gateway.outcomes(attempt.key());
+		if (outcomes.isEmpty()) {
 			// the chain does not know the batch (the call was lost): send it again under the same key
 			wallet(attempt.packId()).ifPresent(wallet -> submit(attempt, wallet,
 					mints.cards(attempt.packId(), attempt.attempt())));
 			return;
 		}
-		Map<UUID, Outcome> outcomes = new HashMap<>();
-		boolean settled = batch.get().settled();
-		for (MintView item : batch.get().items()) {
-			if (item.state() == MintState.CONFIRMED) {
-				outcomes.put(item.adcId(), Outcome.CONFIRMED);
-			}
-			else if (item.state() == MintState.FAILED && settled) {
-				outcomes.put(item.adcId(), Outcome.FAILED);
-			}
-		}
-		mints.apply(attempt.packId(), attempt.attempt(), outcomes);
+		mints.apply(attempt.packId(), attempt.attempt(), outcomes.get());
 	}
 }

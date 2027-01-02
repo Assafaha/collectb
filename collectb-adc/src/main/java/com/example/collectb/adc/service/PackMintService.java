@@ -1,6 +1,5 @@
 package com.example.collectb.adc.service;
 
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -52,13 +51,14 @@ public class PackMintService {
 		CONFIRMED, FAILED, OPEN
 	}
 
-	private static final SecureRandom RANDOM = new SecureRandom();
-
 	@org.springframework.beans.factory.annotation.Autowired
 	private CardMetadataService cardMetadata;
 
 	@org.springframework.beans.factory.annotation.Autowired
-	private DigitalPassportService passports;
+	private CardProofService proofs;
+
+	@org.springframework.beans.factory.annotation.Autowired
+	private EditionAllocationService editions;
 
 	@PersistenceContext
 	private EntityManager em;
@@ -158,7 +158,7 @@ public class PackMintService {
 		}
 		for (Adc card : locked) {
 			card.transitionMint(MintStatus.SUBMITTED);
-			passports.createInitial(card.getAdcId(), ensureRegistryEntry(card));
+			proofs.ensure(card);
 			em.createNativeQuery("INSERT INTO pack_mint_item (pack_id, attempt, adc_id) VALUES (:p, :a, :c)")
 					.setParameter("p", packId).setParameter("a", attempt).setParameter("c", card.getAdcId())
 					.executeUpdate();
@@ -179,23 +179,9 @@ public class PackMintService {
 	 */
 	@Transactional(readOnly = true)
 	public List<MintCard> cards(UUID packId, int attempt) {
-		List<?> rows = em.createNativeQuery("""
-				SELECT i.adc_id, r.authenticity_hash, CAST(v.snapshot_hash AS text),
-					CAST(v.snapshot AS jsonb) ->> 'issuanceHash' FROM pack_mint_item i
-				LEFT JOIN registry_entry r ON r.adc_id = i.adc_id
-				LEFT JOIN digital_passport p ON p.adc_id = i.adc_id
-				LEFT JOIN digital_passport_version v ON v.passport_id = p.passport_id AND v.version_number = 1
-				WHERE i.pack_id = :p AND i.attempt = :a ORDER BY i.adc_id
-				""").setParameter("p", packId).setParameter("a", attempt).getResultList();
-		List<MintCard> cards = new ArrayList<>();
-		for (Object row : rows) {
-			Object[] r = (Object[]) row;
-			if (r[1] == null || !r[1].equals(r[3])) {
-				throw new IllegalStateException("ADC " + r[0] + " has no registry entry with a passport that matches it");
-			}
-			cards.add(new MintCard((UUID) r[0], (String) r[1], (String) r[2]));
-		}
-		return cards;
+		List<?> ids = em.createNativeQuery("SELECT adc_id FROM pack_mint_item WHERE pack_id = :p AND attempt = :a", UUID.class)
+				.setParameter("p", packId).setParameter("a", attempt).getResultList();
+		return proofs.mintCards(ids.stream().map(UUID.class::cast).toList());
 	}
 
 	/** Cancels a PENDING attempt whose pack is no longer sealed, without needing a wallet; true if it did. */
@@ -263,6 +249,7 @@ public class PackMintService {
 			}
 			if (card.getMintStatus() == MintStatus.CONFIRMED && card.getIssuanceStatus() == IssuanceStatus.PENDING_ISSUANCE) {
 				card.transitionIssuance(IssuanceStatus.ISSUED, null);
+				editions.confirm(card.getAdcId()); // the serial is taken for good (D-01)
 			}
 			// what the cards are now decides the attempt, not what this answer happened to say
 			if (card.getMintStatus() == MintStatus.FAILED) {
@@ -478,26 +465,6 @@ public class PackMintService {
 				VALUES (:p, :a, :action, :u, :r)
 				""").setParameter("p", packId).setParameter("a", attempt).setParameter("action", action)
 				.setParameter("u", userId).setParameter("r", reason).executeUpdate();
-	}
-
-	/** The card's issuance hash. An entry that is already there must be this card's own: its hash goes to the chain for good. */
-	private String ensureRegistryEntry(Adc card) {
-		List<?> existing = em.createNativeQuery("SELECT authenticity_hash, proof_salt FROM registry_entry WHERE adc_id = :a")
-				.setParameter("a", card.getAdcId()).getResultList();
-		if (!existing.isEmpty()) {
-			Object[] entry = (Object[]) existing.get(0);
-			if (entry[1] == null || !MintHashes.issuance(card.getAdcId(), card.getBrandId(), card.getTemplateId(),
-					card.getSerial(), (byte[]) entry[1]).equals(entry[0])) {
-				throw new IllegalStateException("The registry entry of card " + card.getAdcId() + " does not match the card");
-			}
-			return (String) entry[0]; // a retry keeps its salt and hash, so the same content goes to the chain
-		}
-		byte[] salt = new byte[32];
-		RANDOM.nextBytes(salt);
-		String hash = MintHashes.issuance(card.getAdcId(), card.getBrandId(), card.getTemplateId(), card.getSerial(), salt);
-		em.createNativeQuery("INSERT INTO registry_entry (adc_id, authenticity_hash, proof_salt) VALUES (:a, :h, :s)")
-				.setParameter("a", card.getAdcId()).setParameter("h", hash).setParameter("s", salt).executeUpdate();
-		return hash;
 	}
 
 	private void setStatus(UUID packId, int attempt, String status) {

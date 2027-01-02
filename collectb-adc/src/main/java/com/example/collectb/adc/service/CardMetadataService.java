@@ -97,15 +97,20 @@ public class CardMetadataService {
 				WHERE p.pack_id = :p AND m.adc_id IS NULL
 				""").setParameter("p", packId).getSingleResult()).longValue() == 0));
 		for (UUID adcId : missing == null ? List.<UUID>of() : missing) {
-			try {
-				complete &= generate(adcId) || hashOf(adcId).isPresent();
-			}
-			catch (RuntimeException e) {
-				log.warn("Card metadata could not be written yet: adc={} {}", adcId, e.getClass().getSimpleName());
-				complete = false;
-			}
+			complete &= ensureCardGenerated(adcId);
 		}
 		return complete;
+	}
+
+	/** Writes the file of one card if it is missing; true when the card has its file. */
+	public boolean ensureCardGenerated(UUID adcId) {
+		try {
+			return generate(adcId) || hashOf(adcId).isPresent();
+		}
+		catch (RuntimeException e) {
+			log.warn("Card metadata could not be written yet: adc={} {}", adcId, e.getClass().getSimpleName());
+			return false;
+		}
 	}
 
 	/** Cards whose file is still missing after {@code minutes}, for the stuck alert. */

@@ -247,7 +247,7 @@
 	</changeSet>
 
 	<!-- Atomic counter for open editions and for limited editions above the pool threshold (D-01). max_serial NULL
-	     means unlimited. Allocation: UPDATE ... SET next_serial = next_serial + 1 WHERE next_serial &lt;= max_serial
+	     means unlimited. Allocation: UPDATE ... SET next_serial = next_serial + 1 WHERE next_serial &lt;= max_serial - taken_from_top
 	     RETURNING next_serial - 1. Serials are never reused, so these editions may have gaps. -->
 	<changeSet id="008-04-edition-counter" author="claude">
 		<createTable tableName="edition_counter">
@@ -258,6 +258,10 @@
 				<constraints nullable="false"/>
 			</column>
 			<column name="max_serial" type="BIGINT"/>
+			<!-- How many serials direct issuance took, from max_serial downwards (A-12); packs take next_serial. -->
+			<column name="taken_from_top" type="BIGINT" defaultValueNumeric="0">
+				<constraints nullable="false"/>
+			</column>
 			<column name="updated_at" type="TIMESTAMPTZ" defaultValueComputed="CURRENT_TIMESTAMP">
 				<constraints nullable="false"/>
 			</column>
@@ -267,6 +271,8 @@
 		<sql>
 			ALTER TABLE edition_counter ADD CONSTRAINT ck_edition_counter_next CHECK (next_serial > 0);
 			ALTER TABLE edition_counter ADD CONSTRAINT ck_edition_counter_max CHECK (max_serial IS NULL OR max_serial > 0);
+			ALTER TABLE edition_counter ADD CONSTRAINT ck_edition_counter_top
+				CHECK (taken_from_top = 0 OR (taken_from_top > 0 AND next_serial + taken_from_top &lt;= max_serial + 1));
 		</sql>
 	</changeSet>
 

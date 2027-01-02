@@ -88,7 +88,7 @@ class PackOfferabilityIT {
 			jdbc.update("INSERT INTO collector (collector_id, user_id, display_name) VALUES (?, ?, 'Offer test')", collectorId, fixtures.user());
 		}
 		UUID adcId = tx.execute(status -> {
-			long serial = editions.claim(templateId);
+			long serial = editions.claimHighest(templateId);
 			UUID id = UUID.randomUUID();
 			jdbc.update("""
 					INSERT INTO adc (adc_id, template_id, brand_id, initial_collector_id, serial)
@@ -167,7 +167,7 @@ class PackOfferabilityIT {
 		UUID packId = published(new Slot(1, counted));
 		assertThat(offers.evaluate(packId)).isEqualTo(OFFERABLE);
 
-		tx.executeWithoutResult(status -> editions.claim(counted));
+		tx.executeWithoutResult(status -> editions.claimHighest(counted));
 
 		assertThat(offers.evaluate(packId)).isEqualTo(SOLD_OUT);
 	}

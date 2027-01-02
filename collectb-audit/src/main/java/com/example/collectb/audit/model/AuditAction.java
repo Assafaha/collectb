@@ -41,5 +41,10 @@ public enum AuditAction {
 	BRAND_STATUS_CHANGED,
 	TEMPLATE_APPROVED,
 	TEMPLATE_PUBLISHED,
-	TEMPLATE_RETIRED
+	TEMPLATE_RETIRED,
+
+	/** A brand asked for a card to be issued to a collector, tried a failed one again, or gave it up. */
+	ADC_ISSUANCE_REQUESTED,
+	ADC_ISSUANCE_RETRIED,
+	ADC_ISSUANCE_CANCELLED
 }

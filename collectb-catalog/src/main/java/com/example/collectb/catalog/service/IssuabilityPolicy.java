@@ -16,10 +16,11 @@ public interface IssuabilityPolicy {
 	 * Returns the template if it can be issued from now.
 	 *
 	 * @param templateId   the template to issue from
+	 * @param brandId      the brand that issues
 	 * @param alreadyIssued number of editions of this template already issued (never negative)
-	 * @throws TemplateNotFoundException         no such template
+	 * @throws TemplateNotFoundException         no such template, or it is another brand's, whatever its status
 	 * @throws TemplateNotPublishedException     the template or its collection is not PUBLISHED
 	 * @throws EditionCapacityExhaustedException the whole edition has already been issued
 	 */
-	IssuableTemplate requireIssuable(UUID templateId, long alreadyIssued);
+	IssuableTemplate requireIssuable(UUID templateId, UUID brandId, long alreadyIssued);
 }

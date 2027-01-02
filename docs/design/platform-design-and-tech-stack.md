@@ -4,7 +4,7 @@
 >
 > **Status:** design reference, not an implementation status report. For what is built, what is decided, and the current backlog, see [mvp-architecture-validation.md](mvp-architecture-validation.md). Where this document and the code disagree, the code reflects later decisions.
 >
-> **Last brought up to date: 2027-01-01.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
+> **Last brought up to date: 2027-01-02.** §1.5 lists what was decided after the original design; where an older section reads differently, §1.5 and the decision records in [mvp-architecture-validation.md](mvp-architecture-validation.md) win. The Word copy of this document was not updated.
 
 ## Contents
 
@@ -90,6 +90,7 @@ These principles recur throughout the source and are collected here so they can 
 | On-chain anchoring (D-04) | Issuance hash and initial passport hash at mint; later passport versions by periodic Merkle checkpoints. SHA-256 over canonical JSON. No personal data. Passports and their versions are built (A-10, 2026-12-31): made when a card is minted, revoked by a refund, kept in the database and not yet shown anywhere. The registry entry with the issuance hash and its salt is written once too; only its status changes (SEC-14). |
 | Wallets and transfers (D-05) | One platform-managed wallet per collector for now; transfers only between platform wallets. For a sealed pack, and since 2026-12-27 for a single card, the ledger moves first and the chain follows. |
 | Who may issue (D-06) | A privileged brand-scoped role, `BRAND_ISSUER` (§5.4). |
+| Direct issuance (A-12) | A brand can issue one card to a collector without a pack (2027-01-02, §4.1). Built as a service and a job; the endpoints and the screen are not. What was accepted is finished even if the brand is suspended afterwards. A template may be used for both packs and direct issue; they share its serials, and direct issue takes the highest free one and packs the lowest, so a gap does not tell a brand what a sealed pack drew. Near the end of an edition "sold out" still can. |
 | Brand applications (D-08) | Deferred (2026-12-30). A Platform Admin creates each brand after an agreement made outside the platform; "For brands" on the public site is an information and contact page. Suspending, reinstating and revoking a brand stay in scope. |
 | Continuity (D-10) | Exports first (2026-12-30): collector and brand exports, a read-only verification mode, public verification and a runbook are built; escrow, successor operator and step-in rights stay contractual (§7). None of it is built yet. |
 | Audit events (D-11) | An append-only audit table in its own module, written with the change it records and not through the outbox, because it holds an IP address (2026-12-30). Never passwords, tokens, names or e-mail addresses. Built (2026-12-31): the table, its writer, the identity events, brand and template decisions, and an API and an admin portal page for platform administrators to read the log (E-03 to E-05, E-10, E-11). The permission for it, and every `PLATFORM_` permission, can only be given to a role of type PLATFORM (SEC-08). The other permissions that act on all brands or collectors, such as refunds and suspending a collector, cannot be given to a role of a brand or a collector (SEC-11). |
@@ -723,7 +724,8 @@ ADC Service → Notification Service: notify collector and brand
 - Idempotency: Every ADC issuance request should include an idempotency key so retries do not create duplicate blockchain proofs.
 - Pending state: The ADC should be created before the blockchain transaction and marked as PENDING_ISSUANCE until confirmation is received.
 - Reconciliation: Blockchain events should be monitored independently and reconciled against internal mint records.
-- Failure handling: If blockchain proof registration fails, the ADC should move to ISSUANCE_FAILED with a clear retry or cancellation path.
+- Failure handling: If blockchain proof registration fails, the ADC moves to ISSUANCE_FAILED. The brand decides whether to try again, with the same serial, or to cancel, which frees the serial. It is called failed only when no token can appear any more; an outage only delays.
+- Order as built (A-12): ownership, registry entry and first passport version are stored with the pending ADC, before custody and the chain are asked, and the ADC is issued when the chain confirms the token.
 - Auditability: All critical actions should be written to the audit log, including who initiated the issuance, which template was used, which ADC was created, and which wallet received the blockchain token.
 - Custody security: The collector should not directly control the private key in the MVP. The blockchain token that represents the ADC should be held in the platform-managed custodial wallet.
 

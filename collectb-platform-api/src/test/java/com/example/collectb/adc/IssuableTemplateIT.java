@@ -56,7 +56,7 @@ class IssuableTemplateIT {
 
 	@Test
 	void aPublishedTemplateInAPublishedCollectionIsIssuable() {
-		var info = templates.requireIssuable(templateId);
+		var info = templates.requireIssuable(templateId, brandId);
 
 		assertThat(info.templateId()).isEqualTo(templateId);
 		assertThat(info.brandId()).isEqualTo(brandId);
@@ -67,20 +67,30 @@ class IssuableTemplateIT {
 	void anUnpublishedTemplateOrCollectionCannotBeIssued() {
 		for (String status : new String[] { "DRAFT", "READY_FOR_REVIEW", "APPROVED", "RETIRED" }) {
 			jdbc.update("UPDATE collectible_template SET publish_status = ? WHERE template_id = ?", status, templateId);
-			assertThatThrownBy(() -> templates.requireIssuable(templateId)).as(status)
+			assertThatThrownBy(() -> templates.requireIssuable(templateId, brandId)).as(status)
 					.isInstanceOfSatisfying(TemplateNotIssuableException.class,
 							e -> assertThat(e.getReason()).isEqualTo(TemplateNotIssuableException.Reason.NOT_PUBLISHED));
 		}
 		jdbc.update("UPDATE collectible_template SET publish_status = ? WHERE template_id = ?", templateStatus, templateId);
 		jdbc.update("UPDATE collection SET release_status = 'DRAFT' WHERE collection_id = ?", collectionId);
-		assertThatThrownBy(() -> templates.requireIssuable(templateId)).isInstanceOfSatisfying(
+		assertThatThrownBy(() -> templates.requireIssuable(templateId, brandId)).isInstanceOfSatisfying(
 				TemplateNotIssuableException.class,
 				e -> assertThat(e.getReason()).isEqualTo(TemplateNotIssuableException.Reason.NOT_PUBLISHED));
 	}
 
 	@Test
+	void anotherBrandsTemplateIsNotFoundWhateverItsStatus() {
+		for (String status : new String[] { "PUBLISHED", "DRAFT" }) {
+			jdbc.update("UPDATE collectible_template SET publish_status = ? WHERE template_id = ?", status, templateId);
+			assertThatThrownBy(() -> templates.requireIssuable(templateId, UUID.randomUUID())).isInstanceOfSatisfying(
+					TemplateNotIssuableException.class,
+					e -> assertThat(e.getReason()).isEqualTo(TemplateNotIssuableException.Reason.NOT_FOUND));
+		}
+	}
+
+	@Test
 	void anUnknownTemplateIsNotFound() {
-		assertThatThrownBy(() -> templates.requireIssuable(UUID.randomUUID())).isInstanceOfSatisfying(
+		assertThatThrownBy(() -> templates.requireIssuable(UUID.randomUUID(), brandId)).isInstanceOfSatisfying(
 				TemplateNotIssuableException.class,
 				e -> assertThat(e.getReason()).isEqualTo(TemplateNotIssuableException.Reason.NOT_FOUND));
 	}

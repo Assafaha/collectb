@@ -34,13 +34,13 @@ public class PackVoidService {
 
 	private final OwnershipLedgerService ownership;
 	private final EditionAllocationService editions;
-	private final DigitalPassportService passports;
+	private final CardCancellation cancellation;
 
 	public PackVoidService(OwnershipLedgerService ownership, EditionAllocationService editions,
-			DigitalPassportService passports) {
+			CardCancellation cancellation) {
 		this.ownership = ownership;
 		this.editions = editions;
-		this.passports = passports;
+		this.cancellation = cancellation;
 	}
 
 	/**
@@ -77,23 +77,12 @@ public class PackVoidService {
 				card.transitionAsset(AssetStatus.BURNED);
 				em.flush();
 				editions.retire(adcId);
+				cancellation.withdraw(adcId, now);
 				tokens = true;
 			}
 			else {
-				boolean neverSubmitted = card.getMintStatus() == MintStatus.NOT_SUBMITTED;
-				card.transitionIssuance(IssuanceStatus.CANCELLED, null);
-				em.flush();
-				if (neverSubmitted) {
-					editions.release(adcId);
-				}
-				else {
-					editions.retire(adcId);
-				}
+				cancellation.cancel(card, card.getMintStatus() == MintStatus.NOT_SUBMITTED, now);
 			}
-			em.createNativeQuery("UPDATE registry_entry SET registration_status = 'REVOKED' WHERE adc_id = :a")
-					.setParameter("a", adcId).executeUpdate();
-			passports.revoke(adcId);
-			ownership.end(adcId, OwnershipStatus.REVOKED, now);
 		}
 		em.createNativeQuery("UPDATE pack SET pack_status = 'VOIDED', updated_at = now() WHERE pack_id = :p")
 				.setParameter("p", packId).executeUpdate();

@@ -4,11 +4,12 @@ export const AUDIT_ACTIONS = [
   'MFA_SUCCEEDED', 'MFA_FAILED', 'RECOVERY_CODE_USED', 'RECOVERY_CODES_REPLACED', 'USER_CREATED', 'USER_STATUS_CHANGED',
   'USER_RENAMED', 'PASSWORD_CHANGED', 'ROLE_ASSIGNED', 'ROLE_REVOKED', 'ROLE_PERMISSIONS_CHANGED', 'PRIVILEGED_READ',
   'ACCESS_DENIED', 'BRAND_STATUS_CHANGED', 'TEMPLATE_APPROVED', 'TEMPLATE_PUBLISHED', 'TEMPLATE_RETIRED',
+  'ADC_ISSUANCE_REQUESTED', 'ADC_ISSUANCE_RETRIED', 'ADC_ISSUANCE_CANCELLED',
 ];
 
 /** What an entry can be about. */
 export const AUDIT_OBJECT_TYPES = [
-  'USER', 'COLLECTOR', 'ROLE', 'PERMISSION', 'BRAND', 'TEMPLATE', 'CLIENT', 'ENDPOINT', 'AUDIT_EVENT',
+  'USER', 'COLLECTOR', 'ROLE', 'PERMISSION', 'BRAND', 'TEMPLATE', 'ADC', 'CLIENT', 'ENDPOINT', 'AUDIT_EVENT',
 ];
 
 const SPECIAL: Record<string, string> = {
@@ -20,6 +21,10 @@ const SPECIAL: Record<string, string> = {
   MFA_SUCCEEDED: 'Second factor accepted',
   MFA_FAILED: 'Second factor refused',
   PRIVILEGED_READ: 'Private data opened',
+  ADC_ISSUANCE_REQUESTED: 'Card issue requested',
+  ADC_ISSUANCE_RETRIED: 'Card issue tried again',
+  ADC_ISSUANCE_CANCELLED: 'Card issue cancelled',
+  ADC: 'Card',
   CLIENT: 'Application',
   ENDPOINT: 'API function',
   AUDIT_EVENT: 'Audit log',
