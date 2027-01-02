@@ -13,6 +13,7 @@ import com.example.collectb.adc.service.PackMintService.MintCard;
 import com.example.collectb.adc.service.PackMintService.Outcome;
 import com.example.collectb.blockchain.model.MintBatch;
 import com.example.collectb.blockchain.model.MintBatchView;
+import com.example.collectb.blockchain.model.MintFailure;
 import com.example.collectb.blockchain.model.MintItem;
 import com.example.collectb.blockchain.model.MintState;
 import com.example.collectb.blockchain.model.MintView;
@@ -116,6 +117,12 @@ public final class CardMintGateway {
 	/** Whether the chain side has stored a batch under the key. */
 	public boolean isKnown(String key) {
 		return blockchain.findMintBatch(key).isPresent();
+	}
+
+	/** Whether the batch failed because the chain side refused it, and not on the chain. */
+	public boolean isRejected(String key) {
+		return blockchain.findMintBatch(key).filter(batch -> batch.items().stream()
+				.allMatch(item -> item.failure() == MintFailure.REJECTED)).isPresent();
 	}
 
 	/**

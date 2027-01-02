@@ -1652,3 +1652,12 @@ ame='Pokemon', license_status='ACTIVE', created_by_user_id = admin@example.com's
 - Direct issuance (A-12) mints a single card the way a pack mints many. What both need now exists once: `CardProofService` (salt, registry entry, first passport, and reading their hashes back), `CardCancellation` (taking a card back), `CardMetadataService.ensureCardGenerated`, and `CardMintGateway` in platform-api (wallet, submit, outcome). The gateway holds the rule for when a card may be called failed: only when no token can appear any more.
 - No behaviour changes. One log line on a key conflict now names the key instead of the pack and attempt, which the key contains.
 - Verified: the pack mint, refund, burn, transfer, gift, metadata, passport, registry and chain reconciliation suites, 140 run, 0 failed, with no test changed.
+
+## 2027-01-02 - A brand can issue one card directly to a collector (A-12)
+
+- `IssuanceCommandService` issues, retries and cancels; `IssuanceOrchestrator` mints through custody and the chain and settles the card. Table `issuance_mint` (036). Development only, and with no endpoint or screen yet (A-13, A-15).
+- The card is issued only when the chain has confirmed the token, and failed only when no token can appear any more. Retry is the brand's decision; cancel frees the serial. A card from a pack is "not found" to both.
+- Five events through the outbox and three audit actions, which the audit log page can filter by.
+- Accepted by the owner: an accepted issue is finished although the brand was suspended since; a template may be used for packs and direct issue, which share its serials.
+- Found in the security review and fixed: direct issue now takes the highest free serial and packs the lowest, because a gap would have told the brand what a sealed pack drew (PK-04). `edition_counter` got `taken_from_top`. Each command names the brand, and another brand's template or card is "not found".
+- Verified: `DirectIssuanceIT` (29 tests). The audit log guide names the new entries.

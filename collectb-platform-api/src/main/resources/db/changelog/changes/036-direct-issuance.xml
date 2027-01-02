@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+	xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+	<!-- The mint attempts of a card that a brand issues directly to a collector (A-12). Like pack_mint, but for one card, and a
+	     new attempt is made only when the brand asks for it. failure_code says why an attempt failed. -->
+	<changeSet id="036-01-issuance-mint" author="claude">
+		<sql><![CDATA[
+			CREATE TABLE issuance_mint (
+				adc_id UUID NOT NULL CONSTRAINT fk_issuance_mint_adc REFERENCES adc (adc_id) ON DELETE RESTRICT,
+				attempt INTEGER NOT NULL,
+				idempotency_key VARCHAR(100) NOT NULL,
+				mint_status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+				failure_code VARCHAR(40),
+				correlation_id UUID NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				progressed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				stuck_at TIMESTAMPTZ,
+				CONSTRAINT pk_issuance_mint PRIMARY KEY (adc_id, attempt),
+				CONSTRAINT uq_issuance_mint_key UNIQUE (idempotency_key),
+				CONSTRAINT ck_issuance_mint_attempt CHECK (attempt >= 1),
+				CONSTRAINT ck_issuance_mint_status CHECK (mint_status IN
+					('PENDING', 'SUBMITTING', 'SUBMITTED', 'CONFIRMED', 'FAILED', 'CANCELLED')),
+				CONSTRAINT ck_issuance_mint_failure CHECK ((mint_status = 'FAILED') = (failure_code IS NOT NULL))
+			);
+			CREATE UNIQUE INDEX uq_issuance_mint_open ON issuance_mint (adc_id)
+				WHERE mint_status IN ('PENDING', 'SUBMITTING', 'SUBMITTED');
+			CREATE INDEX ix_issuance_mint_open ON issuance_mint (updated_at)
+				WHERE mint_status IN ('PENDING', 'SUBMITTING', 'SUBMITTED');
+
+			ALTER TABLE issuance_request ADD CONSTRAINT uq_issuance_request_adc UNIQUE (adc_id);
+		]]></sql>
+	</changeSet>
+</databaseChangeLog>

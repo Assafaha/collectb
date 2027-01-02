@@ -22,10 +22,10 @@ public class IssuableTemplateAdapter implements IssuableTemplatePort {
 	}
 
 	@Override
-	public IssuableTemplateInfo requireIssuable(UUID templateId) {
+	public IssuableTemplateInfo requireIssuable(UUID templateId, UUID brandId) {
 		try {
 			// alreadyIssued is 0 on purpose: the Catalog only gates on status here; EditionAllocationService owns capacity.
-			IssuableTemplate template = issuabilityPolicy.requireIssuable(templateId, 0);
+			IssuableTemplate template = issuabilityPolicy.requireIssuable(templateId, brandId, 0);
 			return new IssuableTemplateInfo(template.templateId(), template.brandId(), template.editionSize());
 		}
 		catch (TemplateNotFoundException e) {

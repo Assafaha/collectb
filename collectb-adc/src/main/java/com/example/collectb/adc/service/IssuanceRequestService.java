@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -32,13 +33,23 @@ public class IssuanceRequestService {
 		this.repository = repository;
 	}
 
+	/** What was asked for under a key before; empty if nothing was. */
+	@Transactional(readOnly = true)
+	public Optional<IssuanceRequest> find(UUID brandId, UUID requestedByUserId, String idempotencyKey, UUID templateId,
+			UUID collectorId) {
+		String key = key(idempotencyKey);
+		Optional<IssuanceRequest> request = repository.findByBrandIdAndRequestedByUserIdAndIdempotencyKey(brandId,
+				requestedByUserId, key);
+		if (request.isPresent() && !request.get().getFingerprint().equals(fingerprint(templateId, collectorId))) {
+			throw new IdempotencyKeyConflictException(key);
+		}
+		return request;
+	}
+
 	@Transactional
 	public Registration register(UUID brandId, UUID requestedByUserId, String idempotencyKey, UUID templateId,
 			UUID collectorId) {
-		String key = idempotencyKey == null ? "" : idempotencyKey.trim();
-		if (key.isEmpty() || key.length() > MAX_KEY_LENGTH) {
-			throw new IllegalArgumentException("idempotencyKey must be 1 to " + MAX_KEY_LENGTH + " characters");
-		}
+		String key = key(idempotencyKey);
 		String fingerprint = fingerprint(templateId, collectorId);
 		boolean created = repository.insertIfAbsent(UUID.randomUUID(), brandId, requestedByUserId, key, templateId,
 				collectorId, fingerprint) == 1;
@@ -48,6 +59,14 @@ public class IssuanceRequestService {
 			throw new IdempotencyKeyConflictException(key);
 		}
 		return new Registration(request, !created);
+	}
+
+	private static String key(String idempotencyKey) {
+		String key = idempotencyKey == null ? "" : idempotencyKey.trim();
+		if (key.isEmpty() || key.length() > MAX_KEY_LENGTH) {
+			throw new IllegalArgumentException("idempotencyKey must be 1 to " + MAX_KEY_LENGTH + " characters");
+		}
+		return key;
 	}
 
 	private static String fingerprint(UUID templateId, UUID collectorId) {

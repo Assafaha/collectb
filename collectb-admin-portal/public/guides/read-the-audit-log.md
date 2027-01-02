@@ -1,6 +1,6 @@
 # Read the audit log
 
-The audit log shows who signed in, who changed accounts, roles, brands and templates, and who was refused. Nobody can change or delete an entry.
+The audit log shows who signed in, who changed accounts, roles, brands and templates, who issued a card directly, and who was refused. Nobody can change or delete an entry.
 
 You need a **platform-wide** role with the right to read the log, such as **Platform Admin**. Looking at the log is recorded in it too.
 

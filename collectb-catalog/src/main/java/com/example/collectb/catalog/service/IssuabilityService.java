@@ -26,7 +26,7 @@ public class IssuabilityService implements IssuabilityPolicy {
 
 	@Override
 	@Transactional(readOnly = true)
-	public IssuableTemplate requireIssuable(UUID templateId, long alreadyIssued) {
+	public IssuableTemplate requireIssuable(UUID templateId, UUID brandId, long alreadyIssued) {
 		if (alreadyIssued < 0) {
 			throw new IllegalArgumentException("alreadyIssued must not be negative");
 		}
@@ -34,6 +34,9 @@ public class IssuabilityService implements IssuabilityPolicy {
 				.orElseThrow(() -> new TemplateNotFoundException("Template not found"));
 		Collection collection = collectionRepository.findById(template.getCollectionId())
 				.orElseThrow(() -> new TemplateNotFoundException("Template not found"));
+		if (!collection.getBrandId().equals(brandId)) {
+			throw new TemplateNotFoundException("Template not found");
+		}
 		if (template.getPublishStatus() != TemplateStatus.PUBLISHED) {
 			throw new TemplateNotPublishedException("Template status " + template.getPublishStatus()
 					+ " does not allow issuance");

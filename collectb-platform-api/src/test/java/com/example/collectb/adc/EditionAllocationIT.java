@@ -95,10 +95,16 @@ class EditionAllocationIT {
 		jdbc.update("DELETE FROM adc WHERE template_id = ?", templateId);
 	}
 
+	/** As direct issuance does; an open edition has no highest serial. */
+	private long claim(UUID template) {
+		return jdbc.queryForList("SELECT 1 FROM edition_counter WHERE template_id = ? AND max_serial IS NULL", template)
+				.isEmpty() ? allocation.claimHighest(template) : allocation.tryClaim(template).orElseThrow();
+	}
+
 	/** One issuance step as A-12 will do it: claim, create the pending ADC, attach. Returns the serial. */
 	private long issueOne() {
 		return tx.execute(s -> {
-			long serial = allocation.claim(templateId);
+			long serial = claim(templateId);
 			UUID adcId = adcRepository.saveAndFlush(Adc.pending(templateId, brandId, collectorId, serial)).getAdcId();
 			allocation.attach(templateId, serial, adcId);
 			return serial;
@@ -242,7 +248,7 @@ class EditionAllocationIT {
 		allocation.provisionEdition(templateId, 1);
 
 		assertThatThrownBy(() -> tx.executeWithoutResult(s -> {
-			long serial = allocation.claim(templateId);
+			long serial = claim(templateId);
 			UUID adcId = adcRepository.saveAndFlush(Adc.pending(templateId, brandId, collectorId, serial)).getAdcId();
 			allocation.attach(templateId, serial, adcId);
 			throw new IllegalStateException("boom");
@@ -272,7 +278,8 @@ class EditionAllocationIT {
 				templateId)).isZero();
 		assertThat(jdbc.queryForObject("SELECT max_serial FROM edition_counter WHERE template_id = ?", Long.class,
 				templateId)).isEqualTo(100_001L);
-		assertThat(issueOne()).isEqualTo(1L);
+		assertThat(issueOne()).isEqualTo(100_001L);
+		assertThat(issueOne()).isEqualTo(100_000L);
 	}
 
 	@Test

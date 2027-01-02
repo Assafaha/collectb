@@ -20,7 +20,7 @@ import jakarta.persistence.PersistenceContext;
  * use a pre-allocated pool in {@code edition_serial}; larger and open editions use the atomic counter in
  * {@code edition_counter} (never reused, so they may have gaps).
  *
- * <p>The issuing transaction does: {@link #claim} the serial, insert the {@code Adc} with it, then {@link #attach}.
+ * <p>The issuing transaction does: {@link #claimHighest} the serial, insert the {@code Adc} with it, then {@link #attach}.
  * All of that is local database work; no external call (custody, chain) may happen inside that transaction, because
  * the claimed row stays locked until it ends. Afterwards, once the outcome is known: {@link #confirm} when the ADC
  * is issued (the serial is never reused), {@link #release} when it is cancelled (the serial returns to the pool).
@@ -77,24 +77,40 @@ public class EditionAllocationService {
 	}
 
 	/**
-	 * Takes the next serial for a template. For a pool the row stays locked (still FREE) until the caller attaches
-	 * it to an ADC in the same transaction; for a counter the serial is consumed immediately.
+	 * Takes the highest free serial, for a card issued directly (A-12). Packs take the lowest ({@link #tryClaim}): with
+	 * one order for both, a brand could tell from a gap in the serials it gets what a sealed pack drew (PK-04). For a pool
+	 * the row stays locked (still FREE) until the caller attaches it to an ADC in the same transaction; for a counter the
+	 * serial is consumed immediately.
+	 *
+	 * @throws EditionSoldOutException no serial is left
+	 * @throws EditionNotProvisionedException the template has no serials, or an open edition, which has no highest one
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public long claim(UUID templateId) {
-		OptionalLong serial = tryClaim(templateId);
-		if (serial.isPresent()) {
-			return serial.getAsLong();
+	public long claimHighest(UUID templateId) {
+		List<?> serials = em.createNativeQuery("""
+				SELECT serial FROM edition_serial
+				WHERE template_id = :t AND status = 'FREE'
+				ORDER BY serial DESC LIMIT 1 FOR UPDATE SKIP LOCKED
+				""").setParameter("t", templateId).getResultList();
+		if (serials.isEmpty()) {
+			serials = em.createNativeQuery("""
+					UPDATE edition_counter SET taken_from_top = taken_from_top + 1, updated_at = now()
+					WHERE template_id = :t AND next_serial <= max_serial - taken_from_top
+					RETURNING max_serial - taken_from_top + 1
+					""").setParameter("t", templateId).getResultList();
 		}
-		if (isProvisioned(templateId)) {
+		if (!serials.isEmpty()) {
+			return ((Number) serials.get(0)).longValue();
+		}
+		if (isProvisioned(templateId) && !isOpen(templateId)) {
 			throw new EditionSoldOutException(templateId);
 		}
 		throw new EditionNotProvisionedException(templateId);
 	}
 
 	/**
-	 * As {@link #claim}, but answers "none" instead of throwing, so a caller can try another template without its
-	 * transaction being marked for rollback.
+	 * Takes the lowest free serial, for a pack; empty if there is none, so the caller can try another template without its
+	 * transaction being marked for rollback. Locks as {@link #claimHighest}.
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public OptionalLong tryClaim(UUID templateId) {
@@ -108,7 +124,7 @@ public class EditionAllocationService {
 		}
 		List<?> counted = em.createNativeQuery("""
 				UPDATE edition_counter SET next_serial = next_serial + 1, updated_at = now()
-				WHERE template_id = :t AND (max_serial IS NULL OR next_serial <= max_serial)
+				WHERE template_id = :t AND (max_serial IS NULL OR next_serial <= max_serial - taken_from_top)
 				RETURNING next_serial - 1
 				""").setParameter("t", templateId).getResultList();
 		if (!counted.isEmpty()) {
@@ -230,13 +246,18 @@ public class EditionAllocationService {
 				SELECT template_id FROM edition_serial WHERE template_id IN (:ids) AND status = 'FREE'
 				UNION
 				SELECT template_id FROM edition_counter
-				WHERE template_id IN (:ids) AND (max_serial IS NULL OR next_serial <= max_serial)
+				WHERE template_id IN (:ids) AND (max_serial IS NULL OR next_serial <= max_serial - taken_from_top)
 				""", UUID.class).setParameter("ids", templateIds).getResultList();
 		return ids.stream().map(UUID.class::cast).collect(Collectors.toSet());
 	}
 
 	private boolean isProvisioned(UUID templateId) {
 		return counterExists(templateId) || !em.createNativeQuery("SELECT 1 FROM edition_serial WHERE template_id = :t LIMIT 1")
+				.setParameter("t", templateId).getResultList().isEmpty();
+	}
+
+	private boolean isOpen(UUID templateId) {
+		return !em.createNativeQuery("SELECT 1 FROM edition_counter WHERE template_id = :t AND max_serial IS NULL")
 				.setParameter("t", templateId).getResultList().isEmpty();
 	}
 
